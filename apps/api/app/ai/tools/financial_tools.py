@@ -1445,6 +1445,104 @@ async def handle_compare_tax_regimes(ctx: ToolContext, args: TaxCompareToolInput
     )
 
 
+class BorrowEmiAffordabilityToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    principal_inr: Decimal = Field(Decimal("500000"), gt=Decimal("0"), le=Decimal("100000000"))
+    annual_rate_pct: Decimal = Field(Decimal("10"), ge=Decimal("0"), le=Decimal("60"))
+    tenure_months: int = Field(36, ge=1, le=360)
+    monthly_income_inr: Decimal = Field(Decimal("80000"), gt=Decimal("0"), le=Decimal("10000000"))
+    existing_emi_inr: Decimal = Field(Decimal("0"), ge=Decimal("0"), le=Decimal("10000000"))
+
+
+class BorrowEmiAffordabilityToolData(BaseModel):
+    new_emi_inr: Decimal
+    total_interest_inr: Decimal
+    total_monthly_emi_inr: Decimal
+    emi_to_income_pct: Decimal
+    affordability_band: str
+    disclaimer: str
+
+
+async def handle_get_emi_affordability(ctx: ToolContext, args: BorrowEmiAffordabilityToolInput) -> ToolResult:
+    from app.services.borrow_emi_service import compute_emi_affordability, get_recurring_emi_paise
+
+    rec_paise = await get_recurring_emi_paise(ctx.session, ctx.user_id)
+    res = compute_emi_affordability(
+        principal_paise=int((args.principal_inr * 100).to_integral_value()),
+        annual_rate_pct=args.annual_rate_pct,
+        tenure_months=args.tenure_months,
+        monthly_income_paise=int((args.monthly_income_inr * 100).to_integral_value()),
+        existing_emi_paise=int((args.existing_emi_inr * 100).to_integral_value()),
+        recurring_emi_paise=rec_paise,
+    )
+    new_emi = paise_to_rupees(res.new_emi_paise)
+    tot_int = paise_to_rupees(res.total_interest_paise)
+    tot_emi = paise_to_rupees(res.total_monthly_emi_paise)
+    return ToolResult(
+        ok=True,
+        tool="get_emi_affordability",
+        data=BorrowEmiAffordabilityToolData(
+            new_emi_inr=new_emi,
+            total_interest_inr=tot_int,
+            total_monthly_emi_inr=tot_emi,
+            emi_to_income_pct=res.emi_to_income_pct,
+            affordability_band=res.affordability_band,
+            disclaimer=res.disclaimer,
+        ).model_dump(),
+        facts=[
+            Fact(id="emi_new_inr", label="Estimated Monthly EMI", value=str(new_emi), unit="INR"),
+            Fact(id="emi_total_interest_inr", label="Total Interest", value=str(tot_int), unit="INR"),
+            Fact(id="emi_to_income_pct", label="EMI-to-Income Ratio", value=str(res.emi_to_income_pct), unit="%"),
+            Fact(id="emi_band", label="Educational Band", value=res.affordability_band, unit="band"),
+        ],
+    )
+
+
+class ImprovementPlanToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    what_if_emi_reduction_inr: Decimal = Field(Decimal("0"), ge=Decimal("0"), le=Decimal("10000000"))
+    what_if_extra_monthly_savings_inr: Decimal = Field(Decimal("0"), ge=Decimal("0"), le=Decimal("10000000"))
+
+
+class ImprovementPlanToolData(BaseModel):
+    has_assessment: bool
+    readiness_band: str | None
+    step_count: int
+    what_if_summary: str
+    disclaimer: str
+
+
+async def handle_get_improvement_plan(ctx: ToolContext, args: ImprovementPlanToolInput) -> ToolResult:
+    from app.services.borrow_emi_service import compute_improvement_plan
+
+    res = await compute_improvement_plan(
+        session=ctx.session,
+        user_id=ctx.user_id,
+        what_if_emi_reduction_paise=int((args.what_if_emi_reduction_inr * 100).to_integral_value()),
+        what_if_extra_monthly_savings_paise=int((args.what_if_extra_monthly_savings_inr * 100).to_integral_value()),
+    )
+    return ToolResult(
+        ok=True,
+        tool="get_improvement_plan",
+        data=ImprovementPlanToolData(
+            has_assessment=res.has_assessment,
+            readiness_band=res.readiness_band,
+            step_count=len(res.steps),
+            what_if_summary=res.what_if.summary,
+            disclaimer=res.disclaimer,
+        ).model_dump(),
+        facts=[
+            Fact(id="imp_steps", label="Actionable Steps", value=str(len(res.steps)), unit="count"),
+            Fact(
+                id="imp_band",
+                label="Current Indicative Band",
+                value=res.readiness_band or "not_assessed",
+                unit="band",
+            ),
+        ],
+    )
+
+
 # ============================================================================
 # Tool Specifications and Registration
 # ============================================================================
@@ -1738,7 +1836,7 @@ async def handle_calculate_emi_affordability(_ctx: ToolContext, args: EmiAfforda
     return ToolResult(
         ok=True,
         tool="calculate_emi_affordability",
-        data=EmiAffordabilityToolData(
+        data=BorrowEmiAffordabilityToolData(
             monthly_income_paise=int(args.monthly_income_inr * 100),
             total_emi_paise=int(total_emi * 100),
             dti_percent=dti_pct,
@@ -2172,6 +2270,26 @@ def register_financial_tools() -> None:
             input_model=SearchTransactionsInput,
             output_model=SearchTransactionsData,
             handler=handle_search_transactions,
+        ),
+        Tool(
+            name="get_emi_affordability",
+            description=(
+                "Compute indicative EMI, total interest, and EMI-to-income ratio (including recurring EMIs) "
+                "against educational affordability thresholds. Never a lender rule or approval guarantee."
+            ),
+            input_model=BorrowEmiAffordabilityToolInput,
+            output_model=BorrowEmiAffordabilityToolData,
+            handler=handle_get_emi_affordability,
+        ),
+        Tool(
+            name="get_improvement_plan",
+            description=(
+                "Map indicative borrow readiness factors to actionable improvement steps with what-if "
+                "recalculation for lower EMI or higher monthly savings."
+            ),
+            input_model=ImprovementPlanToolInput,
+            output_model=ImprovementPlanToolData,
+            handler=handle_get_improvement_plan,
         ),
     ]
 

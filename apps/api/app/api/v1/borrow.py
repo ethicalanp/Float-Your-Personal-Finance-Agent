@@ -2,7 +2,7 @@ from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +12,13 @@ from app.models.borrow import BorrowAssessment
 from app.models.enums import AuditActor, ConsentType, ReadinessBand
 from app.models.protect import AuditTrail
 from app.models.user import User
+from app.services.borrow_emi_service import (
+    EmiAffordabilityResponse,
+    ImprovementPlanResponse,
+    compute_emi_affordability,
+    compute_improvement_plan,
+    get_recurring_emi_paise,
+)
 from app.services.borrow_features import extract_borrow_features
 from app.services.borrow_model import evaluate_borrow_readiness
 from app.services.borrow_recommender import (
@@ -193,3 +200,50 @@ async def get_assessment_history(
         )
         for a in assessments
     ]
+
+
+class EmiAffordabilityRequest(BaseModel):
+    principal_paise: int = Field(..., gt=0, le=100_000_000_00)
+    annual_rate_pct: Decimal = Field(..., ge=Decimal("0"), le=Decimal("60"))
+    tenure_months: int = Field(..., ge=1, le=360)
+    monthly_income_paise: int = Field(..., gt=0, le=10_000_000_00)
+    existing_emi_paise: int = Field(0, ge=0, le=10_000_000_00)
+    include_recurring_emis: bool = True
+
+
+class ImprovementPlanRequest(BaseModel):
+    what_if_emi_reduction_paise: int = Field(0, ge=0, le=10_000_000_00)
+    what_if_extra_monthly_savings_paise: int = Field(0, ge=0, le=10_000_000_00)
+
+
+@router.post("/emi-affordability", response_model=EmiAffordabilityResponse)
+async def check_emi_affordability(
+    req: EmiAffordabilityRequest,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> EmiAffordabilityResponse:
+    """Compute indicative EMI affordability against documented educational thresholds."""
+    recurring_emi = await get_recurring_emi_paise(db, current_user.id) if req.include_recurring_emis else 0
+    return compute_emi_affordability(
+        principal_paise=req.principal_paise,
+        annual_rate_pct=req.annual_rate_pct,
+        tenure_months=req.tenure_months,
+        monthly_income_paise=req.monthly_income_paise,
+        existing_emi_paise=req.existing_emi_paise,
+        recurring_emi_paise=recurring_emi,
+    )
+
+
+@router.post("/improvement-plan", response_model=ImprovementPlanResponse)
+async def get_improvement_plan_endpoint(
+    req: ImprovementPlanRequest,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> ImprovementPlanResponse:
+    """Map indicative readiness reasons to deterministic steps with what-if recalculation."""
+    return await compute_improvement_plan(
+        session=db,
+        user_id=current_user.id,
+        what_if_emi_reduction_paise=req.what_if_emi_reduction_paise,
+        what_if_extra_monthly_savings_paise=req.what_if_extra_monthly_savings_paise,
+    )

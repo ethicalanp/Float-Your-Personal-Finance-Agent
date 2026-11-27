@@ -14,13 +14,33 @@ import {
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { getApiClient } from "@/lib/api";
-import type { BorrowAssessResponse } from "@float/api-client";
+import type {
+  BorrowAssessResponse,
+  EmiAffordabilityResponse,
+  ImprovementPlanResponse,
+} from "@float/api-client";
+import { formatINR } from "@/lib/i18n";
 
 export default function BorrowPage() {
   const [assessment, setAssessment] = useState<BorrowAssessResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorStatus, setErrorStatus] = useState<"unavailable" | "insufficient_data" | "generic" | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // EMI affordability state
+  const [principalInr, setPrincipalInr] = useState("500000");
+  const [ratePct, setRatePct] = useState("10.5");
+  const [tenureMonths, setTenureMonths] = useState("36");
+  const [monthlyIncomeInr, setMonthlyIncomeInr] = useState("75000");
+  const [includeRecurring, setIncludeRecurring] = useState(true);
+  const [emiRes, setEmiRes] = useState<EmiAffordabilityResponse | null>(null);
+  const [emiError, setEmiError] = useState<string | null>(null);
+
+  // Improvement plan (what-if) state
+  const [whatIfEmiRed, setWhatIfEmiRed] = useState("3000");
+  const [whatIfSavings, setWhatIfSavings] = useState("5000");
+  const [impRes, setImpRes] = useState<ImprovementPlanResponse | null>(null);
+  const [impError, setImpError] = useState<string | null>(null);
 
   const api = getApiClient();
 
@@ -45,6 +65,37 @@ export default function BorrowPage() {
       }
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleEmiCheck(e: React.FormEvent) {
+    e.preventDefault();
+    setEmiError(null);
+    try {
+      const res = await api.borrow.checkEmiAffordability({
+        principal_paise: Math.round(Number(principalInr || 0) * 100),
+        annual_rate_pct: Number(ratePct || 0),
+        tenure_months: Number(tenureMonths || 12),
+        monthly_income_paise: Math.round(Number(monthlyIncomeInr || 0) * 100),
+        include_recurring_emis: includeRecurring,
+      });
+      setEmiRes(res);
+    } catch (err: any) {
+      setEmiError(err?.message || "Failed to calculate EMI affordability.");
+    }
+  }
+
+  async function handleImprovementPlan(e: React.FormEvent) {
+    e.preventDefault();
+    setImpError(null);
+    try {
+      const res = await api.borrow.getImprovementPlan({
+        what_if_emi_reduction_paise: Math.round(Number(whatIfEmiRed || 0) * 100),
+        what_if_extra_monthly_savings_paise: Math.round(Number(whatIfSavings || 0) * 100),
+      });
+      setImpRes(res);
+    } catch (err: any) {
+      setImpError(err?.message || "Failed to load improvement plan.");
     }
   }
 
@@ -273,6 +324,88 @@ export default function BorrowPage() {
             </div>
           </div>
         )}
+
+        {/* EMI Affordability Calculator */}
+        <form onSubmit={handleEmiCheck} className="rounded-3xl border border-line bg-card p-6 sm:p-8 shadow-sm space-y-4">
+          <div className="flex items-center gap-2">
+            <TrendingUp className="h-5 w-5 text-accent" />
+            <div>
+              <h2 className="text-lg font-serif font-medium text-ink">EMI Affordability Check</h2>
+              <p className="text-xs text-mute">
+                Educational EMI-to-income check including active recurring EMIs. Not a lender rule or approval guarantee.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <label className="text-xs text-mute space-y-1">
+              <span>Amount (₹)</span>
+              <input type="number" min="1" value={principalInr} onChange={(e) => setPrincipalInr(e.target.value)} className="w-full rounded-xl border border-line bg-soft px-3 py-2 text-xs text-ink" />
+            </label>
+            <label className="text-xs text-mute space-y-1">
+              <span>Rate (% p.a.)</span>
+              <input type="number" min="0" max="60" step="0.1" value={ratePct} onChange={(e) => setRatePct(e.target.value)} className="w-full rounded-xl border border-line bg-soft px-3 py-2 text-xs text-ink" />
+            </label>
+            <label className="text-xs text-mute space-y-1">
+              <span>Tenure (months)</span>
+              <input type="number" min="1" max="360" value={tenureMonths} onChange={(e) => setTenureMonths(e.target.value)} className="w-full rounded-xl border border-line bg-soft px-3 py-2 text-xs text-ink" />
+            </label>
+            <label className="text-xs text-mute space-y-1">
+              <span>Monthly income (₹)</span>
+              <input type="number" min="1" value={monthlyIncomeInr} onChange={(e) => setMonthlyIncomeInr(e.target.value)} className="w-full rounded-xl border border-line bg-soft px-3 py-2 text-xs text-ink" />
+            </label>
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs text-ink">
+            <input type="checkbox" checked={includeRecurring} onChange={(e) => setIncludeRecurring(e.target.checked)} />
+            <span>Include existing EMIs from recurring commitments</span>
+          </label>
+          <div>
+            <button type="submit" data-testid="emi-check-btn" className="rounded-xl bg-ink px-4 py-2 text-xs font-semibold text-bg hover:opacity-90">
+              Check EMI Affordability
+            </button>
+          </div>
+          {emiError && <p className="text-xs text-red-600">{emiError}</p>}
+          {emiRes && (
+            <div className="rounded-2xl border border-line bg-soft/40 p-4 space-y-2 text-xs" data-testid="emi-result">
+              <p className="font-semibold text-ink">
+                New EMI: {formatINR(emiRes.new_emi_paise / 100)} · Total Interest: {formatINR(emiRes.total_interest_paise / 100, { compact: true })} · EMI/Income: {emiRes.emi_to_income_pct}% ({emiRes.affordability_band})
+              </p>
+              <p className="text-mute">{emiRes.band_explanation}</p>
+              <p className="text-[11px] text-faint">{emiRes.disclaimer}</p>
+            </div>
+          )}
+        </form>
+
+        {/* Indicative Readiness Improvement Plan */}
+        <form onSubmit={handleImprovementPlan} className="rounded-3xl border border-line bg-card p-6 sm:p-8 shadow-sm space-y-4">
+          <h2 className="text-lg font-serif font-medium text-ink">Indicative Readiness Improvement Plan (What-If)</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="text-xs text-mute space-y-1">
+              <span>What-if lower monthly EMI by (₹)</span>
+              <input type="number" min="0" value={whatIfEmiRed} onChange={(e) => setWhatIfEmiRed(e.target.value)} className="w-full rounded-xl border border-line bg-soft px-3 py-2 text-xs text-ink" />
+            </label>
+            <label className="text-xs text-mute space-y-1">
+              <span>What-if extra monthly savings (₹)</span>
+              <input type="number" min="0" value={whatIfSavings} onChange={(e) => setWhatIfSavings(e.target.value)} className="w-full rounded-xl border border-line bg-soft px-3 py-2 text-xs text-ink" />
+            </label>
+          </div>
+          <button type="submit" data-testid="improvement-plan-btn" className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white hover:opacity-90">
+            Simulate Improvement Plan
+          </button>
+          {impError && <p className="text-xs text-red-600">{impError}</p>}
+          {impRes && (
+            <div className="rounded-2xl border border-line bg-soft/40 p-4 space-y-3 text-xs" data-testid="improvement-result">
+              <p className="font-semibold text-ink">{impRes.what_if.summary}</p>
+              <ul className="space-y-1.5 list-disc pl-4 text-mute">
+                {impRes.steps.map((s) => (
+                  <li key={s.reason_key}>
+                    <span className="font-semibold text-ink">{s.title}:</span> {s.action}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[11px] text-faint">{impRes.disclaimer}</p>
+            </div>
+          )}
+        </form>
       </div>
     </AppShell>
   );

@@ -82,7 +82,7 @@ OUT_OF_SCOPE_PATTERNS = [
 ]
 
 CREDIT_READINESS_PATTERNS = [
-    r"\b(?:loan|borrow|borrowing|credit score|cibil|eligibility|readiness|ready|emi)\b",
+    r"\b(?:loan|borrow|borrowing|credit score|cibil|eligibility|readiness|ready|emi|affordability|tenure|what-if)\b",
     r"(?:വായ്പ|ലോൺ|ക്രെഡിറ്റ് സ്കോർ|യോഗ്യത|തയ്യാറെടുപ്പ്|ഇഎംഐ)",
     r"\b(?:loan|borrow|cibil|credit score|eligibility|kittumo|ready|emi)\b",
 ]

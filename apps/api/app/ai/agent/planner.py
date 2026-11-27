@@ -25,10 +25,12 @@ from app.ai.tools.financial_tools import (
     CashFlowInput,
     CategoryBreakdownInput,
     ComparePeriodsInput,
+    BorrowEmiAffordabilityToolInput,
     EmergencyFundToolInput,
     EmiAffordabilityToolInput,
     GoalsToolInput,
     HealthScoreInput,
+    ImprovementPlanToolInput,
     InsuranceGapToolInput,
     ListRecurringPaymentsInput,
     NetWorthInput,
@@ -74,6 +76,8 @@ ALLOWED_TOOL_CATALOGUE = {
     "calculate_sip_projection": SipProjectionToolInput,
     "calculate_insurance_gap": InsuranceGapToolInput,
     "compare_tax_regimes": TaxCompareToolInput,
+    "get_emi_affordability": BorrowEmiAffordabilityToolInput,
+    "get_improvement_plan": ImprovementPlanToolInput,
 }
 
 MAX_STEPS = 4
@@ -307,7 +311,9 @@ def create_deterministic_plan(route: RouteClass, query: str) -> OrchestratorPlan
             )
 
     elif route == RouteClass.CREDIT_READINESS:
-        if any(w in q_lower for w in ("emi", "afford", "monthly installment", "ഇഎംഐ")):
+        if any(w in q_lower for w in ("improve", "what-if", "what if", "action plan")):
+            tool_calls.append(ToolCallSpec(tool_name="get_improvement_plan", arguments={}))
+        elif any(w in q_lower for w in ("emi", "afford", "monthly installment", "tenure", "interest", "ഇഎംഐ")):
             tool_calls.append(
                 ToolCallSpec(
                     tool_name="calculate_emi_affordability",
