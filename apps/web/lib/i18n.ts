@@ -71,6 +71,10 @@ export const DICTIONARY = {
       pastePlaceholder: "Paste suspicious SMS, WhatsApp, or email message text here...",
       checkButton: "Analyze Message",
       emergencyNotice: "If you lost money in the last 2 hours, call 1930 immediately.",
+      upiLinkCheck: "Check UPI ID, Link or QR",
+      copyDraft: "Copy 1930 Summary Draft",
+      unsureAmount: "Unsure of exact amount",
+      offlineNotice: "Offline mode: verified 1930 & bank contacts remain available below.",
     },
     borrow: {
       title: "Borrow Readiness",
@@ -218,6 +222,10 @@ export const DICTIONARY = {
       pastePlaceholder: "സംശയാസ്പദമായ സന്ദേശം ഇവിടെ പേസ്റ്റ് ചെയ്യുക...",
       checkButton: "പരിശോധിക്കുക",
       emergencyNotice: "കഴിഞ്ഞ 2 മണിക്കൂറിനുള്ളിൽ പണം നഷ്ടപ്പെട്ടെങ്കിൽ ഉടൻ 1930 വിളിക്കുക.",
+      upiLinkCheck: "UPI ID, ലിങ്ക് അല്ലെങ്കിൽ QR പരിശോധിക്കുക",
+      copyDraft: "1930 സമ്മറി ഡ്രാഫ്റ്റ് പകർത്തുക",
+      unsureAmount: "കൃത്യമായ തുക ഉറപ്പില്ല",
+      offlineNotice: "ഓഫ്‌ലൈൻ മോഡ്: പരിശോധിച്ച 1930 നമ്പറുകൾ താഴെ ലഭ്യമാണ്.",
     },
     borrow: {
       title: "വായ്പ തയ്യാറെടുപ്പ്",
@@ -371,6 +379,10 @@ export const DICTIONARY = {
       pastePlaceholder: "Suspicious message ivide paste cheyyuka...",
       checkButton: "Analyze Cheyyuka",
       emergencyNotice: "Last 2 hours-il panam nashtappettengil udan 1930 vilikkuka.",
+      upiLinkCheck: "UPI ID, Link allengil QR check cheyyuka",
+      copyDraft: "1930 Summary Draft copy cheyyuka",
+      unsureAmount: "Exact amount urappilla",
+      offlineNotice: "Offline mode: verified 1930 contacts thazhe labhyamanu.",
     },
     borrow: {
       title: "Loan Readiness",

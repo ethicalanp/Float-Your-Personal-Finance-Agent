@@ -18,3 +18,29 @@
   5. `file_fir`: File police FIR if needed + store `fir_number`
 - `next_step` is computed deterministically from the first incomplete step (or `null` when all steps are completed).
 - Cross-user access returns `404`. All mutations are audited; incidents and reminders are included in DPDP data export and purged on account deletion.
+
+---
+
+## UPI/Link Checker & Guided 1930 Recovery
+
+## Security & Privacy Rules
+- **Never fetch user-supplied URLs server-side (no SSRF)** and make **no external reputation API calls**.
+- **No guarantees**: Risk levels (`low`, `medium`, `high`, `critical`) are deterministic heuristic assessments with explicit reasons and next steps — never claim a link or UPI ID is "100% safe".
+- **Mask PII** before logging or persisting (`mask_sensitive_data`). Never log raw UPI IDs, account numbers, or phone numbers.
+- **Verified contacts only**: All helpline numbers and reporting URLs (`1930`, `112`, `https://cybercrime.gov.in`, bank fraud portals) must come strictly from `VERIFIED_DIRECTORY`.
+
+## Deterministic UPI / Link / QR Checks
+- **Input bounds**: Enforce max length (`<= 4096` chars) and parse safely (`urllib.parse.urlparse`) so malformed or oversized inputs never hang or 500.
+- **URL & Domain checks**:
+  - Detect `http://` (cleartext), raw IP hosts, and `@` userinfo authority spoofing.
+  - Detect URL shorteners (`bit.ly`, `tinyurl.com`, `t.co`, `rb.gy`, `cutt.ly`, `is.gd`, etc.) and high-risk TLDs (`.xyz`, `.top`, `.click`, `.tk`, `.zip`, etc.).
+  - Detect Punycode (`xn--`), mixed-script / homoglyph confusables (e.g. Cyrillic `а`/`о`/`е`), and lookalike domains within edit distance `<= 2` of verified Indian bank/regulator domains (`VERIFIED_DIRECTORY`).
+- **UPI & QR checks**:
+  - Parse `upi://pay?...` URIs and `handle@psp` IDs.
+  - Flag social-engineering collect-vs-pay patterns ("enter PIN to receive money", "approve collect request to claim refund/prize", suspicious handles like `refund@`, `kyc@`, `helpline@`).
+
+## Guided 1930 Golden-Hour Flow
+- Emphasize the **golden first hour** (`1930` / `https://cybercrime.gov.in`) to trigger inter-bank lien/freeze.
+- Provide an evidence checklist (UTR/RRN, exact or approximate amount with "unsure" option, multiple-transaction support, screenshots, caller/UPI details).
+- Generate a **copyable summary draft** for the user to read out on `1930` or paste into `cybercrime.gov.in` — **never auto-submit**.
+- Degrade gracefully offline using the built-in verified helpline fallback.

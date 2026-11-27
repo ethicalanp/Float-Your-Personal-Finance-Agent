@@ -37,6 +37,7 @@ from app.services.recovery_service import (
     serialize_recovery_case,
 )
 from app.services.scam_detector import analyze_scam_message
+from app.services.upi_link_checker import UpiLinkCheckResponse, analyze_upi_or_link
 from app.services.verified_contacts import (
     get_all_verified_contacts,
     search_verified_contacts,
@@ -47,6 +48,10 @@ router = APIRouter(prefix="/protect", tags=["Protect — Financial Scam Detectio
 
 class ScamCheckRequest(BaseModel):
     message: str = Field(..., description="Message text in English, Malayalam, or Manglish to evaluate")
+
+
+class UpiLinkCheckRequest(BaseModel):
+    input_text: str = Field(..., min_length=1, max_length=4096)
 
 
 class CheckFeedbackRequest(BaseModel):
@@ -187,6 +192,30 @@ async def check_scam_message(
         "analysis": result,
         "message_masked": masked_msg,
     }
+
+
+@router.post("/check-upi-link", response_model=UpiLinkCheckResponse)
+async def check_upi_link(
+    req: UpiLinkCheckRequest,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> UpiLinkCheckResponse:
+    """Inspect a UPI ID, QR text, or URL deterministically without any server-side URL fetch (no SSRF)."""
+    result = analyze_upi_or_link(req.input_text)
+    _record_audit_db(
+        db=db,
+        action="UPI_LINK_CHECK_EXECUTED",
+        resource_type="upi_link_check",
+        resource_id=None,
+        user_id=current_user.id,
+        metadata={
+            "input_type": result.input_type,
+            "risk_level": result.risk_level,
+            "risk_score": result.risk_score,
+        },
+    )
+    await db.commit()
+    return result
 
 
 @router.post("/check/feedback")
