@@ -66,7 +66,10 @@ export class FloatApiClient {
     const rawBase =
       config.baseUrl ||
       (typeof process !== "undefined"
-        ? process.env.NEXT_PUBLIC_API_URL || process.env.PFA_API_URL || process.env.API_BASE_URL
+        ? process.env.EXPO_PUBLIC_API_URL ||
+          process.env.NEXT_PUBLIC_API_URL ||
+          process.env.PFA_API_URL ||
+          process.env.API_BASE_URL
         : undefined) ||
       "http://127.0.0.1:8000";
     this.baseUrl = rawBase.replace(/\/+$/, "");
