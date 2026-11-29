@@ -19,10 +19,11 @@ const PUBLIC_BACKEND_ROUTES = new Set([
   "health/live",
 ]);
 
-async function handleProxy(request: NextRequest, { params }: { params: { path: string[] } }) {
+async function handleProxy(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
   const method = request.method;
   const isMutating = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
-  const rawSubPath = (params?.path || []).join("/");
+  const resolvedParams = await params;
+  const rawSubPath = (resolvedParams?.path || []).join("/");
   const subPath = rawSubPath.replace(/^api\/v1\//, "");
 
   // 1. Strict CSRF check on all mutating routes
@@ -34,7 +35,7 @@ async function handleProxy(request: NextRequest, { params }: { params: { path: s
   }
 
   // 2. Defense-in-depth: Verify session for all non-public routes
-  const token = getTokenFromCookies();
+  const token = await getTokenFromCookies();
   const isPublic = PUBLIC_BACKEND_ROUTES.has(subPath);
 
   if (!isPublic && !token) {

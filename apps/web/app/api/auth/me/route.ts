@@ -4,7 +4,7 @@ import { getTokenFromCookies } from "@/lib/auth-cookie";
 const API_BASE = process.env.PFA_API_URL || "http://127.0.0.1:8000";
 
 export async function GET() {
-  const token = getTokenFromCookies();
+  const token = await getTokenFromCookies();
   if (!token) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
