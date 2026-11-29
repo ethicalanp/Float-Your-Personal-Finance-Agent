@@ -130,11 +130,11 @@ export function verifyOrigin(request: Request): boolean {
   return false;
 }
 
-export function getTokenFromCookies(): string | undefined {
+export async function getTokenFromCookies(): Promise<string | undefined> {
   try {
     const req = typeof require !== "undefined" ? require : null;
     if (!req) return undefined;
-    const cookieStore = req("next/headers").cookies();
+    const cookieStore = await req("next/headers").cookies();
     return cookieStore.get(AUTH_COOKIE_NAME)?.value;
   } catch {
     return undefined;

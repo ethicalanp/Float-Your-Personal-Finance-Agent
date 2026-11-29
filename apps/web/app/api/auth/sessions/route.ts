@@ -3,7 +3,7 @@ import { FloatApiClient } from "@float/api-client";
 import { getTokenFromCookies } from "@/lib/auth-cookie";
 
 export async function GET() {
-  const token = getTokenFromCookies();
+  const token = await getTokenFromCookies();
   if (!token) {
     return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Not authenticated" } }, { status: 401 });
   }

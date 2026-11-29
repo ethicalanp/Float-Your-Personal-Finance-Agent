@@ -7,7 +7,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: { code: "FORBIDDEN", message: "Origin check failed" } }, { status: 403 });
   }
 
-  const token = getTokenFromCookies();
+  const token = await getTokenFromCookies();
   if (!token) {
     return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Not authenticated" } }, { status: 401 });
   }
