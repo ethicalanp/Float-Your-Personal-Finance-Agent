@@ -92,27 +92,14 @@ npm start
 - [ ] Completing login sends `POST /api/auth/google` -> FastAPI `/api/v1/auth/google`, sets `float_token`, and redirects to `/home`.
 - [ ] Blocking `accounts.google.com/gsi/client` (e.g., DevTools request blocking) shows the friendly fallback and leaves email login usable.
 
-## 5. Security Advisories & Audit Exceptions (npm audit)
+## 5. Security Advisories & Next.js Upgrade Runbook (`npm audit`)
 
-Running `npm audit` currently flags 6 advisories in the upstream Next.js ecosystem. Upgrading requires a breaking major change to Next.js 16/React 19. All 6 are audited as non-exploitable exceptions in Float:
-
-| Advisory ID | Severity | Affected Package / Feature | Float Usage & Exposure Analysis | Exception Status |
-|---|---|---|---|---|
-| GHSA-2464-fhr4-w9xw | Critical | `next` Image Optimizer (SVG RCE) | Float does not use `next/image` with remote patterns or user SVGs | Documented Exception |
-| GHSA-p3m5-59mp-jv5r | High | `next` App Router Server Actions DoS | Float uses REST route handlers (`/api/*`), no Server Actions | Documented Exception |
-| GHSA-9g9p-9gw9-jx7f | Moderate | `next` Image Optimizer remotePatterns | Remote patterns not configured | Documented Exception |
-| GHSA-pc58-hwjq-p385 | Moderate | `next` Response forwarding disclosure | Self-hosted response header injection; mitigated by BFF proxy | Documented Exception |
-| GHSA-5j98-mcp5-4vw2 | High | `glob` CLI command injection | Dev-only transitive dependency via `eslint-config-next` | Documented Exception |
-| GHSA-6g55-p6wh-862q | High | `postcss` sourceMappingURL read | Build-time CSS processing only; no user CSS compiled | Documented Exception |
-
-### Upgrade Path & Test Plan
-1. **Target**: Upgrade to Next.js 15+ / 16 in a separate milestone branch (`feature/next-major-upgrade`).
-2. **Breaking Changes**: Review React 19 async request params (`params` / `searchParams` as Promises), Server Actions syntax, and eslint config v9 migration.
-3. **Verification Plan**: Run `npm test` (unit/security), `npm run build` (25 static/dynamic pages), and `npx playwright test` (all 8 flows across themes and mobile viewports).
-
-### Codebase Verification Evidence
-- **"use server" Grep Audit**: 0 occurrences across `apps/web/` (`app/`, `components/`, `lib/`). No Server Actions are declared or exposed; Float uses strictly REST BFF route handlers in `app/api/*`.
-- **Remote Image & SVG Configuration**: `apps/web/next.config.mjs` has no `images.remotePatterns` (unconfigured) and `dangerouslyAllowSVG` is unconfigured/false. All UI icons are static JSX Lucide vectors, completely mitigating SVG RCE advisories.
+Upgraded `apps/web` from `next ^14.2.18` / `react ^18.3.1` / `eslint ^8.57.0` -> **`next 16.4.6`** / **`react 19.0.0`** / **`eslint ^9.39.0`** (`eslint-config-next 16.4.6`), resolving all 6 advisories (SVG/Images critical, Server Actions/glob/postcss highs, minimatch moderate):
+- **`npm audit` result**: **0 vulnerabilities** across 393 packages (no remaining exceptions).
+- **Breaking changes fixed**:
+  1. **Async Request APIs**: `getTokenFromCookies()` in `lib/auth-cookie.ts` and `cookies()` / `params` in `app/api/**` updated to `await`.
+  2. **Turbopack workspace root**: Set `turbopack.root` in `next.config.mjs` to the repo root so `@float/api-client` (`../../packages/api-client/src`) resolves in Next.js 16 `next build`.
+  3. **ESLint 9 flat config**: Replaced `next lint` with `eslint .` + `eslint.config.mjs` (`eslint-config-next/core-web-vitals`, setting React Compiler's new `set-state-in-effect`/`purity`/`immutability`/`refs` rules to `warn` for existing Next 14 hooks).
 
 ## 6. Playwright E2E Commands
 

@@ -7,7 +7,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: { code: "FORBIDDEN", message: "Origin check failed" } }, { status: 403 });
   }
 
-  const token = getTokenFromCookies();
+  const token = await getTokenFromCookies();
   try {
     const body = await request.json().catch(() => ({}));
     const client = new FloatApiClient({ token });
