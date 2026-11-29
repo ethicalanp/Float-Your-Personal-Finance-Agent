@@ -54,7 +54,9 @@ export function useEntitlements() {
   const reload = useCallback(async () => {
     try {
       const data = await getApiClient().billing.getEntitlements();
-      setEntitlements(data);
+      if (data && data.limits && data.usage) {
+        setEntitlements(data);
+      }
     } catch {
       // Unauthenticated or offline: keep null without throwing
     } finally {

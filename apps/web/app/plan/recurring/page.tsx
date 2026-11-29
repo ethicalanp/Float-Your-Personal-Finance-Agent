@@ -239,27 +239,28 @@ export default function PlanRecurringPage() {
             recurringLabel={planT.recurringTab}
             onBeforeNavigate={saveRecurringDraft}
           />
-          {entitlements && (
-            <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
-              <UsageMeter
-                label="recurring items"
-                used={entitlements.usage.recurring}
-                limit={entitlements.limits.recurring}
-                feature="recurring"
-              />
-              <PremiumGate
-                allowed={Boolean(entitlements.limits.email_reminders)}
-                feature="email_reminders"
-                title="Email Reminders"
-                description="Send due-soon reminders to your email."
-              >
-                <div className="rounded-xl border border-line bg-soft/30 px-3 py-2 text-xs text-ink">
-                  Email reminders unlocked with Premium.
-                </div>
-              </PremiumGate>
-            </div>
-          )}
         </div>
+
+        {entitlements && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <UsageMeter
+              label="recurring items"
+              used={entitlements.usage.recurring}
+              limit={entitlements.limits.recurring}
+              feature="recurring"
+            />
+            <PremiumGate
+              allowed={Boolean(entitlements.limits.email_reminders)}
+              feature="email_reminders"
+              title="Email Reminders"
+              description="Send due-soon reminders to your email."
+            >
+              <div className="rounded-xl border border-line bg-soft/30 px-3 py-2 text-xs text-ink">
+                Email reminders unlocked with Premium.
+              </div>
+            </PremiumGate>
+          </div>
+        )}
 
         <div role="tabpanel" id="panel-recurring" aria-labelledby="tab-recurring" className="space-y-6">
           {error && (

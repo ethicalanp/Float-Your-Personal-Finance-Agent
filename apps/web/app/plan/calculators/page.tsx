@@ -28,7 +28,7 @@ export default function PlanCalculatorsPage() {
   useEffect(() => {
     getApiClient()
       .billing.listSipScenarios()
-      .then(setSavedScenarios)
+      .then((rows) => setSavedScenarios(Array.isArray(rows) ? rows : []))
       .catch(() => {});
   }, []);
 
@@ -217,30 +217,32 @@ export default function PlanCalculatorsPage() {
             </p>
           </div>
           <PlanTabs tabsLabel="Plan sections" budgetLabel="Budget" recurringLabel="Recurring & bills" />
-          {entitlements && (
-            <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
-              <UsageMeter
-                label="saved SIP scenarios"
-                used={entitlements.usage.saved_sip_scenarios}
-                limit={entitlements.limits.saved_sip_scenarios}
-                feature="saved_sip_scenarios"
-              />
-              <PremiumGate
-                allowed={Boolean(entitlements.limits.pdf_reports)}
-                feature="pdf_reports"
-                title="PDF Financial Report"
-                description="Export a clean PDF summary of your plan."
-              >
-                <a
-                  href="/api/backend/api/v1/plan/reports/pdf"
-                  className="inline-flex items-center justify-center rounded-xl border border-line bg-bg px-3 py-2 text-xs font-semibold text-ink hover:bg-soft"
-                >
-                  Download PDF Report
-                </a>
-              </PremiumGate>
-            </div>
-          )}
         </div>
+
+        {entitlements && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <UsageMeter
+              label="saved SIP scenarios"
+              used={entitlements.usage.saved_sip_scenarios}
+              limit={entitlements.limits.saved_sip_scenarios}
+              feature="saved_sip_scenarios"
+            />
+            <PremiumGate
+              allowed={Boolean(entitlements.limits.pdf_reports)}
+              feature="pdf_reports"
+              title="PDF Financial Report"
+              description="Export a clean PDF summary of your plan."
+            >
+              <button
+                type="button"
+                onClick={() => window.location.assign("/api/backend/api/v1/plan/reports/pdf")}
+                className="inline-flex items-center justify-center rounded-xl border border-line bg-bg px-3 py-2 text-xs font-semibold text-ink hover:bg-soft"
+              >
+                Download PDF Report
+              </button>
+            </PremiumGate>
+          </div>
+        )}
 
         {error && (
           <div role="alert" className="flex items-center gap-2 rounded-xl border border-bad/40 bg-bad/10 px-4 py-3 text-sm text-bad">

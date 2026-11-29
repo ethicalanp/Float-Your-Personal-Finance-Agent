@@ -20,8 +20,8 @@ export function SubscriptionSection() {
     try {
       const api = getApiClient();
       const [s, inv] = await Promise.all([api.billing.getSubscription(), api.billing.listInvoices()]);
-      setSub(s);
-      setInvoices(inv);
+      if (s && typeof s.status === "string") setSub(s);
+      setInvoices(Array.isArray(inv) ? inv : []);
     } catch {
       // ignore if unauthenticated
     }

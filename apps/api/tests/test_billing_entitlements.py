@@ -1,8 +1,10 @@
+import asyncio
 import hashlib
 import hmac
 import json
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -70,6 +72,21 @@ def test_fake_complete_route_not_registered_outside_local_or_test(monkeypatch: p
     paths = {getattr(route, "path", None) for route in dev_app.routes}
     assert "/api/v1/billing/fake/complete" not in paths
 
+    prod_settings = Settings(
+        app_env="production",
+        debug=False,
+        enable_synthetic_ml_demos=False,
+        jwt_secret_key="x" * 40,
+        database_url="postgresql+psycopg://float:pass@localhost:5432/float",
+        allowed_hosts="api.float.in",
+        cors_allowed_origins="https://app.float.in",
+        payment_provider="disabled",
+        _env_file=None,
+    )
+    prod_app = create_app(prod_settings)
+    prod_paths = {getattr(route, "path", None) for route in prod_app.routes}
+    assert "/api/v1/billing/fake/complete" not in prod_paths
+
 
 def test_disabled_payment_provider_fails_closed(client: TestClient, settings: Settings) -> None:
     _, headers = _register_and_auth(client, "disabled-pay@example.com")
@@ -129,13 +146,30 @@ def test_entitlements_limits_upgrade_and_safety_never_gated(client: TestClient) 
     assert err["usage"] == 3
     assert err["resets_at"] is not None
 
-    # Safety endpoints are NEVER gated even when limits are exhausted
+    # Safety endpoints (scam check, UPI/link check, 1930 recovery, helplines, export) are NEVER gated
     scam = client.post(
         "/api/v1/protect/check",
         headers=headers_a,
         json={"message": "Your KYC is suspended, click http://bit.ly/fake to update"},
     )
     assert scam.status_code == 200
+    upi_check = client.post(
+        "/api/v1/protect/check",
+        headers=headers_a,
+        json={"message": "Claim cashback via upi://pay?pa=fraud@okaxis&am=5000"},
+    )
+    assert upi_check.status_code == 200
+    recovery_1930 = client.post(
+        "/api/v1/protect/recovery-cases",
+        headers=headers_a,
+        json={
+            "scam_type": "upi_fraud",
+            "amount_lost": 5000.0,
+            "platform": "WhatsApp",
+            "incident_summary": "Reported to 1930 cybercrime helpline",
+        },
+    )
+    assert recovery_1930.status_code == 201
     contacts = client.get("/api/v1/protect/verified-contacts", headers=headers_a)
     assert contacts.status_code == 200
     export_res = client.post("/api/v1/me/export", headers=headers_a)
@@ -233,6 +267,18 @@ def test_entitlements_limits_upgrade_and_safety_never_gated(client: TestClient) 
     cancel = client.post("/api/v1/billing/cancel", headers=headers_a)
     assert cancel.status_code == 200
     assert cancel.json()["cancel_at_period_end"] is True
+
+    # Account deletion (DPDP) is never gated and warns when an active subscription exists
+    reauth = client.post(
+        "/api/v1/auth/reauth",
+        headers=headers_a,
+        json={"method": "password", "password": "StrongPass!123"},
+    )
+    assert reauth.status_code == 200
+    reauth_headers = {"Authorization": f"Bearer {reauth.json()['access_token']}"}
+    del_res = client.delete("/api/v1/me", headers=reauth_headers)
+    assert del_res.status_code == 200
+    assert del_res.json()["active_subscription_warning"] is not None
 
 
 def test_webhook_signature_idempotency_and_out_of_order(client: TestClient, settings: Settings) -> None:
@@ -381,3 +427,109 @@ async def test_lifecycle_job_reminders_expiry_downgrade_and_atomic_quota(app) ->
         assert counts.get("expired", 0) >= 1
     finally:
         await gen.aclose()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_uploads_respect_atomic_limit(tmp_path) -> None:
+    import os
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from app.db.session import Base, get_db
+    from app.models.billing import Plan
+    from tests.conftest import APP_TABLES
+
+    pg_url = os.getenv("PFA_DATABASE_URL", "").strip()
+    is_pg = pg_url.startswith("postgresql")
+    db_url = pg_url if is_pg else f"sqlite+aiosqlite:///{tmp_path / 'conc.db'}"
+    engine = create_async_engine(
+        db_url,
+        poolclass=NullPool,
+        connect_args={} if is_pg else {"timeout": 30},
+    )
+    if not is_pg:
+        async with engine.begin() as conn:
+            await conn.run_sync(lambda sc: Base.metadata.create_all(sc, tables=APP_TABLES))
+        session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with session_factory() as s:
+            s.add_all(
+                [
+                    Plan(id="free", name="Float Free", price_paise=0, duration_days=0, tax_inclusive=True, version=1),
+                    Plan(
+                        id="premium_annual",
+                        name="Float Premium Annual",
+                        price_paise=99900,
+                        duration_days=365,
+                        tax_inclusive=True,
+                        version=1,
+                    ),
+                ]
+            )
+            await s.commit()
+    else:
+        session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    conc_settings = Settings(
+        app_env="test",
+        database_url=db_url,
+        jwt_secret_key="test-secret-key-for-unit-tests-only-min32chars",
+        internal_metrics_token="test-internal-metrics-token",
+        payment_provider="fake",
+        _env_file=None,
+    )
+    conc_app = create_app(conc_settings)
+
+    async def override_get_db():
+        async with session_factory() as session:
+            yield session
+
+    conc_app.dependency_overrides[get_db] = override_get_db
+
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=conc_app), base_url="http://testserver"
+        ) as ac:
+            reg = await ac.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": "concurrent@example.com",
+                    "password": "StrongPass!123",
+                    "full_name": "Concurrent Tester",
+                    "age_confirmed": True,
+                    "age_confirmation_version": "v1",
+                },
+            )
+            assert reg.status_code == 201
+            headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+            await ac.post(
+                "/api/v1/auth/consent",
+                headers=headers,
+                json={"terms_accepted": True, "ai_data_processing_consent": True, "consent_version": "v1.0"},
+            )
+            acc = await ac.post(
+                "/api/v1/plan/accounts",
+                headers=headers,
+                json={"name": "Main", "account_type": "savings", "institution": "SBI"},
+            )
+            assert acc.status_code == 201
+            account_id = acc.json()["id"]
+
+            async def do_upload(idx: int) -> int:
+                csv = f"date,amount,description,type\n2026-11-1{idx},100.00,Item {idx},debit\n"
+                res = await ac.post(
+                    "/api/v1/plan/upload-statement",
+                    headers=headers,
+                    json={"account_id": account_id, "format": "csv", "content": csv},
+                )
+                return res.status_code
+
+            statuses = await asyncio.gather(*(do_upload(i) for i in range(6)))
+            assert statuses.count(200) == 3
+            assert statuses.count(403) == 3
+
+            ent = await ac.get("/api/v1/me/entitlements", headers=headers)
+            assert ent.status_code == 200
+            assert ent.json()["usage"]["uploads_per_month"] == 3
+    finally:
+        await engine.dispose()
