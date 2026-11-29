@@ -778,3 +778,80 @@ export interface UpdateNetWorthItemRequest {
   valued_at?: string;
   expected_version?: number;
 }
+
+// --- Billing & Entitlements Types ---
+export interface PlanLimits {
+  uploads_per_month: number;
+  chat_per_day: number;
+  history_months: number;
+  goals: number;
+  recurring: number;
+  saved_sip_scenarios: number;
+  pdf_reports: boolean;
+  leak_alerts: boolean;
+  email_reminders: boolean;
+  [key: string]: number | boolean;
+}
+
+export interface PlanUsage {
+  uploads_per_month: number;
+  chat_per_day: number;
+  goals: number;
+  recurring: number;
+  saved_sip_scenarios: number;
+  [key: string]: number;
+}
+
+export interface EntitlementsResponse {
+  plan: "free" | "premium_annual" | string;
+  plan_version: number;
+  limits: PlanLimits;
+  usage: PlanUsage;
+  resets_at: {
+    uploads_per_month: string;
+    chat_per_day: string;
+  };
+  renews_at: string | null;
+  cancel_at_period_end: boolean;
+}
+
+export interface CheckoutResponse {
+  subscription_id: string;
+  plan_id: string;
+  provider: string;
+  amount_paise: number;
+  currency: string;
+  tax_inclusive: boolean;
+  checkout_payload: Record<string, unknown>;
+}
+
+export interface SubscriptionResponse {
+  id?: string | null;
+  plan_id: string;
+  status: string;
+  provider?: string | null;
+  period_start?: string | null;
+  period_end?: string | null;
+  price_paid_paise: number;
+  cancel_at_period_end: boolean;
+  cancelled_at?: string | null;
+}
+
+export interface InvoiceItemResponse {
+  invoice_number: string;
+  subscription_id: string;
+  plan_id: string;
+  amount_paise: number;
+  currency: string;
+  tax_inclusive: boolean;
+  status: string;
+  issued_at: string;
+}
+
+export interface SavedSipScenarioItem {
+  id: string;
+  name: string;
+  params: Record<string, unknown>;
+  projected_corpus_paise: number;
+  created_at: string;
+}

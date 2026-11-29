@@ -21,6 +21,7 @@ from app.models.enums import ConsentType
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
 from app.models.protect import VerifiedContact
 from app.models.user import Consent, User
+from app.services.billing_service import get_admin_subscription_counts
 
 
 class FloatAdmin(Admin):
@@ -108,6 +109,7 @@ class FloatAdmin(Admin):
             "last_ingestion_time": last_ingestion_time,
             "verified_contacts_count": verified_contacts_count,
             "user_metrics": user_metrics,
+            "subscription_counts": await get_admin_subscription_counts(session),
         }
         return await self.templates.TemplateResponse(request, "sqladmin/index.html", context)
 

@@ -1,5 +1,13 @@
 from app.db.session import Base
 from app.models.admin import AdminUser
+from app.models.billing import (
+    BillingNotification,
+    PaymentEvent,
+    Plan,
+    SavedSipScenario,
+    Subscription,
+    UsageCounter,
+)
 from app.models.borrow import BorrowAssessment
 from app.models.budget import BudgetPlan
 from app.models.conversations import Conversation, Message
@@ -35,6 +43,12 @@ from app.models.user import (
 __all__ = [
     "Account",
     "AdminUser",
+    "BillingNotification",
+    "PaymentEvent",
+    "Plan",
+    "SavedSipScenario",
+    "Subscription",
+    "UsageCounter",
     "AuditTrail",
     "AuthAuditLog",
     "AuthToken",

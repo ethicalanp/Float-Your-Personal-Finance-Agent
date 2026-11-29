@@ -23,6 +23,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import { SubscriptionSection } from "@/components/billing/SubscriptionSection";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { getApiClient } from "@/lib/api";
 import { FEATURES } from "@/lib/features";
@@ -996,6 +997,9 @@ export default function SettingsPage() {
             })}
           </div>
         </div>
+
+        {/* Section 4b: Subscription & Invoices */}
+        <SubscriptionSection />
 
         {/* Section 5: Language & Region */}
         <div className="rounded-3xl border border-line bg-card p-6 sm:p-8 shadow-sm space-y-3">

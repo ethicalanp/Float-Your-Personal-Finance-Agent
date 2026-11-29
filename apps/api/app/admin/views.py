@@ -10,6 +10,7 @@ from app.admin.audit import record_admin_audit
 from app.ai.rag.dependencies import get_embedder
 from app.ai.rag.repository import DocumentApprovalRefusedError, KnowledgeRepository
 from app.db.session import get_async_session_factory
+from app.models.billing import Subscription
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
 from app.models.protect import AuditTrail, VerifiedContact
 from app.models.user import Consent, User
@@ -546,8 +547,33 @@ class AuditTrailAdmin(ModelView, model=AuditTrail):
     }
 
 
+class SubscriptionAdmin(ModelView, model=Subscription):
+    name = "Subscription"
+    name_plural = "Subscriptions"
+    icon = "fa-solid fa-crown"
+
+    can_create = False
+    can_edit = False
+    can_delete = False
+    can_export = False
+
+    page_size = 20
+    column_default_sort = [(Subscription.created_at, True)]
+    column_list = [
+        Subscription.id,
+        Subscription.user_id,
+        Subscription.plan_id,
+        Subscription.status,
+        Subscription.period_start,
+        Subscription.period_end,
+        Subscription.cancel_at_period_end,
+    ]
+    column_details_list = column_list
+
+
 ADMIN_ALLOWED_VIEWS = [
     UserAdmin,
+    SubscriptionAdmin,
     KnowledgeDocumentAdmin,
     KnowledgeChunkAdmin,
     VerifiedContactAdmin,

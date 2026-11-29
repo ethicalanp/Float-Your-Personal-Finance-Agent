@@ -11,6 +11,10 @@ export interface ApiErrorPayload {
     message: string;
     details?: ApiErrorDetail[];
     request_id?: string;
+    feature?: string;
+    limit?: number | boolean;
+    usage?: number | boolean;
+    resets_at?: string | null;
   };
 }
 
@@ -19,6 +23,10 @@ export class ApiError extends Error {
   readonly status: number;
   readonly details: ApiErrorDetail[];
   readonly requestId: string;
+  readonly feature?: string;
+  readonly limit?: number | boolean;
+  readonly usage?: number | boolean;
+  readonly resetsAt?: string | null;
 
   constructor(status: number, payload: Partial<ApiErrorPayload> | string) {
     if (typeof payload === "string") {
@@ -38,5 +46,9 @@ export class ApiError extends Error {
     this.code = errorObj?.code || "HTTP_ERROR";
     this.details = errorObj?.details || [];
     this.requestId = errorObj?.request_id || "";
+    this.feature = errorObj?.feature;
+    this.limit = errorObj?.limit;
+    this.usage = errorObj?.usage;
+    this.resetsAt = errorObj?.resets_at;
   }
 }

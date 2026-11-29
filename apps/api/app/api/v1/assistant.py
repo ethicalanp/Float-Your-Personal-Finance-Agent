@@ -34,6 +34,7 @@ from app.models.enums import AuditActor
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
 from app.models.protect import AuditTrail
 from app.models.user import User
+from app.services.entitlements_service import consume_metered_quota
 
 logger = logging.getLogger("app.api.v1.assistant")
 
@@ -482,6 +483,7 @@ async def ask_knowledge(
 async def chat_assistant(
     payload: AssistantChatRequest,
     user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
     orchestrator: AssistantOrchestrator = Depends(get_orchestrator),
 ) -> AssistantChatResponse:
     """Multi-turn orchestrator endpoint coordinating routing, tools, RAG, and grounded composition.
@@ -489,6 +491,8 @@ async def chat_assistant(
     Enforces active user consent, PII masking, safety overrides for scam/fraud inquiries,
     strict numeric grounding, and extractive structured fallbacks.
     """
+    await consume_metered_quota(db, user.id, "chat_per_day")
+    await db.commit()
     try:
         response = await orchestrator.run(payload, user=user)
         if response.status == "refusal" and "consent" in response.answer.lower():
@@ -665,6 +669,7 @@ async def submit_chat_feedback(
 async def stream_chat_assistant(
     payload: AssistantChatRequest,
     user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
     orchestrator: AssistantOrchestrator = Depends(get_orchestrator),
 ) -> Response:
     """Optional SSE streaming endpoint behind PFA_ENABLE_CHAT_STREAMING."""
@@ -674,6 +679,9 @@ async def stream_chat_assistant(
             code="STREAMING_DISABLED",
             status_code=501,
         )
+
+    await consume_metered_quota(db, user.id, "chat_per_day")
+    await db.commit()
 
     response = await orchestrator.run(payload, user=user)
     if response.status == "refusal" and "consent" in response.answer.lower():

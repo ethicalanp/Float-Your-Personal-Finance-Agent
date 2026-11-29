@@ -187,6 +187,16 @@ def test_duplicate_reupload_overlapping_periods_and_multiple_accounts(client: Te
     assert r_ov.json()["imported_count"] == 1
     assert r_ov.json()["duplicates_skipped"] == 1
 
+    # Upgrade to premium before 4th upload in the same month (free tier cap is 3/month)
+    chk = client.post("/api/v1/billing/checkout", headers=headers, json={"plan_id": "premium_annual"})
+    assert chk.status_code == 201
+    comp = client.post(
+        "/api/v1/billing/fake/complete",
+        headers=headers,
+        json={"subscription_id": chk.json()["subscription_id"]},
+    )
+    assert comp.status_code == 200
+
     # Multiple accounts -> same CSV on acc2 imports cleanly without cross-account deduping
     r_acc2 = client.post(
         "/api/v1/plan/upload-statement",

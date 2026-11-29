@@ -5,8 +5,12 @@ import { AlertCircle, Calculator, ExternalLink, Shield, TrendingUp } from "lucid
 import AppShell from "@/components/AppShell";
 import PlanTabs from "@/components/PlanTabs";
 import { getApiClient } from "@/lib/api";
+import { dispatchEntitlementsUpdated, handlePlanLimitError, useEntitlements } from "@/lib/entitlements";
+import { UsageMeter } from "@/components/billing/UsageMeter";
+import { PremiumGate } from "@/components/billing/PremiumGate";
 import type {
   InsuranceGapResponse,
+  SavedSipScenarioItem,
   SipProjectionResponse,
   TaxComparisonResponse,
 } from "@float/api-client";
@@ -16,6 +20,41 @@ export default function PlanCalculatorsPage() {
   const [hideAmounts, setHideAmounts] = useState(false);
   const [t, setT] = useState(() => getTranslation("en"));
   const [error, setError] = useState<string | null>(null);
+  const { entitlements } = useEntitlements();
+  const [savedScenarios, setSavedScenarios] = useState<SavedSipScenarioItem[]>([]);
+  const [scenarioName, setScenarioName] = useState("");
+  const [savingScenario, setSavingScenario] = useState(false);
+
+  useEffect(() => {
+    getApiClient()
+      .billing.listSipScenarios()
+      .then(setSavedScenarios)
+      .catch(() => {});
+  }, []);
+
+  async function handleSaveScenario() {
+    const label = scenarioName.trim() || `${years}y @ ${returnPct}%`;
+    setSavingScenario(true);
+    setError(null);
+    try {
+      const created = await getApiClient().billing.saveSipScenario(label, {
+        mode: sipMode,
+        monthly_sip_paise: sipMode === "forward" ? Math.round(Number(monthlySip) * 100) : 0,
+        target_amount_paise: sipMode === "reverse" ? Math.round(Number(targetAmount) * 100) : undefined,
+        lumpsum_paise: Math.round(Number(lumpsum || 0) * 100),
+        years: Number(years),
+        expected_return_pct: Number(returnPct),
+      });
+      setSavedScenarios((prev) => [created, ...prev]);
+      setScenarioName("");
+      dispatchEntitlementsUpdated();
+    } catch (err: any) {
+      handlePlanLimitError(err);
+      setError(err?.message || "Could not save SIP scenario.");
+    } finally {
+      setSavingScenario(false);
+    }
+  }
 
   // 1. SIP state
   const [sipMode, setSipMode] = useState<"forward" | "reverse">("forward");
@@ -178,6 +217,29 @@ export default function PlanCalculatorsPage() {
             </p>
           </div>
           <PlanTabs tabsLabel="Plan sections" budgetLabel="Budget" recurringLabel="Recurring & bills" />
+          {entitlements && (
+            <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+              <UsageMeter
+                label="saved SIP scenarios"
+                used={entitlements.usage.saved_sip_scenarios}
+                limit={entitlements.limits.saved_sip_scenarios}
+                feature="saved_sip_scenarios"
+              />
+              <PremiumGate
+                allowed={Boolean(entitlements.limits.pdf_reports)}
+                feature="pdf_reports"
+                title="PDF Financial Report"
+                description="Export a clean PDF summary of your plan."
+              >
+                <a
+                  href="/api/backend/api/v1/plan/reports/pdf"
+                  className="inline-flex items-center justify-center rounded-xl border border-line bg-bg px-3 py-2 text-xs font-semibold text-ink hover:bg-soft"
+                >
+                  Download PDF Report
+                </a>
+              </PremiumGate>
+            </div>
+          )}
         </div>
 
         {error && (
@@ -457,6 +519,36 @@ export default function PlanCalculatorsPage() {
                     (plain SIP maturity:{" "}
                     {formatINR(sipRes.plain_sip_nominal_paise / 100, { hideAmount: hideAmounts })})
                   </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={scenarioName}
+                    onChange={(e) => setScenarioName(e.target.value)}
+                    placeholder="Scenario name (optional)"
+                    className="rounded-lg border border-line bg-bg px-2.5 py-1.5 text-xs text-ink"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingScenario}
+                    onClick={handleSaveScenario}
+                    data-testid="save-sip-scenario-btn"
+                    className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                  >
+                    {savingScenario ? "Saving..." : "Save Scenario"}
+                  </button>
+                </div>
+
+                {savedScenarios.length > 0 && (
+                  <ul className="space-y-1 text-xs">
+                    {savedScenarios.map((sc) => (
+                      <li key={sc.id} className="flex items-center justify-between rounded-lg border border-line px-2.5 py-1.5">
+                        <span className="font-medium text-ink">{sc.name}</span>
+                        <span className="text-mute">{formatINR(sc.projected_corpus_paise / 100, { hideAmount: hideAmounts })}</span>
+                      </li>
+                    ))}
+                  </ul>
                 )}
 
                 {/* Invested vs Value chart */}

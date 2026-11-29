@@ -17,6 +17,9 @@ import {
 import AppShell from "@/components/AppShell";
 import PlanTabs from "@/components/PlanTabs";
 import { getApiClient } from "@/lib/api";
+import { dispatchEntitlementsUpdated, handlePlanLimitError, useEntitlements } from "@/lib/entitlements";
+import { UsageMeter } from "@/components/billing/UsageMeter";
+import { PremiumGate } from "@/components/billing/PremiumGate";
 import type {
   BillRemindersResponse,
   RecurringCommitmentItem,
@@ -42,6 +45,7 @@ export default function PlanRecurringPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const { entitlements } = useEntitlements();
 
   // Add form state
   const [name, setName] = useState("");
@@ -150,8 +154,10 @@ export default function PlanRecurringPage() {
         sessionStorage.removeItem(RECURRING_DRAFT_KEY);
       }
       setStatusMsg("Recurring commitment added.");
+      dispatchEntitlementsUpdated();
       await loadAll();
     } catch (err: any) {
+      handlePlanLimitError(err);
       setError(err?.message || "Could not add commitment.");
     } finally {
       setSubmitting(false);
@@ -233,6 +239,26 @@ export default function PlanRecurringPage() {
             recurringLabel={planT.recurringTab}
             onBeforeNavigate={saveRecurringDraft}
           />
+          {entitlements && (
+            <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+              <UsageMeter
+                label="recurring items"
+                used={entitlements.usage.recurring}
+                limit={entitlements.limits.recurring}
+                feature="recurring"
+              />
+              <PremiumGate
+                allowed={Boolean(entitlements.limits.email_reminders)}
+                feature="email_reminders"
+                title="Email Reminders"
+                description="Send due-soon reminders to your email."
+              >
+                <div className="rounded-xl border border-line bg-soft/30 px-3 py-2 text-xs text-ink">
+                  Email reminders unlocked with Premium.
+                </div>
+              </PremiumGate>
+            </div>
+          )}
         </div>
 
         <div role="tabpanel" id="panel-recurring" aria-labelledby="tab-recurring" className="space-y-6">

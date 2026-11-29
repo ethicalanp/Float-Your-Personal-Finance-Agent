@@ -1416,6 +1416,51 @@ async def handle_compare_tax_regimes(ctx: ToolContext, args: TaxCompareToolInput
 # ============================================================================
 
 
+class PlanStatusToolInput(BaseModel):
+    pass
+
+
+class PlanStatusToolData(BaseModel):
+    plan: str
+    limits: dict[str, Any]
+    usage: dict[str, int]
+    resets_at: dict[str, str]
+    renews_at: str | None = None
+
+
+async def handle_get_plan_status(ctx: ToolContext, _args: PlanStatusToolInput) -> ToolResult:
+    from app.services.entitlements_service import get_entitlements_summary
+
+    summary = await get_entitlements_summary(ctx.session, ctx.user_id)  # type: ignore[arg-type]
+    facts = [
+        Fact(id="current_plan", label="Current Plan", value=str(summary["plan"]), unit="plan"),
+        Fact(
+            id="uploads_used",
+            label="Uploads used this month",
+            value=f"{summary['usage']['uploads_per_month']}/{summary['limits']['uploads_per_month']}",
+            unit="count",
+        ),
+        Fact(
+            id="chat_used",
+            label="Float.ai messages used today",
+            value=f"{summary['usage']['chat_per_day']}/{summary['limits']['chat_per_day']}",
+            unit="count",
+        ),
+    ]
+    return ToolResult(
+        ok=True,
+        tool="get_plan_status",
+        data=PlanStatusToolData(
+            plan=str(summary["plan"]),
+            limits=dict(summary["limits"]),
+            usage=dict(summary["usage"]),
+            resets_at=dict(summary["resets_at"]),
+            renews_at=summary.get("renews_at"),
+        ).model_dump(),
+        facts=facts,
+    )
+
+
 def register_financial_tools() -> None:
     """Register all core financial analytical tools into default_registry."""
     tools = [
@@ -1587,6 +1632,16 @@ def register_financial_tools() -> None:
             input_model=TaxCompareToolInput,
             output_model=TaxCompareToolData,
             handler=handle_compare_tax_regimes,
+        ),
+        Tool(
+            name="get_plan_status",
+            description=(
+                "Read-only check of the user's current Float plan, feature limits, "
+                "usage counters, and reset/renewal timestamps."
+            ),
+            input_model=PlanStatusToolInput,
+            output_model=PlanStatusToolData,
+            handler=handle_get_plan_status,
         ),
 ]
 
