@@ -12,7 +12,7 @@
       "bundleIdentifier": "in.float.finance"
     },
     "android": {
-      "package": "in.float.finance",
+      "package": "in.floatfinance.app",
       "adaptiveIcon": {
         "backgroundColor": "#f7f7f5",
         "foregroundImage": "./assets/android-icon-foreground.png",

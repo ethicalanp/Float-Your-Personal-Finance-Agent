@@ -2,6 +2,7 @@
 
 ## Architecture & Principles
 - **Expo Router + TypeScript (strict)**: Development build (not Expo Go) in `apps/mobile` with Hermes enabled.
+- **Android Package ID (`in.floatfinance.app`)**: Uses `in.floatfinance.app` instead of `in.float.finance` because `float` is a Java reserved keyword rejected by Android Gradle Plugin (`namespace`). **Permanent once published** to Google Play. iOS `bundleIdentifier` remains `in.float.finance` (or can align before first release).
 - **Shared Packages**: Reuses `packages/api-client` (`fetch`-only, no Node APIs) and `packages/ui-tokens` (light/dark/system palettes derived from `apps/web/app/globals.css`).
 - **Auth & Token Storage**: Bearer access tokens + opaque refresh tokens stored in `expo-secure-store`. Every 401 triggers single-flight refresh rotation (`/api/v1/auth/refresh`) before falling back to logout (preserving unsent drafts). Google/Phone options render only when `/api/v1/auth/capabilities` enables them.
 - **Original Float Identity**: Calm-by-default UI (no streaks, coins, flame gamification, or urgency tricks). 48dp minimum touch targets, dynamic font scaling, tabular figures (`tabular-nums`) for INR money, `Noto Sans Malayalam`, IST (`Asia/Kolkata`) dates, and INR lakh/crore formatting.

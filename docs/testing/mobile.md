@@ -4,6 +4,8 @@
 - Node.js >= 20, npm >= 10
 - For Android emulator / local dev build: JDK 17 (`java`), Android SDK (`adb`), Android Emulator
 - Backend running locally on port `8000` (`python -m uvicorn app.main:app --reload` from `apps/api`)
+- Backend local `.env` for Android emulator: add `PFA_ALLOWED_HOSTS=localhost,127.0.0.1,10.0.2.2,testserver` in `apps/api/.env` (local only; never commit `.env`).
+- Windows CMake 260-char path limit: `build.gradle` applies `-DCMAKE_OBJECT_PATH_MAX=180` and `buildStagingDirectory` only on Windows; optionally set `float.cxxStagingDir=D:/pfa_cxx` in user-level `~/.gradle/gradle.properties` (or `PFA_CXX_STAGING_DIR` env var).
 - Mobile env: copy `apps/mobile/.env.example` to `apps/mobile/.env` (`EXPO_PUBLIC_API_URL=http://10.0.2.2:8000` for Android emulator)
 
 ## Unit, Component, Typecheck, Lint & Doctor
