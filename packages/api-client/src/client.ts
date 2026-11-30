@@ -11,6 +11,7 @@ import type {
   BudgetPlanOverviewResponse,
   BudgetPlanUpsertRequest,
   CashFlowSummary,
+  CheckoutResponse,
   ConsentResponse,
   ConsentUpdateRequest,
   ConversationPurgeResponse,
@@ -19,11 +20,13 @@ import type {
   CreateNetWorthItemRequest,
   DeclareCommitmentRequest,
   EmergencyFundResponse,
+  EntitlementsResponse,
   GoalsOverviewResponse,
   HealthInsuranceFlagRequest,
   HealthScoreResponse,
   InsuranceGapRequest,
   InsuranceGapResponse,
+  InvoiceItemResponse,
   KnowledgeAnswerResponse,
   KnowledgeQuestionRequest,
   LoginRequest,
@@ -34,12 +37,14 @@ import type {
   RecurringCommitmentItem,
   RecurringSuggestionItem,
   RegisterRequest,
+  SavedSipScenarioItem,
   ScamCheckRequest,
   ScamCheckResponse,
   SipCalculatorRequest,
   SipProjectionResponse,
   StatementUploadSummary,
   SubscriptionLeaksResponse,
+  SubscriptionResponse,
   TaxCompareRequest,
   TaxComparisonResponse,
   UpdateCommitmentRequest,
@@ -521,6 +526,62 @@ export class FloatApiClient {
           confirm: true,
           confirmation_phrase: "DELETE_MY_CONVERSATIONS",
         }),
+      }),
+  };
+
+  // --- Billing & Entitlements ---
+  readonly billing = {
+    getEntitlements: (): Promise<EntitlementsResponse> =>
+      this.request<EntitlementsResponse>("/api/v1/me/entitlements", {
+        method: "GET",
+      }),
+
+    createCheckout: (planId = "premium_annual"): Promise<CheckoutResponse> =>
+      this.request<CheckoutResponse>("/api/v1/billing/checkout", {
+        method: "POST",
+        body: JSON.stringify({ plan_id: planId }),
+      }),
+
+    completeFakeCheckout: (subscriptionId: string): Promise<SubscriptionResponse> =>
+      this.request<SubscriptionResponse>("/api/v1/billing/fake/complete", {
+        method: "POST",
+        body: JSON.stringify({ subscription_id: subscriptionId }),
+      }),
+
+    getSubscription: (): Promise<SubscriptionResponse> =>
+      this.request<SubscriptionResponse>("/api/v1/billing/subscription", {
+        method: "GET",
+      }),
+
+    cancelSubscription: (): Promise<SubscriptionResponse> =>
+      this.request<SubscriptionResponse>("/api/v1/billing/cancel", {
+        method: "POST",
+      }),
+
+    listInvoices: (): Promise<InvoiceItemResponse[]> =>
+      this.request<InvoiceItemResponse[]>("/api/v1/billing/invoices", {
+        method: "GET",
+      }),
+
+    listSipScenarios: (): Promise<SavedSipScenarioItem[]> =>
+      this.request<SavedSipScenarioItem[]>("/api/v1/plan/calculators/sip/scenarios", {
+        method: "GET",
+      }),
+
+    saveSipScenario: (name: string, params: Record<string, unknown>): Promise<SavedSipScenarioItem> =>
+      this.request<SavedSipScenarioItem>("/api/v1/plan/calculators/sip/scenarios", {
+        method: "POST",
+        body: JSON.stringify({ name, params }),
+      }),
+
+    deleteSipScenario: (scenarioId: string): Promise<void> =>
+      this.request<void>(`/api/v1/plan/calculators/sip/scenarios/${scenarioId}`, {
+        method: "DELETE",
+      }),
+
+    enableEmailReminders: (): Promise<{ email_reminders_enabled: boolean }> =>
+      this.request<{ email_reminders_enabled: boolean }>("/api/v1/recurring/reminders/email-enable", {
+        method: "POST",
       }),
   };
 }

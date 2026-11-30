@@ -15,7 +15,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from app import __version__
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
-from app.core.errors import AppException, format_error_response
+from app.core.errors import AppException, PlanLimitException, format_error_response
 from app.core.middleware import (
     RequestContextMiddleware,
     StatementUploadLimitMiddleware,
@@ -91,15 +91,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.exception_handler(AppException)
     async def app_exception_handler(request: Request, exc: AppException) -> JSONResponse:
         req_id = getattr(request.state, "request_id", None)
-        return JSONResponse(
-            status_code=exc.status_code,
-            content=format_error_response(
-                code=exc.code,
-                message=exc.message,
-                details=exc.details,
-                request_id=req_id,
-            ),
+        payload = format_error_response(
+            code=exc.code,
+            message=exc.message,
+            details=exc.details,
+            request_id=req_id,
         )
+        if isinstance(exc, PlanLimitException):
+            payload["error"]["feature"] = exc.feature
+            payload["error"]["limit"] = exc.limit
+            payload["error"]["usage"] = exc.usage
+            payload["error"]["resets_at"] = exc.resets_at
+        return JSONResponse(status_code=exc.status_code, content=payload)
 
     @application.exception_handler(RequestValidationError)
     async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -156,6 +159,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     application.include_router(api_router, prefix=settings.api_v1_prefix)
+
+    if settings.is_local_or_test:
+        from app.api.v1.billing import SubscriptionResponse, fake_complete_checkout_endpoint
+
+        application.add_api_route(
+            f"{settings.api_v1_prefix}/billing/fake/complete",
+            fake_complete_checkout_endpoint,
+            methods=["POST"],
+            response_model=SubscriptionResponse,
+            status_code=200,
+            tags=["Billing & Entitlements"],
+        )
 
     from app.api.v1.auth import get_auth_capabilities
     from app.api.v1.health import readiness_check

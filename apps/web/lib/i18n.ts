@@ -135,6 +135,16 @@ export const DICTIONARY = {
       stepUpWarningTitle: "Step-up contribution sustainability note",
       stepUpWarningBody: "Final monthly SIP reaches {amount} in Year {year}, which exceeds 3x your starting SIP or your configured budget income share.",
     },
+    billing: {
+      freeLabel: "Free",
+      premiumLabel: "Premium",
+      upgradeTitle: "Upgrade to Float Premium",
+      priceAnnual: "₹999/year (about ₹83/month)",
+      taxNote: "Inclusive of all taxes. No auto-renewal.",
+      payCta: "Upgrade for ₹999/year",
+      cancelCta: "Not now",
+      gatewayDisabledNote: "Online checkout is currently disabled on this server.",
+    },
   },
   ml: {
     nav: {
@@ -250,6 +260,17 @@ export const DICTIONARY = {
       stepUpWarningTitle: "സ്റ്റെപ്പ്-അപ്പ് തുക മുന്നറിയിപ്പ്", // needsReview
       stepUpWarningBody: "വർഷം {year}-ൽ പ്രതിമാസ SIP {amount} ആകും, ഇത് ആരംഭ തുകയുടെ 3 മടങ്ങോ വരുമാന പരിധിയോ കവിയുന്നു.", // needsReview
     },
+    // needsReview
+    billing: {
+      freeLabel: "സൗജന്യം", // needsReview
+      premiumLabel: "പ്രീമിയം", // needsReview
+      upgradeTitle: "ഫ്ലോട്ട് പ്രീമിയത്തിലേക്ക് അപ്‌ഗ്രേഡ് ചെയ്യുക", // needsReview
+      priceAnnual: "₹999/വർഷം (മാസം ഏകദേശം ₹83)", // needsReview
+      taxNote: "എല്ലാ നികുതികളും ഉൾപ്പെടെ. ഓട്ടോ-റിന്യൂവൽ ഇല്ല.", // needsReview
+      payCta: "₹999/വർഷം അപ്‌ഗ്രേഡ് ചെയ്യുക", // needsReview
+      cancelCta: "ഇപ്പോൾ വേണ്ട", // needsReview
+      gatewayDisabledNote: "ഈ സെർവറിൽ ഓൺലൈൻ പേയ്‌മെന്റ് നിലവിൽ ലഭ്യമല്ല.", // needsReview
+    },
   },
   manglish: {
     nav: {
@@ -364,6 +385,17 @@ export const DICTIONARY = {
     calculators: {
       stepUpWarningTitle: "Step-up contribution warning", // needsReview
       stepUpWarningBody: "Year {year}-il monthly SIP {amount} aakum, ithu starting amount-inte 3x allenkil budget income share kadakkunnu.", // needsReview
+    },
+    // needsReview
+    billing: {
+      freeLabel: "Free", // needsReview
+      premiumLabel: "Premium", // needsReview
+      upgradeTitle: "Float Premium-ilekku Upgrade Cheyyuka", // needsReview
+      priceAnnual: "₹999/varsham (masam ekadesham ₹83)", // needsReview
+      taxNote: "Ella tax-ukalum ulppedunnu. Auto-renewal illa.", // needsReview
+      payCta: "₹999/varsham Upgrade Cheyyuka", // needsReview
+      cancelCta: "Ippol Venda", // needsReview
+      gatewayDisabledNote: "Ee server-il online payment ippol active alla.", // needsReview
     },
   },
 } as const;
