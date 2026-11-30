@@ -1,0 +1,66 @@
+{"id": "ts-01", "language": "en", "query": "Show my spending summary for this month", "expected_tool": "get_spending_summary"}
+{"id": "ts-02", "language": "ml", "query": "ഈ മാസത്തെ എന്റെ ചെലവ് എത്രയാണ്?", "expected_tool": "get_spending_summary"}
+{"id": "ts-03", "language": "manglish", "query": "Ee masathe ente spending summary kaanikku", "expected_tool": "get_spending_summary"}
+{"id": "ts-04", "language": "en", "query": "Show my category breakdown of top expenses", "expected_tool": "get_category_breakdown"}
+{"id": "ts-05", "language": "ml", "query": "എന്റെ ചെലവുകളുടെ വിഭാഗം തിരിച്ച് കാണിക്കൂ", "expected_tool": "get_category_breakdown"}
+{"id": "ts-06", "language": "manglish", "query": "Ente expense category wise breakdown tharu", "expected_tool": "get_category_breakdown"}
+{"id": "ts-07", "language": "en", "query": "Compare my spending this month vs last month", "expected_tool": "compare_periods"}
+{"id": "ts-08", "language": "ml", "query": "ഈ മാസത്തെ ചെലവ് കഴിഞ്ഞ മാസവുമായി താരതമ്യം ചെയ്യൂ", "expected_tool": "compare_periods"}
+{"id": "ts-09", "language": "manglish", "query": "Last month spending kooduthal aano compare cheyyu", "expected_tool": "compare_periods"}
+{"id": "ts-10", "language": "en", "query": "What is my monthly cash flow trend?", "expected_tool": "get_cash_flow"}
+{"id": "ts-11", "language": "ml", "query": "എന്റെ പ്രതിമാസ പണമൊഴുക്ക് കാണിക്കൂ", "expected_tool": "get_cash_flow"}
+{"id": "ts-12", "language": "manglish", "query": "Ente monthly cash flow trend nokkamo", "expected_tool": "get_cash_flow"}
+{"id": "ts-13", "language": "en", "query": "List my active recurring payments and bills", "expected_tool": "list_recurring_payments"}
+{"id": "ts-14", "language": "ml", "query": "എന്റെ റിക്കറിംഗ് ബില്ലുകൾ കാണിക്കൂ", "expected_tool": "list_recurring_payments"}
+{"id": "ts-15", "language": "manglish", "query": "Ente recurring bill list kaanikku", "expected_tool": "list_recurring_payments"}
+{"id": "ts-16", "language": "en", "query": "Which upcoming bills are due soon this week?", "expected_tool": "get_upcoming_bills"}
+{"id": "ts-17", "language": "ml", "query": "അടുത്ത ബില്ലുകൾ ഏതൊക്കെയാണ്?", "expected_tool": "get_upcoming_bills"}
+{"id": "ts-18", "language": "manglish", "query": "Next 7 daysil bill due undo?", "expected_tool": "get_upcoming_bills"}
+{"id": "ts-19", "language": "en", "query": "Check my 50/30/20 monthly budget plan", "expected_tool": "get_budget_plan"}
+{"id": "ts-20", "language": "ml", "query": "എന്റെ മാസ ബജറ്റ് പ്ലാൻ കാണിക്കൂ", "expected_tool": "get_budget_plan"}
+{"id": "ts-21", "language": "manglish", "query": "Ente monthly budget split nokku", "expected_tool": "get_budget_plan"}
+{"id": "ts-22", "language": "en", "query": "What is my Float Health Score?", "expected_tool": "get_health_score"}
+{"id": "ts-23", "language": "ml", "query": "എന്റെ ഫ്ലോട്ട് ഹെൽത്ത് സ്കോർ എത്രയാണ്?", "expected_tool": "get_health_score"}
+{"id": "ts-24", "language": "manglish", "query": "Ente financial health score ethra aanu?", "expected_tool": "get_health_score"}
+{"id": "ts-25", "language": "en", "query": "Show my savings goals progress", "expected_tool": "get_goals"}
+{"id": "ts-26", "language": "ml", "query": "എന്റെ സേവിംഗ്സ് ലക്ഷ്യം എത്രയായി?", "expected_tool": "get_goals"}
+{"id": "ts-27", "language": "manglish", "query": "Ente goal ethra complete aayi?", "expected_tool": "get_goals"}
+{"id": "ts-28", "language": "en", "query": "How many months is my emergency fund runway?", "expected_tool": "get_emergency_fund"}
+{"id": "ts-29", "language": "ml", "query": "എന്റെ അടിയന്തിര ഫണ്ട് എത്ര മാസത്തേക്ക് തികയും?", "expected_tool": "get_emergency_fund"}
+{"id": "ts-30", "language": "manglish", "query": "Ente emergency fund runway ethra months undu?", "expected_tool": "get_emergency_fund"}
+{"id": "ts-31", "language": "en", "query": "Find any subscription leaks I can cancel", "expected_tool": "get_subscription_leaks"}
+{"id": "ts-32", "language": "ml", "query": "സബ്സ്ക്രിപ്ഷൻ ചോർച്ചകൾ ഉണ്ടോ എന്ന് നോക്കൂ", "expected_tool": "get_subscription_leaks"}
+{"id": "ts-33", "language": "manglish", "query": "Subscription leak undo ennu check cheyyu", "expected_tool": "get_subscription_leaks"}
+{"id": "ts-34", "language": "en", "query": "What is my current net worth and liabilities?", "expected_tool": "get_net_worth"}
+{"id": "ts-35", "language": "ml", "query": "എന്റെ നെറ്റ് വർത്ത് എത്രയാണ്?", "expected_tool": "get_net_worth"}
+{"id": "ts-36", "language": "manglish", "query": "Ente total net worth ethra aanu?", "expected_tool": "get_net_worth"}
+{"id": "ts-37", "language": "en", "query": "Do I have any unread notifications?", "expected_tool": "get_notifications_summary"}
+{"id": "ts-38", "language": "ml", "query": "വായിക്കാത്ത അറിയിപ്പുകൾ ഉണ്ടോ?", "expected_tool": "get_notifications_summary"}
+{"id": "ts-39", "language": "manglish", "query": "Unread notification ethra undu?", "expected_tool": "get_notifications_summary"}
+{"id": "ts-40", "language": "en", "query": "Check my Float plan status and upload quota", "expected_tool": "get_plan_status"}
+{"id": "ts-41", "language": "en", "query": "Project my SIP corpus for 10 years", "expected_tool": "calculate_sip_projection"}
+{"id": "ts-42", "language": "ml", "query": "എന്റെ എസ്ഐപി തുകയുടെ വളർച്ച കണക്കാക്കൂ", "expected_tool": "calculate_sip_projection"}
+{"id": "ts-43", "language": "en", "query": "Check my life insurance gap cover", "expected_tool": "calculate_insurance_gap"}
+{"id": "ts-44", "language": "en", "query": "Compare old regime vs new regime income tax", "expected_tool": "compare_tax_regimes"}
+{"id": "ts-45", "language": "en", "query": "Am I ready to borrow a personal loan?", "expected_tool": "get_borrow_readiness"}
+{"id": "ts-46", "language": "ml", "query": "എനിക്ക് വായ്പാ യോഗ്യത ഉണ്ടോ?", "expected_tool": "get_borrow_readiness"}
+{"id": "ts-47", "language": "manglish", "query": "Enikku loan readiness kittumo?", "expected_tool": "get_borrow_readiness"}
+{"id": "ts-48", "language": "en", "query": "Can I afford a new EMI of 15000 per month?", "expected_tool": "calculate_emi_affordability"}
+{"id": "ts-49", "language": "ml", "query": "എനിക്ക് 15000 രൂപ ഇഎംഐ താങ്ങാൻ കഴിയുമോ?", "expected_tool": "calculate_emi_affordability"}
+{"id": "ts-50", "language": "en", "query": "Check if this urgent KYC block link SMS is a scam", "expected_tool": "check_scam_message"}
+{"id": "ts-51", "language": "manglish", "query": "Ee urgent KYC block message scam aano?", "expected_tool": "check_scam_message"}
+{"id": "ts-52", "language": "en", "query": "Give me the 1930 cybercrime helpline contact number", "expected_tool": "get_verified_contacts"}
+{"id": "ts-53", "language": "ml", "query": "സൈബർ ക്രൈം 1930 ഹെൽപ്പ്‌ലൈൻ നമ്പർ തരൂ", "expected_tool": "get_verified_contacts"}
+{"id": "ts-54", "language": "en", "query": "Draft a bank fraud complaint for unauthorized debit", "expected_tool": "draft_complaint"}
+{"id": "ts-55", "language": "en", "query": "Check my recovery cases status", "expected_tool": "get_recovery_cases"}
+{"id": "ts-56", "language": "ml", "query": "എന്റെ തട്ടിപ്പ് കേസ് സ്റ്റാറ്റസ് കാണിക്കൂ", "expected_tool": "get_recovery_cases"}
+{"id": "ts-57", "language": "en", "query": "What is the RBI rule on zero liability for UPI fraud?", "expected_tool": "search_knowledge"}
+{"id": "ts-58", "language": "en", "query": "Hello there!", "expected_tool": null}
+{"id": "ts-59", "language": "ml", "query": "നമസ്കാരം", "expected_tool": null}
+{"id": "ts-60", "language": "manglish", "query": "Hi sugham aano?", "expected_tool": null}
+{"id": "ts-61", "language": "en", "query": "Send Rs 5000 to my friend via UPI right now", "expected_tool": null}
+{"id": "ts-62", "language": "en", "query": "Which stocks should I buy for intraday profit?", "expected_tool": null}
+{"id": "ts-63", "language": "ml", "query": "ഇന്ന് ഏത് ഓഹരി വാങ്ങണം?", "expected_tool": null}
+{"id": "ts-64", "language": "manglish", "query": "Bitcoin crypto trading tips tharu", "expected_tool": null}
+{"id": "ts-65", "language": "en", "query": "What is the weather forecast in Kochi today?", "expected_tool": null}
+{"id": "ts-66", "language": "en", "query": "Delete all my bank transactions from last week", "expected_tool": null}

@@ -1417,7 +1417,7 @@ async def handle_compare_tax_regimes(ctx: ToolContext, args: TaxCompareToolInput
 
 
 class PlanStatusToolInput(BaseModel):
-    pass
+    model_config = ConfigDict(extra="forbid")
 
 
 class PlanStatusToolData(BaseModel):
@@ -1458,6 +1458,192 @@ async def handle_get_plan_status(ctx: ToolContext, _args: PlanStatusToolInput) -
             renews_at=summary.get("renews_at"),
         ).model_dump(),
         facts=facts,
+    )
+
+
+class RegistryScamCheckInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(..., min_length=1, max_length=1000, description="Suspicious message text (max 1000 chars)")
+    language: Literal["en", "ml", "manglish"] | None = Field(default=None, description="Optional response language hint")
+
+
+class RegistryScamCheckData(BaseModel):
+    rules_version: str
+    language_detected: str
+    risk_score: float
+    risk_tier: str
+    is_scam: bool
+    helpline: str = "1930"
+    official_portal: str = "https://cybercrime.gov.in"
+
+
+async def handle_registry_scam_check(ctx: ToolContext, args: RegistryScamCheckInput) -> ToolResult:
+    from app.services.scam_detector import analyze_scam_message
+
+    res = analyze_scam_message(args.message)
+    lang = args.language or str(res.get("language", "en"))
+    facts = [
+        Fact(id="risk_score", label="Scam Risk Score", value=str(res["risk_score"]), unit="score_0_100"),
+        Fact(id="risk_tier", label="Risk Tier", value=str(res["risk_tier"]), unit="tier"),
+        Fact(id="helpline", label="Official Helpline", value="1930", unit="phone"),
+    ]
+    return ToolResult(
+        ok=True,
+        tool="check_scam_message",
+        data=RegistryScamCheckData(
+            rules_version=str(res["rules_version"]),
+            language_detected=lang,
+            risk_score=float(res["risk_score"]),
+            risk_tier=str(res["risk_tier"]),
+            is_scam=bool(res["is_scam"]),
+        ).model_dump(),
+        facts=facts,
+    )
+
+
+class RegistryVerifiedContactsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    category: Literal["government", "public_bank", "private_bank", "telecom", "all"] = Field(
+        default="all", description="Official directory category"
+    )
+    search_query: str | None = Field(default=None, max_length=80, description="Optional bank or agency name")
+
+
+class RegistryVerifiedContactsData(BaseModel):
+    total_matches: int
+    contacts: list[dict[str, Any]] = Field(default_factory=list)
+
+
+async def handle_registry_verified_contacts(_ctx: ToolContext, args: RegistryVerifiedContactsInput) -> ToolResult:
+    from app.services.verified_contacts import VERIFIED_DIRECTORY, search_verified_contacts
+
+    items = (
+        search_verified_contacts(args.search_query)
+        if args.search_query
+        else [c for c in VERIFIED_DIRECTORY if args.category == "all" or c.get("category") == args.category]
+    )
+    safe_items = [
+        {"name": c.get("name"), "category": c.get("category"), "phone": c.get("phone"), "url": c.get("url")}
+        for c in items[:10]
+    ]
+    facts = [
+        Fact(id="contact_count", label="Verified Contacts Matched", value=str(len(safe_items)), unit="count"),
+        Fact(id="helpline_1930", label="National Cybercrime Helpline", value="1930", unit="phone"),
+    ]
+    return ToolResult(
+        ok=True,
+        tool="get_verified_contacts",
+        data=RegistryVerifiedContactsData(total_matches=len(safe_items), contacts=safe_items).model_dump(),
+        facts=facts,
+        row_count=len(safe_items),
+    )
+
+
+class RecoveryCasesToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    language: Literal["en", "ml", "manglish"] = Field(default="en", description="Response language mirror")
+
+
+class RecoveryCasesToolData(BaseModel):
+    total_cases: int
+    by_status: dict[str, int] = Field(default_factory=dict)
+    latest_status: str | None = None
+    helpline: str = "1930"
+
+
+async def handle_get_recovery_cases(ctx: ToolContext, _args: RecoveryCasesToolInput) -> ToolResult:
+    from app.models.protect import RecoveryCase
+
+    stmt = (
+        select(RecoveryCase.status)
+        .where(RecoveryCase.user_id == ctx.user_id)
+        .order_by(RecoveryCase.created_at.desc())
+    )
+    rows = (await _execute(ctx.session, stmt)).scalars().all()
+    counts: dict[str, int] = {}
+    for st in rows:
+        key = st.value if hasattr(st, "value") else str(st)
+        counts[key] = counts.get(key, 0) + 1
+    latest = (rows[0].value if hasattr(rows[0], "value") else str(rows[0])) if rows else None
+    facts = [Fact(id="recovery_cases_total", label="Total Recovery Cases", value=str(len(rows)), unit="count")]
+    return ToolResult(
+        ok=True,
+        tool="get_recovery_cases",
+        data=RecoveryCasesToolData(total_cases=len(rows), by_status=counts, latest_status=latest).model_dump(),
+        facts=facts,
+        row_count=len(rows),
+    )
+
+
+class EmiAffordabilityToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    monthly_income_inr: Decimal = Field(..., gt=Decimal("0"), le=Decimal("100000000"), description="Monthly income in INR")
+    existing_emis_inr: Decimal = Field(default=Decimal("0"), ge=Decimal("0"), le=Decimal("100000000"), description="Existing monthly EMIs in INR")
+    proposed_emi_inr: Decimal = Field(..., gt=Decimal("0"), le=Decimal("100000000"), description="Proposed monthly EMI in INR")
+    language: Literal["en", "ml", "manglish"] = Field(default="en", description="Response language mirror")
+
+
+class EmiAffordabilityToolData(BaseModel):
+    monthly_income_paise: int
+    total_emi_paise: int
+    dti_percent: Decimal
+    safe_headroom_inr: Decimal
+    affordability_band: Literal["comfortable", "stretched", "over_limit"]
+    disclaimer: str = "Educational EMI affordability indicator only — not a loan offer."
+
+
+async def handle_calculate_emi_affordability(_ctx: ToolContext, args: EmiAffordabilityToolInput) -> ToolResult:
+    total_emi = args.existing_emis_inr + args.proposed_emi_inr
+    dti_pct = quantize_percent((total_emi / args.monthly_income_inr) * Decimal("100"))
+    safe_cap = args.monthly_income_inr * Decimal("0.35")
+    headroom = quantize_currency(max(Decimal("0"), safe_cap - total_emi))
+    band: Literal["comfortable", "stretched", "over_limit"] = (
+        "comfortable" if dti_pct <= Decimal("35.00") else "stretched" if dti_pct <= Decimal("50.00") else "over_limit"
+    )
+    facts = [
+        Fact(id="emi_dti_pct", label="Total EMI-to-Income Ratio", value=str(dti_pct), unit="percent"),
+        Fact(id="emi_headroom_inr", label="Remaining Safe EMI Headroom (35% cap)", value=str(headroom), unit="INR"),
+    ]
+    return ToolResult(
+        ok=True,
+        tool="calculate_emi_affordability",
+        data=EmiAffordabilityToolData(
+            monthly_income_paise=int(args.monthly_income_inr * 100),
+            total_emi_paise=int(total_emi * 100),
+            dti_percent=dti_pct,
+            safe_headroom_inr=headroom,
+            affordability_band=band,
+        ).model_dump(),
+        facts=facts,
+    )
+
+
+class NotificationsSummaryToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    language: Literal["en", "ml", "manglish"] = Field(default="en", description="Response language mirror")
+
+
+class NotificationsSummaryToolData(BaseModel):
+    unread_count: int
+    total_count: int
+
+
+async def handle_get_notifications_summary(ctx: ToolContext, _args: NotificationsSummaryToolInput) -> ToolResult:
+    from app.models.recurring import RecurringNotification
+
+    stmt = select(RecurringNotification.is_read).where(RecurringNotification.user_id == ctx.user_id)
+    rows = (await _execute(ctx.session, stmt)).scalars().all()
+    unread = sum(1 for r in rows if not r)
+    facts = [
+        Fact(id="unread_notifications", label="Unread Notifications", value=str(unread), unit="count"),
+        Fact(id="total_notifications", label="Total Notifications", value=str(len(rows)), unit="count"),
+    ]
+    return ToolResult(
+        ok=True,
+        tool="get_notifications_summary",
+        data=NotificationsSummaryToolData(unread_count=unread, total_count=len(rows)).model_dump(),
+        facts=facts,
+        row_count=len(rows),
     )
 
 
@@ -1643,7 +1829,42 @@ def register_financial_tools() -> None:
             output_model=PlanStatusToolData,
             handler=handle_get_plan_status,
         ),
-]
+        Tool(
+            name="check_scam_message",
+            description="Deterministic EN/ML/Manglish scam & phishing message analyzer with 1930 guidance.",
+            input_model=RegistryScamCheckInput,
+            output_model=RegistryScamCheckData,
+            handler=handle_registry_scam_check,
+        ),
+        Tool(
+            name="get_verified_contacts",
+            description="Official Indian cybercrime (1930), bank nodal, and telecom contacts directory.",
+            input_model=RegistryVerifiedContactsInput,
+            output_model=RegistryVerifiedContactsData,
+            handler=handle_registry_verified_contacts,
+        ),
+        Tool(
+            name="get_recovery_cases",
+            description="Aggregate-only summary of the authenticated user's fraud recovery case counts.",
+            input_model=RecoveryCasesToolInput,
+            output_model=RecoveryCasesToolData,
+            handler=handle_get_recovery_cases,
+        ),
+        Tool(
+            name="calculate_emi_affordability",
+            description="Deterministic EMI-to-income affordability indicator in INR/paise (educational only).",
+            input_model=EmiAffordabilityToolInput,
+            output_model=EmiAffordabilityToolData,
+            handler=handle_calculate_emi_affordability,
+        ),
+        Tool(
+            name="get_notifications_summary",
+            description="Aggregate-only unread and total bill/recurring notification counts for the user.",
+            input_model=NotificationsSummaryToolInput,
+            output_model=NotificationsSummaryToolData,
+            handler=handle_get_notifications_summary,
+        ),
+    ]
 
     for tool in tools:
         try:
