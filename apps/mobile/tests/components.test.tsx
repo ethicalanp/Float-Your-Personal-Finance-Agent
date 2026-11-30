@@ -1,10 +1,15 @@
 import React from "react";
+import { Text } from "react-native";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AppProvider } from "@/context/AppContext";
 import { FloatMascot } from "@/components/FloatMascot";
 import { WaterlineHero } from "@/components/WaterlineHero";
 import { MoneyWeatherCard, deriveMoneyWeather } from "@/components/MoneyWeatherCard";
+import { Badge, Button, Card, Chip, EmptyState, ListRow, Screen, ScreenHeader, Sheet, Skeleton } from "@/components/ui";
 import OnboardingScreen from "@/app/onboarding";
+import PlanTabScreen from "@/app/(tabs)/plan";
+import ProtectTabScreen from "@/app/(tabs)/protect";
+import BorrowTabScreen from "@/app/(tabs)/borrow";
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ replace: jest.fn(), push: jest.fn(), back: jest.fn() }),
@@ -80,5 +85,62 @@ describe("Mobile UI components", () => {
     await fireEvent.press(screen.getByTestId("onboarding-next"));
     await fireEvent.press(screen.getByTestId("onboarding-next"));
     await waitFor(() => expect(screen.getByTestId("permission-primer")).toBeTruthy());
+  });
+
+  it("renders WaterlineHero milestone buoys when data is present", async () => {
+    await render(
+      <AppProvider>
+        <WaterlineHero
+          score={80}
+          netWorthInr={100000}
+          hasData
+          onPressDetails={jest.fn()}
+          onPressFirstStep={jest.fn()}
+        />
+      </AppProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("milestone-buoy-25")).toBeTruthy());
+    expect(screen.getByTestId("milestone-buoy-50")).toBeTruthy();
+    expect(screen.getByTestId("milestone-buoy-75")).toBeTruthy();
+  });
+
+  it("renders design system primitives cleanly without literal Bell text", async () => {
+    const onBell = jest.fn();
+    await render(
+      <AppProvider>
+        <Screen>
+          <ScreenHeader title="Good morning" subtitle="Mon, 30 Nov" unreadCount={3} onPressBell={onBell} initials="AB" />
+          <Card>
+            <Button label="Continue" onPress={jest.fn()} />
+            <Chip label="Soon" tone="ocean" />
+            <Badge label="All clear" tone="ok" />
+            <ListRow title="Budget" description="Monthly tracker" badgeLabel="Soon" />
+            <EmptyState title="Nothing here" body="Check back soon." />
+            <Skeleton height={24} />
+          </Card>
+          <Sheet visible={false} title="Sheet" onClose={jest.fn()}>
+            <Text>Hidden</Text>
+          </Sheet>
+        </Screen>
+      </AppProvider>,
+    );
+    await waitFor(() => expect(screen.getByText("Good morning")).toBeTruthy());
+    expect(screen.queryByText("Bell")).toBeNull();
+    expect(screen.getByText("AB")).toBeTruthy();
+    expect(screen.getByText("3")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("header-bell-btn"));
+    expect(onBell).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders Plan, Protect, and Borrow tabs without Milestone 2 strings", async () => {
+    for (const TabComponent of [PlanTabScreen, ProtectTabScreen, BorrowTabScreen]) {
+      const { unmount } = await render(
+        <AppProvider>
+          <TabComponent />
+        </AppProvider>,
+      );
+      await waitFor(() => expect(screen.queryByText(/Milestone 2/i)).toBeNull());
+      await unmount();
+    }
   });
 });

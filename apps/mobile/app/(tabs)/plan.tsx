@@ -1,17 +1,52 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { FLOAT_RADII, FLOAT_SPACING } from "@float/ui-tokens";
+import { StyleSheet, Text, View } from "react-native";
+import { Calculator, CalendarClock, PiggyBank, Target, TrendingUp } from "lucide-react-native";
+import { FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { formatINR } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
+import { Card, EmptyState, ListRow, Screen, ScreenHeader, SectionTitle, Sheet, Skeleton } from "@/components/ui";
+
+const PLAN_MODULES = [
+  {
+    key: "budget",
+    title: "Monthly Budget",
+    description: "50/30/20 allocation and category spend tracking.",
+    Icon: PiggyBank,
+  },
+  {
+    key: "recurring",
+    title: "Recurring & Bills",
+    description: "Upcoming EMIs, rent, utilities, and due reminders.",
+    Icon: CalendarClock,
+  },
+  {
+    key: "goals",
+    title: "Goals & Emergency",
+    description: "Target milestones and 6-month runway progress.",
+    Icon: Target,
+  },
+  {
+    key: "networth",
+    title: "Subscriptions & Net Worth",
+    description: "Assets, liabilities, and recurring subscription audit.",
+    Icon: TrendingUp,
+  },
+  {
+    key: "sip",
+    title: "SIP Calculators",
+    description: "Deterministic wealth projection and step-up planners.",
+    Icon: Calculator,
+  },
+];
 
 export default function PlanTabScreen() {
   const { palette, hideAmounts } = useApp();
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [incomePaise, setIncomePaise] = useState<number | null>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -27,56 +62,77 @@ export default function PlanTabScreen() {
   }, []);
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.bg }]}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <Text style={[styles.title, { color: palette.ink }]}>Plan Hub</Text>
-        <Text style={[styles.sub, { color: palette.mute }]}>
-          Budget, recurring bills, goals, emergency fund, subscriptions, net worth & SIP calculators.
-        </Text>
+    <Screen>
+      <ScreenHeader
+        title="Plan Hub"
+        subtitle="Budget, bills, goals, net worth & SIP"
+        onPressBell={() => setNotifOpen(true)}
+      />
 
-        {loading && <ActivityIndicator color={palette.accent} testID="plan-skeleton" />}
-        {errorMsg && (
-          <View accessibilityRole="alert" style={[styles.box, { borderColor: palette.bad, backgroundColor: palette.soft }]}>
-            <Text style={{ color: palette.bad }}>{errorMsg}</Text>
-          </View>
-        )}
-        {!loading && !errorMsg && incomePaise === null && (
-          <View style={[styles.box, { borderColor: palette.cardLine, backgroundColor: palette.card }]} testID="plan-empty">
-            <Text style={{ color: palette.ink, fontWeight: "600" }}>No budget plan saved yet.</Text>
-            <Text style={{ color: palette.cardMute, fontSize: 13 }}>Full interactive Plan modules arrive in Milestone 2.</Text>
-          </View>
-        )}
-        {!loading && incomePaise !== null && (
-          <View style={[styles.box, { borderColor: palette.cardLine, backgroundColor: palette.card }]}>
-            <Text style={{ color: palette.cardMute, fontSize: 12 }}>Monthly planned income</Text>
-            <Text style={{ color: palette.ink, fontSize: 22, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
-              {formatINR(incomePaise / 100, { hideAmount: hideAmounts })}
-            </Text>
-          </View>
-        )}
-
-        <View style={styles.stubs}>
-          {["Budget", "Recurring & Bills", "Goals & Emergency", "Subscriptions & Net Worth", "SIP Calculators"].map((item) => (
-            <Pressable
-              key={item}
-              accessibilityRole="button"
-              style={[styles.stubBtn, { backgroundColor: palette.card, borderColor: palette.cardLine }]}
-            >
-              <Text style={{ color: palette.ink, fontWeight: "600" }}>{item} (Milestone 2)</Text>
-            </Pressable>
-          ))}
+      {loading && (
+        <View style={styles.stack} testID="plan-skeleton">
+          <Skeleton height={92} />
+          <Skeleton height={68} />
+          <Skeleton height={68} />
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      )}
+
+      {errorMsg && (
+        <Card style={{ borderColor: palette.bad, backgroundColor: palette.soft }}>
+          <Text accessibilityRole="alert" style={{ color: palette.bad, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily }}>
+            {errorMsg}
+          </Text>
+        </Card>
+      )}
+
+      {!loading && !errorMsg && incomePaise === null && (
+        <Card testID="plan-empty">
+          <EmptyState
+            title="No budget plan saved yet"
+            body="Create a monthly budget on Float Web or via Float.ai chat to track your 50/30/20 waterline."
+            mascotState="thinking"
+          />
+        </Card>
+      )}
+
+      {!loading && incomePaise !== null && (
+        <Card>
+          <Text style={[styles.caption, { color: palette.cardMute }]}>Monthly planned income</Text>
+          <Text style={[styles.amount, { color: palette.ink }]}>
+            {formatINR(incomePaise / 100, { hideAmount: hideAmounts })}
+          </Text>
+        </Card>
+      )}
+
+      <View style={styles.stack}>
+        <SectionTitle>Planning tools</SectionTitle>
+        {PLAN_MODULES.map(({ key, title, description, Icon }) => (
+          <ListRow
+            key={key}
+            title={title}
+            description={description}
+            icon={<Icon size={20} color={palette.ocean} strokeWidth={2} />}
+            badgeLabel="Soon"
+          />
+        ))}
+      </View>
+
+      <Sheet visible={notifOpen} title="Notifications" onClose={() => setNotifOpen(false)}>
+        <Text style={{ color: palette.cardMute, fontSize: 13, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily }}>
+          No unread planning alerts right now.
+        </Text>
+      </Sheet>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  container: { padding: FLOAT_SPACING.lg, gap: 14 },
-  title: { fontSize: 24, fontWeight: "700" },
-  sub: { fontSize: 13 },
-  box: { borderRadius: FLOAT_RADII.md, borderWidth: 1, padding: 16, gap: 6 },
-  stubs: { gap: 8 },
-  stubBtn: { minHeight: FLOAT_SPACING.minTouchTarget, borderRadius: FLOAT_RADII.md, borderWidth: 1, paddingHorizontal: 16, justifyContent: "center" },
+  stack: { gap: FLOAT_SPACING.sm },
+  caption: { fontSize: 12, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily },
+  amount: {
+    fontSize: 24,
+    fontWeight: "700",
+    fontFamily: FLOAT_TYPOGRAPHY.displayFamily,
+    fontVariant: ["tabular-nums"],
+  },
 });

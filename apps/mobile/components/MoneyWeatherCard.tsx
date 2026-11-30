@@ -1,7 +1,8 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { FLOAT_RADII, FLOAT_SPACING } from "@float/ui-tokens";
+import { FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import { useApp } from "@/context/AppContext";
+import { Badge, Card, Chip, SectionTitle } from "@/components/ui";
 
 export function deriveMoneyWeather(budgetPctUsed: number | null): {
   condition: string;
@@ -27,36 +28,38 @@ interface MoneyWeatherCardProps {
 }
 
 export function MoneyWeatherCard({ budgetPctUsed, bestNextAction, onPressPath }: MoneyWeatherCardProps) {
-  const { palette, t } = useApp();
+  const { palette, t, language } = useApp();
   const weather = deriveMoneyWeather(budgetPctUsed);
-  const badgeColor = weather.tone === "ok" ? palette.ok : weather.tone === "warn" ? palette.warn : palette.bad;
+  const fontBody = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamRegular : FLOAT_TYPOGRAPHY.bodyFamily;
+  const fontSemiBold = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamSemiBold : FLOAT_TYPOGRAPHY.headingFamily;
 
   return (
     <View style={styles.stack}>
-      <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.cardLine }]}>
+      <Card>
         <View style={styles.headerRow}>
-          <Text style={[styles.title, { color: palette.cardMute }]}>{t.home.moneyWeather}</Text>
-          <Text style={[styles.badge, { color: badgeColor }]}>{weather.condition}</Text>
+          <SectionTitle>{t.home.moneyWeather}</SectionTitle>
+          <Badge label={weather.condition} tone={weather.tone} />
         </View>
-        <Text style={[styles.body, { color: palette.ink }]}>{weather.summary}</Text>
-      </View>
+        <Text style={[styles.body, { color: palette.ink, fontFamily: fontBody }]}>{weather.summary}</Text>
+      </Card>
 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${t.home.floatPath}: ${bestNextAction}`}
         onPress={onPressPath}
-        style={[styles.card, { backgroundColor: palette.card, borderColor: palette.cardLine }]}
       >
-        <Text style={[styles.title, { color: palette.cardMute }]}>{t.home.floatPath}</Text>
-        <View style={styles.lanes}>
-          {["Plan", "Protect", "Borrow"].map((lane) => (
-            <View key={lane} style={[styles.laneChip, { backgroundColor: palette.cardSoft }]}>
-              <Text style={[styles.laneText, { color: palette.ink }]}>{lane}</Text>
-            </View>
-          ))}
-        </View>
-        <Text style={[styles.nextLabel, { color: palette.accent }]}>{t.home.bestNextAction}</Text>
-        <Text style={[styles.body, { color: palette.ink }]}>{bestNextAction}</Text>
+        <Card>
+          <SectionTitle>{t.home.floatPath}</SectionTitle>
+          <View style={styles.lanes}>
+            {["Plan", "Protect", "Borrow"].map((lane) => (
+              <Chip key={lane} label={lane} tone="neutral" />
+            ))}
+          </View>
+          <Text style={[styles.nextLabel, { color: palette.accent, fontFamily: fontSemiBold }]}>
+            {t.home.bestNextAction}
+          </Text>
+          <Text style={[styles.body, { color: palette.ink, fontFamily: fontBody }]}>{bestNextAction}</Text>
+        </Card>
       </Pressable>
     </View>
   );
@@ -64,18 +67,14 @@ export function MoneyWeatherCard({ budgetPctUsed, bestNextAction, onPressPath }:
 
 const styles = StyleSheet.create({
   stack: { gap: FLOAT_SPACING.md },
-  card: {
-    borderRadius: FLOAT_RADII.md,
-    borderWidth: 1,
-    padding: FLOAT_SPACING.lg,
-    gap: 6,
+  headerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: FLOAT_SPACING.xs,
   },
-  headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  title: { fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
-  badge: { fontSize: 13, fontWeight: "700" },
   body: { fontSize: 14, lineHeight: 20 },
-  lanes: { flexDirection: "row", gap: 8, marginVertical: 4 },
-  laneChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: FLOAT_RADII.pill },
-  laneText: { fontSize: 12, fontWeight: "600" },
+  lanes: { flexDirection: "row", flexWrap: "wrap", gap: FLOAT_SPACING.xs, marginVertical: FLOAT_SPACING.xs },
   nextLabel: { fontSize: 12, fontWeight: "700", marginTop: 2 },
 });

@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
-import { FLOAT_RADII, FLOAT_SPACING } from "@float/ui-tokens";
+import { Eye, EyeOff } from "lucide-react-native";
+import { FLOAT_RADII, FLOAT_SHADOWS, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import { useApp } from "@/context/AppContext";
 import { formatINR } from "@/lib/format";
+import { Button } from "./ui/Button";
 
 interface WaterlineHeroProps {
   score: number | null;
@@ -12,6 +14,12 @@ interface WaterlineHeroProps {
   onPressFirstStep: () => void;
 }
 
+const MILESTONE_BUOYS = [
+  { key: "25", pct: 25, label: "25" },
+  { key: "50", pct: 50, label: "50" },
+  { key: "75", pct: 75, label: "75" },
+];
+
 export function WaterlineHero({
   score,
   netWorthInr,
@@ -19,7 +27,7 @@ export function WaterlineHero({
   onPressDetails,
   onPressFirstStep,
 }: WaterlineHeroProps) {
-  const { palette, hideAmounts, toggleHideAmounts, t } = useApp();
+  const { palette, hideAmounts, toggleHideAmounts, t, language } = useApp();
   const [reduceMotion, setReduceMotion] = useState(false);
   const [waveAnim] = useState(() => new Animated.Value(0));
 
@@ -59,10 +67,17 @@ export function WaterlineHero({
     ? 0
     : waveAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -6] });
 
+  const bodyFont = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamSemiBold : FLOAT_TYPOGRAPHY.headingFamily;
+  const titleFont = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamBold : FLOAT_TYPOGRAPHY.displayFamily;
+
   return (
     <View
       testID="waterline-hero"
-      style={[styles.card, { backgroundColor: palette.card, borderColor: palette.cardLine }]}
+      style={[
+        styles.card,
+        FLOAT_SHADOWS.sm,
+        { backgroundColor: palette.card, borderColor: palette.cardLine },
+      ]}
     >
       <Animated.View
         pointerEvents="none"
@@ -71,20 +86,48 @@ export function WaterlineHero({
           {
             height: `${fillPct}%`,
             backgroundColor: palette.waterSurface,
+            borderTopColor: palette.waterDeep,
             transform: [{ translateY }],
           },
         ]}
-      />
+      >
+        <View style={styles.buoyRow}>
+          {MILESTONE_BUOYS.map((b) => {
+            const reached = score !== null && score >= b.pct;
+            return (
+              <View
+                key={b.key}
+                testID={`milestone-buoy-${b.key}`}
+                style={[
+                  styles.buoyDot,
+                  {
+                    backgroundColor: reached ? palette.accent : palette.card,
+                    borderColor: reached ? palette.accent : palette.ocean,
+                  },
+                ]}
+              >
+                <Text style={[styles.buoyLabel, { color: reached ? palette.accentInk : palette.ocean }]}>
+                  {b.label}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      </Animated.View>
+
       <View style={styles.topRow}>
-        <Text style={[styles.kicker, { color: palette.cardMute }]}>{t.home.waterlineTitle}</Text>
+        <Text style={[styles.kicker, { color: palette.cardMute, fontFamily: bodyFont }]}>
+          {t.home.waterlineTitle}
+        </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={hideAmounts ? t.home.privacyShow : t.home.privacyHide}
           testID="privacy-veil-toggle"
           onPress={toggleHideAmounts}
-          style={[styles.veilBtn, { backgroundColor: palette.cardSoft }]}
+          style={[styles.veilBtn, { backgroundColor: palette.cardSoft, borderColor: palette.cardLine }]}
         >
-          <Text style={[styles.veilText, { color: palette.ink }]}>
+          {hideAmounts ? <Eye size={14} color={palette.ink} /> : <EyeOff size={14} color={palette.ink} />}
+          <Text style={[styles.veilText, { color: palette.ink, fontFamily: bodyFont }]}>
             {hideAmounts ? t.home.privacyShow : t.home.privacyHide}
           </Text>
         </Pressable>
@@ -92,61 +135,30 @@ export function WaterlineHero({
 
       {!hasData ? (
         <View style={styles.emptyWrap}>
-          <Text style={[styles.emptyTitle, { color: palette.ink }]}>{t.home.emptyWaterline}</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.home.firstStepCta}
-            onPress={onPressFirstStep}
-            style={[styles.ctaBtn, { backgroundColor: palette.accent }]}
-          >
-            <Text style={styles.ctaText}>{t.home.firstStepCta}</Text>
-          </Pressable>
+          <Text style={[styles.emptyTitle, { color: palette.ink, fontFamily: titleFont }]}>
+            {t.home.emptyWaterline}
+          </Text>
+          <Button label={t.home.firstStepCta} onPress={onPressFirstStep} />
         </View>
       ) : (
-        <>
-          <View style={styles.metricsRow}>
-            <View style={styles.metricCol}>
-              <Text style={[styles.label, { color: palette.cardMute }]}>{t.home.healthScore}</Text>
-              <Text style={[styles.bigNumber, { color: palette.ink }]} testID="hero-health-score">
-                {score !== null ? `${score}/100` : "—"}
-              </Text>
-            </View>
-            <View style={styles.metricCol}>
-              <Text style={[styles.label, { color: palette.cardMute }]}>{t.home.netWorth}</Text>
-              <Text style={[styles.bigNumber, { color: palette.ink }]} testID="hero-net-worth">
-                {formatINR(netWorthInr, { compact: true, hideAmount: hideAmounts })}
-              </Text>
-            </View>
+        <Pressable accessibilityRole="button" onPress={onPressDetails} style={styles.metricsWrap}>
+          <View style={styles.metricBlock}>
+            <Text style={[styles.metricLabel, { color: palette.cardMute, fontFamily: bodyFont }]}>
+              {t.home.healthScore}
+            </Text>
+            <Text style={[styles.scoreVal, { color: palette.ink, fontFamily: titleFont }]}>
+              {score !== null ? `${score} / 100` : "—"}
+            </Text>
           </View>
-
-          <View style={styles.buoyRow}>
-            {[25, 50, 75, 100].map((m) => {
-              const reached = score !== null && score >= m;
-              return (
-                <View key={m} style={styles.buoyItem}>
-                  <View
-                    style={[
-                      styles.buoyDot,
-                      {
-                        backgroundColor: reached ? palette.accent : palette.cardSoft,
-                        borderColor: reached ? palette.accent : palette.line,
-                      },
-                    ]}
-                  />
-                  <Text style={[styles.buoyLabel, { color: palette.cardMute }]}>{m}</Text>
-                </View>
-              );
-            })}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="View waterline details"
-              onPress={onPressDetails}
-              style={styles.detailLink}
-            >
-              <Text style={[styles.detailText, { color: palette.agent }]}>Details</Text>
-            </Pressable>
+          <View style={styles.metricBlock}>
+            <Text style={[styles.metricLabel, { color: palette.cardMute, fontFamily: bodyFont }]}>
+              {t.home.netWorth}
+            </Text>
+            <Text testID="hero-net-worth" style={[styles.nwVal, { color: palette.ocean, fontFamily: titleFont }]}>
+              {netWorthInr !== null ? formatINR(netWorthInr, { hideAmount: hideAmounts, compact: true }) : "—"}
+            </Text>
           </View>
-        </>
+        </Pressable>
       )}
     </View>
   );
@@ -157,44 +169,81 @@ const styles = StyleSheet.create({
     borderRadius: FLOAT_RADII.lg,
     borderWidth: 1,
     padding: FLOAT_SPACING.lg,
+    minHeight: 192,
     overflow: "hidden",
-    position: "relative",
+    justifyContent: "space-between",
   },
   waterLayer: {
     position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: FLOAT_RADII.md,
+    borderTopRightRadius: FLOAT_RADII.md,
+    borderTopWidth: 1.5,
   },
-  topRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
-  kicker: { fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
+  buoyRow: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    paddingHorizontal: FLOAT_SPACING.lg,
+    marginTop: -12,
+  },
+  buoyDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  buoyLabel: {
+    fontSize: 9,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  topRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: FLOAT_SPACING.sm,
+  },
+  kicker: {
+    flex: 1,
+    flexShrink: 1,
+    fontSize: 12,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
   veilBtn: {
     minHeight: FLOAT_SPACING.minTouchTarget,
-    paddingHorizontal: 12,
-    justifyContent: "center",
+    paddingHorizontal: FLOAT_SPACING.md,
     borderRadius: FLOAT_RADII.pill,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 0,
   },
   veilText: { fontSize: 12, fontWeight: "600" },
-  metricsRow: { flexDirection: "row", gap: 16, marginBottom: 16 },
-  metricCol: { flex: 1 },
-  label: { fontSize: 12, marginBottom: 4 },
-  bigNumber: { fontSize: 26, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  buoyRow: { flexDirection: "row", alignItems: "center", gap: 14 },
-  buoyItem: { flexDirection: "row", alignItems: "center", gap: 4 },
-  buoyDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1 },
-  buoyLabel: { fontSize: 11, fontVariant: ["tabular-nums"] },
-  detailLink: { marginLeft: "auto", minHeight: FLOAT_SPACING.minTouchTarget, justifyContent: "center" },
-  detailText: { fontSize: 13, fontWeight: "600" },
-  emptyWrap: { gap: 12, paddingVertical: 8 },
-  emptyTitle: { fontSize: 15, fontWeight: "500" },
-  ctaBtn: {
-    minHeight: FLOAT_SPACING.minTouchTarget,
-    paddingHorizontal: 18,
-    borderRadius: FLOAT_RADII.md,
-    justifyContent: "center",
-    alignSelf: "flex-start",
+  emptyWrap: {
+    marginTop: FLOAT_SPACING.lg,
+    gap: FLOAT_SPACING.md,
   },
-  ctaText: { color: "#ffffff", fontWeight: "600", fontSize: 14 },
+  emptyTitle: { fontSize: 16, fontWeight: "700", lineHeight: 22 },
+  metricsWrap: {
+    marginTop: FLOAT_SPACING.lg,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    gap: FLOAT_SPACING.md,
+    minHeight: FLOAT_SPACING.minTouchTarget,
+  },
+  metricBlock: {
+    gap: 2,
+    minWidth: 120,
+  },
+  metricLabel: { fontSize: 12 },
+  scoreVal: { fontSize: 28, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  nwVal: { fontSize: 22, fontWeight: "700", fontVariant: ["tabular-nums"] },
 });
