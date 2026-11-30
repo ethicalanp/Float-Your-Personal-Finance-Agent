@@ -1,10 +1,15 @@
 appId: in.floatfinance.app
 ---
 - launchApp
+- openLink: "float:///home"
 - assertVisible:
     id: "waterline-hero"
 - assertVisible:
     id: "float-path-card"
+- scrollUntilVisible:
+    element:
+      id: "home-quick-actions"
+    direction: DOWN
 - assertVisible:
     id: "home-quick-actions"
 - tapOn:

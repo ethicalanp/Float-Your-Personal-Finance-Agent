@@ -69,7 +69,12 @@ export function ScreenHeader({
               { backgroundColor: palette.accent, borderColor: palette.accent },
             ]}
           >
-            <Text style={[styles.avatarText, { color: palette.accentInk }]}>{initials}</Text>
+            <Text
+              numberOfLines={1}
+              style={[styles.avatarText, { color: palette.accentInk, fontSize: 14 }]}
+            >
+              {initials}
+            </Text>
           </Pressable>
         </View>
       ) : null}

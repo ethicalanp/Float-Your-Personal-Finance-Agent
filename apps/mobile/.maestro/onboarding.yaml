@@ -1,6 +1,7 @@
-appId: in.float.finance
+appId: in.floatfinance.app
 ---
-- launchApp
+- launchApp:
+    clearState: true
 - assertVisible: "Plan with clarity"
 - tapOn: "Next"
 - tapOn: "Next"

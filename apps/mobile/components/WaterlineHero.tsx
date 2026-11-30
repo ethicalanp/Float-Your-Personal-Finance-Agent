@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
     gap: FLOAT_SPACING.xs,
   },
   veilText: { fontSize: 12, fontWeight: "600" },
-  emptyWrap: { gap: FLOAT_SPACING.md, marginTop: FLOAT_SPACING.md },
+  emptyWrap: { gap: FLOAT_SPACING.md, marginTop: FLOAT_SPACING.md, paddingBottom: 40 },
   emptyTitle: { fontSize: 18, fontWeight: "700", lineHeight: 24 },
   metricsWrap: {
     flexDirection: "row",

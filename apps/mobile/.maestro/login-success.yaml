@@ -1,4 +1,4 @@
-appId: in.float.finance
+appId: in.floatfinance.app
 ---
 - launchApp
 - tapOn:

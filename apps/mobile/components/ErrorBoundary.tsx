@@ -17,8 +17,9 @@ export class ErrorBoundary extends React.Component<Props, State> {
     return { hasError: true };
   }
 
-  componentDidCatch(): void {
-    // Intentionally omit raw state/PII from logs
+  componentDidCatch(error: Error): void {
+    // Intentionally omit raw state/PII from logs; log only error name/message
+    console.error("[ErrorBoundary]", error?.name, error?.message);
   }
 
   render() {

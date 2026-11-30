@@ -42,10 +42,11 @@ export default function TabsLayout() {
         },
         tabBarItemStyle: {
           minHeight: FLOAT_SPACING.minTouchTarget,
+          paddingHorizontal: 0,
         },
         tabBarLabelStyle: {
           fontFamily: labelFont,
-          fontSize: 11.5,
+          fontSize: 11,
           fontWeight: "600",
         },
       }}

@@ -1,6 +1,7 @@
-appId: in.float.finance
+appId: in.floatfinance.app
 ---
 - launchApp
+- openLink: "float:///home"
 - tapOn: "Plan"
 - assertVisible: "Plan Hub"
 - tapOn: "Protect"
