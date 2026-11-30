@@ -1,14 +1,40 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Menu, Send, Square, SquarePen } from "lucide-react-native";
-import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
+import { History, Send, Sparkles, Square, SquarePen } from "lucide-react-native";
+import { FLOAT_RADII, FLOAT_SHADOWS, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type { AssistantChatResponse, CitationItem } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
+import { getGreetingKey } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
 import { FloatMascot } from "@/components/FloatMascot";
-import { Chip, EmptyState, IconButton, Screen, Sheet } from "@/components/ui";
+import { Card, Chip, EmptyState, IconButton, ListRow, Screen, SectionTitle, Sheet } from "@/components/ui";
+
+const CAPABILITY_CHIPS = ["Budget", "Scam check", "Loan readiness", "SIP"];
+
+export function deriveSuggestedPrompts(opts: { hasConsent: boolean | null; isOffline: boolean }): string[] {
+  if (opts.hasConsent === false) {
+    return [
+      "How does Float protect my privacy under DPDP?",
+      "What can I still use without AI consent?",
+      "What should I do in the first hour of UPI fraud?",
+    ];
+  }
+  if (opts.isOffline) {
+    return [
+      "What are the official 1930 cybercrime helpline steps?",
+      "How does the 50/30/20 budget rule work in INR?",
+      "How do I verify an RBI-registered NBFC?",
+    ];
+  }
+  return [
+    "Review my 50/30/20 monthly budget headroom",
+    "Check if a UPI KYC SMS is a scam",
+    "What affects my indicative borrow readiness?",
+    "How much SIP do I need for a ₹5L emergency goal?",
+  ];
+}
 
 interface ChatTurn {
   id: string;
@@ -20,7 +46,7 @@ interface ChatTurn {
 
 export default function ChatScreen() {
   const router = useRouter();
-  const { palette, t, chatDraft, setChatDraft, language } = useApp();
+  const { palette, t, chatDraft, setChatDraft, language, isOffline } = useApp();
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [conversations, setConversations] = useState<{ id: string; title?: string }[]>([]);
   const [conversationId, setConversationId] = useState<string | undefined>(undefined);
@@ -100,13 +126,16 @@ export default function ChatScreen() {
 
   const fontBody = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamRegular : FLOAT_TYPOGRAPHY.bodyFamily;
   const fontSemiBold = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamSemiBold : FLOAT_TYPOGRAPHY.headingFamily;
+  const fontDisplay = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamBold : FLOAT_TYPOGRAPHY.displayFamily;
   const sendDisabled = !chatDraft.trim() || hasConsent === false || retryCountdown > 0;
+  const suggestedPrompts = deriveSuggestedPrompts({ hasConsent, isOffline });
+  const greeting = t.greetings[getGreetingKey()];
 
   return (
     <Screen scroll={false} edges={["top"]} keyboardAvoiding>
       <View style={[styles.topBar, { borderBottomColor: palette.line }]}>
         <IconButton
-          icon={<Menu size={20} color={palette.ink} strokeWidth={2} />}
+          icon={<History size={20} color={palette.ink} strokeWidth={2} />}
           accessibilityLabel="Conversations"
           testID="chat-drawer-btn"
           onPress={() => setDrawerOpen(true)}
@@ -167,18 +196,52 @@ export default function ChatScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         ListEmptyComponent={
-          <View style={styles.emptyWrap}>
-            <EmptyState
-              title="Ask Float.ai anything"
-              body="Get clarity on your budget, recurring bills, fraud safety, or borrowing readiness."
-              mascotState="idle"
-            />
+          <View style={styles.emptyWrap} testID="chat-empty-state">
+            <Card>
+              <View style={styles.emptyHero}>
+                <FloatMascot state="idle" size="lg" />
+                <Text style={[styles.emptyGreeting, { color: palette.ink, fontFamily: fontDisplay }]}>
+                  {greeting}, ask Float.ai
+                </Text>
+                <Text style={[styles.emptyBody, { color: palette.cardMute, fontFamily: fontBody }]}>
+                  Calm guidance on your INR budget, fraud safety, and indicative borrowing readiness.
+                </Text>
+                <View style={styles.capRow}>
+                  {CAPABILITY_CHIPS.map((cap) => (
+                    <Chip
+                      key={cap}
+                      label={cap}
+                      tone="ocean"
+                      onPress={() => setChatDraft(`Help me with ${cap.toLowerCase()}`)}
+                    />
+                  ))}
+                </View>
+              </View>
+            </Card>
+            <View style={styles.promptStack}>
+              <SectionTitle>Suggested prompts</SectionTitle>
+              {suggestedPrompts.map((prompt) => (
+                <ListRow
+                  key={prompt}
+                  title={prompt}
+                  icon={<Sparkles size={18} color={palette.accent} strokeWidth={2} />}
+                  onPress={() => {
+                    if (hasConsent === false) {
+                      setChatDraft(prompt);
+                    } else {
+                      void sendMessage(prompt);
+                    }
+                  }}
+                />
+              ))}
+            </View>
           </View>
         }
         renderItem={({ item }) => (
           <View
             style={[
               styles.bubble,
+              item.role === "assistant" && FLOAT_SHADOWS.sm,
               {
                 alignSelf: item.role === "user" ? "flex-end" : "flex-start",
                 backgroundColor: item.role === "user" ? palette.accent : palette.card,
@@ -306,7 +369,12 @@ const styles = StyleSheet.create({
   },
   consentBtn: { minHeight: FLOAT_SPACING.minTouchTarget, justifyContent: "center" },
   list: { padding: FLOAT_SPACING.md, gap: FLOAT_SPACING.sm, flexGrow: 1 },
-  emptyWrap: { flex: 1, justifyContent: "center", paddingVertical: FLOAT_SPACING.xl },
+  emptyWrap: { gap: FLOAT_SPACING.md, paddingVertical: FLOAT_SPACING.sm },
+  emptyHero: { alignItems: "center", gap: FLOAT_SPACING.sm },
+  emptyGreeting: { fontSize: 20, fontWeight: "700", textAlign: "center" },
+  emptyBody: { fontSize: 13, lineHeight: 19, textAlign: "center" },
+  capRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: FLOAT_SPACING.xs, marginTop: FLOAT_SPACING.xs },
+  promptStack: { gap: FLOAT_SPACING.sm },
   bubble: { maxWidth: "84%", borderRadius: FLOAT_RADII.md, borderWidth: 1, padding: FLOAT_SPACING.md, gap: FLOAT_SPACING.xs },
   citeRow: { flexDirection: "row", flexWrap: "wrap", gap: FLOAT_SPACING.xs, marginTop: FLOAT_SPACING.xs },
   whyBtn: { minHeight: FLOAT_SPACING.minTouchTarget, justifyContent: "center" },

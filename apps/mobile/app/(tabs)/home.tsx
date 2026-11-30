@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
+import { CalendarPlus, ShieldAlert, Sparkles, Upload } from "lucide-react-native";
+import { FLOAT_RADII, FLOAT_SHADOWS, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type { BillRemindersResponse, HealthScoreResponse, NetWorthOverviewResponse } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
@@ -111,34 +112,62 @@ export default function HomeScreen() {
 
           <MoneyWeatherCard
             budgetPctUsed={budgetPct}
+            hasScore={health?.overall_score !== null && health?.overall_score !== undefined}
             bestNextAction={bestNextAction}
             onPressPath={() => router.push("/(tabs)/plan")}
           />
 
           <View style={styles.section}>
             <SectionTitle>{t.home.quickActions}</SectionTitle>
-            <View style={styles.quickRow}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push("/(tabs)/plan")}
-                style={[styles.quickBtn, { backgroundColor: palette.card, borderColor: palette.cardLine }]}
-              >
-                <Text style={[styles.quickText, { color: palette.ink, fontFamily: fontSemiBold }]}>{t.home.uploadStmt}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push("/(tabs)/protect")}
-                style={[styles.quickBtn, { backgroundColor: palette.card, borderColor: palette.cardLine }]}
-              >
-                <Text style={[styles.quickText, { color: palette.ink, fontFamily: fontSemiBold }]}>{t.home.checkMsg}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push("/(tabs)/plan")}
-                style={[styles.quickBtn, { backgroundColor: palette.card, borderColor: palette.cardLine }]}
-              >
-                <Text style={[styles.quickText, { color: palette.ink, fontFamily: fontSemiBold }]}>{t.home.addRecurring}</Text>
-              </Pressable>
+            <View style={styles.quickGrid} testID="home-quick-actions">
+              {[
+                {
+                  key: "upload",
+                  label: t.home.uploadStmt,
+                  route: "/(tabs)/plan" as const,
+                  Icon: Upload,
+                  tone: palette.ocean,
+                },
+                {
+                  key: "scam",
+                  label: t.home.checkMsg,
+                  route: "/(tabs)/protect" as const,
+                  Icon: ShieldAlert,
+                  tone: palette.accent,
+                },
+                {
+                  key: "recurring",
+                  label: t.home.addRecurring,
+                  route: "/(tabs)/plan" as const,
+                  Icon: CalendarPlus,
+                  tone: palette.ocean,
+                },
+                {
+                  key: "ask",
+                  label: "Ask Float.ai",
+                  route: "/(tabs)/chat" as const,
+                  Icon: Sparkles,
+                  tone: palette.accent,
+                },
+              ].map(({ key, label, route, Icon, tone }) => (
+                <Pressable
+                  key={key}
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  testID={`quick-action-${key}`}
+                  onPress={() => router.push(route)}
+                  style={[
+                    styles.quickTile,
+                    FLOAT_SHADOWS.sm,
+                    { backgroundColor: palette.card, borderColor: palette.cardLine },
+                  ]}
+                >
+                  <View style={[styles.quickIconWrap, { backgroundColor: palette.cardSoft }]}>
+                    <Icon size={20} color={tone} strokeWidth={2} />
+                  </View>
+                  <Text style={[styles.quickText, { color: palette.ink, fontFamily: fontSemiBold }]}>{label}</Text>
+                </Pressable>
+              ))}
             </View>
           </View>
 
@@ -198,15 +227,23 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   skeletonStack: { gap: FLOAT_SPACING.md },
   section: { gap: FLOAT_SPACING.sm },
-  quickRow: { flexDirection: "row", flexWrap: "wrap", gap: FLOAT_SPACING.sm },
-  quickBtn: {
-    minHeight: FLOAT_SPACING.minTouchTarget,
-    paddingHorizontal: FLOAT_SPACING.md,
-    paddingVertical: FLOAT_SPACING.sm,
+  quickGrid: { flexDirection: "row", flexWrap: "wrap", gap: FLOAT_SPACING.sm },
+  quickTile: {
+    flexBasis: "48%",
+    flexGrow: 1,
+    minHeight: 88,
+    padding: FLOAT_SPACING.md,
     borderRadius: FLOAT_RADII.md,
     borderWidth: 1,
+    justifyContent: "space-between",
+    gap: FLOAT_SPACING.sm,
+  },
+  quickIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: FLOAT_RADII.sm,
     justifyContent: "center",
-    flexShrink: 1,
+    alignItems: "center",
   },
   quickText: { fontSize: 13, fontWeight: "600", flexShrink: 1 },
   dueRow: {
