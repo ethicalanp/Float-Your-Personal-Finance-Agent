@@ -1464,7 +1464,9 @@ async def handle_get_plan_status(ctx: ToolContext, _args: PlanStatusToolInput) -
 class RegistryScamCheckInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     message: str = Field(..., min_length=1, max_length=1000, description="Suspicious message text (max 1000 chars)")
-    language: Literal["en", "ml", "manglish"] | None = Field(default=None, description="Optional response language hint")
+    language: Literal["en", "ml", "manglish"] | None = Field(
+        default=None, description="Optional response language hint"
+    )
 
 
 class RegistryScamCheckData(BaseModel):
@@ -1577,9 +1579,15 @@ async def handle_get_recovery_cases(ctx: ToolContext, _args: RecoveryCasesToolIn
 
 class EmiAffordabilityToolInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    monthly_income_inr: Decimal = Field(..., gt=Decimal("0"), le=Decimal("100000000"), description="Monthly income in INR")
-    existing_emis_inr: Decimal = Field(default=Decimal("0"), ge=Decimal("0"), le=Decimal("100000000"), description="Existing monthly EMIs in INR")
-    proposed_emi_inr: Decimal = Field(..., gt=Decimal("0"), le=Decimal("100000000"), description="Proposed monthly EMI in INR")
+    monthly_income_inr: Decimal = Field(
+        ..., gt=Decimal("0"), le=Decimal("100000000"), description="Monthly income in INR"
+    )
+    existing_emis_inr: Decimal = Field(
+        default=Decimal("0"), ge=Decimal("0"), le=Decimal("100000000"), description="Existing monthly EMIs in INR"
+    )
+    proposed_emi_inr: Decimal = Field(
+        ..., gt=Decimal("0"), le=Decimal("100000000"), description="Proposed monthly EMI in INR"
+    )
     language: Literal["en", "ml", "manglish"] = Field(default="en", description="Response language mirror")
 
 

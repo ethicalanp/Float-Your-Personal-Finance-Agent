@@ -25,8 +25,8 @@ from app.ai.tools.financial_tools import (
     CashFlowInput,
     CategoryBreakdownInput,
     ComparePeriodsInput,
-    EmiAffordabilityToolInput,
     EmergencyFundToolInput,
+    EmiAffordabilityToolInput,
     GoalsToolInput,
     HealthScoreInput,
     InsuranceGapToolInput,
@@ -309,7 +309,10 @@ def create_deterministic_plan(route: RouteClass, query: str) -> OrchestratorPlan
                     },
                 )
             )
-        elif any(w in q_lower for w in ("alert", "disconnect", "urgent", "link", "kyc", "block", "scam", "otp", "തട്ടിപ്പ്", "aano")):
+        elif any(
+            w in q_lower
+            for w in ("alert", "disconnect", "urgent", "link", "kyc", "block", "scam", "otp", "തട്ടിപ്പ്", "aano")
+        ):
             tool_calls.append(ToolCallSpec(tool_name="check_scam_message", arguments={"message": query}))
         needs_retrieval = True
         retrieval_query = query

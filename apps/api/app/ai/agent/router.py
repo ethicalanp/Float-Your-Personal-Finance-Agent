@@ -91,7 +91,8 @@ PERSONAL_FINANCE_PATTERNS = [
     r"\b(?:spend|spending|spent|expense|expenses|income|salary|cash flow|statement|transaction|transactions)\b",
     r"\b(?:recurring|subscription|subscriptions|bill|bills|netflix|gym|rent|groceries|dining|utilities|budget)\b",
     r"\b(?:goal|goals|emergency fund|emergency buffer|rainy day|savings target|health score|float path)\b",
-    r"\b(?:net worth|assets|liabilities|subscription leak|leaks|notification|notifications|unread|plan status|upload quota)\b",
+    r"\b(?:net worth|assets|liabilities|subscription leak|leaks|notification|notifications|unread|plan status|"
+    r"upload quota)\b",
     r"\b(?:sip|corpus|projection|insurance gap|life cover|health cover|tax regime|old regime|new regime|87a|80c)\b",
     r"\b(?:compare|monthly|category|breakdown|highest|lowest|inflow|outflow)\b",
     (
