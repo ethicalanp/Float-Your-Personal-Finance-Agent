@@ -29,9 +29,13 @@ export default function ProfileSettingsScreen() {
   const fontSemiBold = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamSemiBold : FLOAT_TYPOGRAPHY.headingFamily;
 
   useEffect(() => {
-    const api = getMobileApiClient();
-    api.auth.getSessions().then((s) => setSessionsCount(Array.isArray(s) ? s.length : 0)).catch(() => {});
-    api.auth.getMethods().then((m) => setMethodsCount(m?.methods?.length ?? 0)).catch(() => {});
+    try {
+      const api = getMobileApiClient();
+      api.auth.getSessions().then((s) => setSessionsCount(Array.isArray(s) ? s.length : 0)).catch(() => {});
+      api.auth.getMethods().then((m) => setMethodsCount(m?.methods?.length ?? 0)).catch(() => {});
+    } catch {
+      // Ignore API client configuration errors in offline/preview builds
+    }
   }, []);
 
   return (

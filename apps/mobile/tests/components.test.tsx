@@ -3,13 +3,14 @@ import { Text } from "react-native";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AppProvider } from "@/context/AppContext";
 import { FloatMascot } from "@/components/FloatMascot";
-import { WaterlineHero } from "@/components/WaterlineHero";
-import { MoneyWeatherCard, deriveMoneyWeather } from "@/components/MoneyWeatherCard";
+import { WaterlineHero, deriveWaterlineLevel } from "@/components/WaterlineHero";
+import { MoneyWeatherCard, deriveFloatPathNodes, deriveMoneyWeather } from "@/components/MoneyWeatherCard";
 import { Badge, Button, Card, Chip, EmptyState, ListRow, Screen, ScreenHeader, Sheet, Skeleton } from "@/components/ui";
 import OnboardingScreen from "@/app/onboarding";
 import PlanTabScreen from "@/app/(tabs)/plan";
 import ProtectTabScreen from "@/app/(tabs)/protect";
 import BorrowTabScreen from "@/app/(tabs)/borrow";
+import ChatTabScreen, { deriveSuggestedPrompts } from "@/app/(tabs)/chat";
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ replace: jest.fn(), push: jest.fn(), back: jest.fn() }),
@@ -28,7 +29,11 @@ describe("Mobile UI components", () => {
     }
   });
 
-  it("renders WaterlineHero empty state and privacy veil toggle", async () => {
+  it("renders WaterlineHero empty, score, high, and privacy veil states", async () => {
+    expect(deriveWaterlineLevel(null, null, false).levelPct).toBe(18);
+    expect(deriveWaterlineLevel(null, 250000, true).milestoneLabel).toContain("5.00 L");
+    expect(deriveWaterlineLevel(92, 500000, true).levelPct).toBe(88);
+
     const onDetails = jest.fn();
     const onFirst = jest.fn();
     const { rerender } = await render(
@@ -42,12 +47,25 @@ describe("Mobile UI components", () => {
         />
       </AppProvider>,
     );
-    await waitFor(() => expect(screen.getByText("Set up your budget")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Upload a statement to set your waterline")).toBeTruthy());
 
     await rerender(
       <AppProvider>
         <WaterlineHero
-          score={78}
+          score={45}
+          netWorthInr={150000}
+          hasData
+          onPressDetails={onDetails}
+          onPressFirstStep={onFirst}
+        />
+      </AppProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("hero-health-score")).toHaveTextContent("45 / 100"));
+
+    await rerender(
+      <AppProvider>
+        <WaterlineHero
+          score={85}
           netWorthInr={250000}
           hasData
           onPressDetails={onDetails}
@@ -60,18 +78,48 @@ describe("Mobile UI components", () => {
     await waitFor(() => expect(screen.getByTestId("hero-net-worth")).toHaveTextContent("₹ •••••"));
   });
 
-  it("derives deterministic MoneyWeather and renders 3-lane Float Path", async () => {
-    expect(deriveMoneyWeather(65).condition).toBe("Calm waters");
-    expect(deriveMoneyWeather(95).condition).toBe("Light chop");
-    expect(deriveMoneyWeather(110).condition).toBe("High tide");
+  it("derives deterministic MoneyWeather and FloatPath states", async () => {
+    expect(deriveMoneyWeather(null).state).toBe("empty");
+    expect(deriveMoneyWeather(65).state).toBe("calm");
+    expect(deriveMoneyWeather(95).state).toBe("choppy");
+    expect(deriveMoneyWeather(110).state).toBe("stormy");
 
-    await render(
+    const lockedNodes = deriveFloatPathNodes({ hasBudget: false, hasScore: false, borrowReady: false });
+    expect(lockedNodes.map((n) => n.status)).toEqual(["current", "locked", "locked"]);
+    const activeNodes = deriveFloatPathNodes({ hasBudget: true, hasScore: true, borrowReady: false });
+    expect(activeNodes.map((n) => n.status)).toEqual(["done", "done", "current"]);
+
+    const { rerender } = await render(
       <AppProvider>
-        <MoneyWeatherCard budgetPctUsed={65} bestNextAction="Review bills" onPressPath={jest.fn()} />
+        <MoneyWeatherCard budgetPctUsed={null} bestNextAction="Set your budget" onPressPath={jest.fn()} />
       </AppProvider>,
     );
-    await waitFor(() => expect(screen.getByText("Calm waters")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("money-weather-empty")).toBeTruthy());
+    expect(screen.getByTestId("float-path-protect-current")).toBeTruthy();
+    expect(screen.getByTestId("float-path-plan-locked")).toBeTruthy();
+
+    await rerender(
+      <AppProvider>
+        <MoneyWeatherCard budgetPctUsed={65} hasScore bestNextAction="Review bills" onPressPath={jest.fn()} />
+      </AppProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("money-weather-calm")).toBeTruthy());
+    expect(screen.getByTestId("float-path-protect-done")).toBeTruthy();
     expect(screen.getByText("Review bills")).toBeTruthy();
+
+    await rerender(
+      <AppProvider>
+        <MoneyWeatherCard budgetPctUsed={95} bestNextAction="Trim wants" onPressPath={jest.fn()} />
+      </AppProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("money-weather-choppy")).toBeTruthy());
+
+    await rerender(
+      <AppProvider>
+        <MoneyWeatherCard budgetPctUsed={115} bestNextAction="Pause non-essentials" onPressPath={jest.fn()} />
+      </AppProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("money-weather-stormy")).toBeTruthy());
   });
 
   it("walks through 3 onboarding slides to permission primer without requesting permissions", async () => {
@@ -142,5 +190,22 @@ describe("Mobile UI components", () => {
       await waitFor(() => expect(screen.queryByText(/Milestone 2/i)).toBeNull());
       await unmount();
     }
+  });
+
+  it("renders Float.ai chat empty state with capability chips and state-aware prompts", async () => {
+    expect(deriveSuggestedPrompts({ hasConsent: false, isOffline: false })).toHaveLength(3);
+    expect(deriveSuggestedPrompts({ hasConsent: true, isOffline: true })).toHaveLength(3);
+    expect(deriveSuggestedPrompts({ hasConsent: true, isOffline: false })).toHaveLength(4);
+
+    await render(
+      <AppProvider>
+        <ChatTabScreen />
+      </AppProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("chat-empty-state")).toBeTruthy());
+    expect(screen.getByText("Budget")).toBeTruthy();
+    expect(screen.getByText("Scam check")).toBeTruthy();
+    expect(screen.getByText("Loan readiness")).toBeTruthy();
+    expect(screen.getByText("SIP")).toBeTruthy();
   });
 });

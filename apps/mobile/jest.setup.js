@@ -54,6 +54,41 @@ jest.mock("expo-system-ui", () => ({
   setBackgroundColorAsync: jest.fn(async () => {}),
 }));
 
+jest.mock("expo-haptics", () => ({
+  impactAsync: jest.fn(async () => {}),
+  ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy" },
+}));
+
+jest.mock("react-native-reanimated", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  return {
+    __esModule: true,
+    default: {
+      View: React.forwardRef(function ReanimatedView(props, ref) {
+        return React.createElement(View, { ...props, ref });
+      }),
+      createAnimatedComponent: (Comp) => Comp,
+    },
+    useSharedValue: (init) => ({ value: init }),
+    useAnimatedStyle: (fn) => {
+      try {
+        return fn();
+      } catch {
+        return {};
+      }
+    },
+    withRepeat: (val) => val,
+    withTiming: (val) => val,
+    cancelAnimation: jest.fn(),
+    Easing: {
+      linear: (t) => t,
+      inOut: () => (t) => t,
+      ease: (t) => t,
+    },
+  };
+});
+
 jest.mock("lucide-react-native", () => {
   const React = require("react");
   const { View } = require("react-native");
