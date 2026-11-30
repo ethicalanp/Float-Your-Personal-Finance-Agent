@@ -2,12 +2,7 @@ import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
-import httpx2 as httpx
 import pytest
-from fastmcp import Client
-from fastmcp.client.auth import BearerAuth
-from fastmcp.client.transports import StreamableHttpTransport
-from fastmcp.exceptions import ToolError
 
 from app.ai.mcp.auth import READ_ONLY_SCOPES, create_mcp_token
 from app.ai.mcp.server import create_mcp_http_app, get_mcp_rate_limiter
@@ -15,6 +10,14 @@ from app.db.session import get_async_session_factory
 from app.models.enums import AccountType, TransactionType
 from app.models.plan import Account, Transaction
 from app.models.user import User
+
+pytest.importorskip("fastmcp")
+httpx = pytest.importorskip("httpx2")
+
+from fastmcp import Client  # noqa: E402
+from fastmcp.client.auth import BearerAuth  # noqa: E402
+from fastmcp.client.transports import StreamableHttpTransport  # noqa: E402
+from fastmcp.exceptions import ToolError  # noqa: E402
 
 
 @pytest.mark.asyncio
