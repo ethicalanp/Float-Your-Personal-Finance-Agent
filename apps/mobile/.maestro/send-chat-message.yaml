@@ -1,0 +1,10 @@
+appId: in.float.finance
+---
+- launchApp
+- tapOn: "Float.ai Assistant"
+- tapOn:
+    id: "chat-input"
+- inputText: "What is the 1930 cybercrime helpline rule?"
+- tapOn:
+    id: "chat-send-btn"
+- assertVisible: "1930"

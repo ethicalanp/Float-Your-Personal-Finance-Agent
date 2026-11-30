@@ -1,0 +1,214 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useColorScheme } from "react-native";
+import NetInfo from "@react-native-community/netinfo";
+import * as SecureStore from "expo-secure-store";
+import { DARK_PALETTE, LIGHT_PALETTE, type FloatPalette, type ThemeMode } from "@float/ui-tokens";
+import type { AuthCapabilitiesResponse } from "@float/api-client";
+import { clearTokens, getAccessToken, getMobileApiClient, getRefreshToken, setSessionExpiredHandler } from "@/lib/api";
+import { getTranslation, type Language } from "@/lib/i18n";
+import { applyScreenCaptureProtection } from "@/lib/security";
+
+const ONBOARDING_KEY = "float_onboarding_done";
+const THEME_KEY = "float_theme_mode";
+const LANG_KEY = "float_lang";
+const PRIVACY_KEY = "float_hide_amounts";
+const CAPTURE_KEY = "float_screen_capture_block";
+
+interface AppContextValue {
+  ready: boolean;
+  isAuthenticated: boolean;
+  sessionExpired: boolean;
+  onboardingDone: boolean;
+  isOffline: boolean;
+  themeMode: ThemeMode;
+  palette: FloatPalette;
+  language: Language;
+  t: ReturnType<typeof getTranslation>;
+  hideAmounts: boolean;
+  screenCaptureProtected: boolean;
+  capabilities: AuthCapabilitiesResponse;
+  chatDraft: string;
+  setChatDraft: (draft: string) => void;
+  setThemeMode: (mode: ThemeMode) => Promise<void>;
+  setLanguage: (lang: Language) => Promise<void>;
+  toggleHideAmounts: () => Promise<void>;
+  setScreenCaptureProtected: (enabled: boolean) => Promise<void>;
+  completeOnboarding: () => Promise<void>;
+  markAuthenticated: () => void;
+  logout: () => Promise<void>;
+  clearSessionExpired: () => void;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const systemScheme = useColorScheme();
+  const [ready, setReady] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [onboardingDone, setOnboardingDone] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
+  const [themeMode, setThemeModeState] = useState<ThemeMode>("system");
+  const [language, setLanguageState] = useState<Language>("en");
+  const [hideAmounts, setHideAmounts] = useState(false);
+  const [screenCaptureProtected, setScreenCaptureState] = useState(false);
+  const [chatDraft, setChatDraft] = useState("");
+  const [capabilities, setCapabilities] = useState<AuthCapabilitiesResponse>({
+    email: true,
+    google: false,
+    phone: false,
+  });
+
+  useEffect(() => {
+    setSessionExpiredHandler(() => {
+      setIsAuthenticated(false);
+      setSessionExpired(true);
+    });
+
+    const unsubNet = NetInfo.addEventListener((state) => {
+      setIsOffline(state.isConnected === false);
+    });
+
+    (async () => {
+      try {
+        const [token, onboard, savedTheme, savedLang, savedHide, savedCapture] = await Promise.all([
+          getAccessToken(),
+          SecureStore.getItemAsync(ONBOARDING_KEY),
+          SecureStore.getItemAsync(THEME_KEY),
+          SecureStore.getItemAsync(LANG_KEY),
+          SecureStore.getItemAsync(PRIVACY_KEY),
+          SecureStore.getItemAsync(CAPTURE_KEY),
+        ]);
+        setIsAuthenticated(Boolean(token));
+        setOnboardingDone(onboard === "true");
+        if (savedTheme === "light" || savedTheme === "dark" || savedTheme === "system") {
+          setThemeModeState(savedTheme);
+        }
+        if (savedLang === "en" || savedLang === "ml" || savedLang === "manglish") {
+          setLanguageState(savedLang);
+        }
+        setHideAmounts(savedHide === "true");
+        const captureEnabled = savedCapture === "true";
+        setScreenCaptureState(captureEnabled);
+        if (captureEnabled) await applyScreenCaptureProtection(true);
+
+        const caps = await getMobileApiClient().auth.getCapabilities().catch(() => null);
+        if (caps) setCapabilities(caps);
+      } finally {
+        setReady(true);
+      }
+    })();
+
+    return () => unsubNet();
+  }, []);
+
+  const palette = useMemo(() => {
+    const resolved = themeMode === "system" ? (systemScheme === "dark" ? "dark" : "light") : themeMode;
+    return resolved === "dark" ? DARK_PALETTE : LIGHT_PALETTE;
+  }, [themeMode, systemScheme]);
+
+  const setThemeMode = useCallback(async (mode: ThemeMode) => {
+    setThemeModeState(mode);
+    await SecureStore.setItemAsync(THEME_KEY, mode);
+  }, []);
+
+  const setLanguage = useCallback(async (lang: Language) => {
+    setLanguageState(lang);
+    await SecureStore.setItemAsync(LANG_KEY, lang);
+  }, []);
+
+  const toggleHideAmounts = useCallback(async () => {
+    setHideAmounts((prev) => {
+      const next = !prev;
+      SecureStore.setItemAsync(PRIVACY_KEY, String(next)).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const setScreenCaptureProtected = useCallback(async (enabled: boolean) => {
+    setScreenCaptureState(enabled);
+    await SecureStore.setItemAsync(CAPTURE_KEY, String(enabled));
+    await applyScreenCaptureProtection(enabled);
+  }, []);
+
+  const completeOnboarding = useCallback(async () => {
+    setOnboardingDone(true);
+    await SecureStore.setItemAsync(ONBOARDING_KEY, "true");
+  }, []);
+
+  const markAuthenticated = useCallback(() => {
+    setIsAuthenticated(true);
+    setSessionExpired(false);
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      const rt = await getRefreshToken();
+      await getMobileApiClient().auth.logout(rt ? { refresh_token: rt } : undefined);
+    } catch {
+      // Best-effort server revocation
+    } finally {
+      await clearTokens();
+      setIsAuthenticated(false);
+    }
+  }, []);
+
+  const clearSessionExpired = useCallback(() => setSessionExpired(false), []);
+
+  const value = useMemo<AppContextValue>(
+    () => ({
+      ready,
+      isAuthenticated,
+      sessionExpired,
+      onboardingDone,
+      isOffline,
+      themeMode,
+      palette,
+      language,
+      t: getTranslation(language),
+      hideAmounts,
+      screenCaptureProtected,
+      capabilities,
+      chatDraft,
+      setChatDraft,
+      setThemeMode,
+      setLanguage,
+      toggleHideAmounts,
+      setScreenCaptureProtected,
+      completeOnboarding,
+      markAuthenticated,
+      logout,
+      clearSessionExpired,
+    }),
+    [
+      ready,
+      isAuthenticated,
+      sessionExpired,
+      onboardingDone,
+      isOffline,
+      themeMode,
+      palette,
+      language,
+      hideAmounts,
+      screenCaptureProtected,
+      capabilities,
+      chatDraft,
+      setThemeMode,
+      setLanguage,
+      toggleHideAmounts,
+      setScreenCaptureProtected,
+      completeOnboarding,
+      markAuthenticated,
+      logout,
+      clearSessionExpired,
+    ],
+  );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error("useApp must be used inside AppProvider");
+  return ctx;
+}

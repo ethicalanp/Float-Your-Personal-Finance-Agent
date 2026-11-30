@@ -27,6 +27,8 @@ htmlcov/
 coverage.xml
 apps/web/test-results/
 apps/web/docs/screenshots/
+apps/mobile/docs/screenshots/
+apps/mobile/.expo/
 playwright-report/
 scratch/
 apps/api/artifacts/
