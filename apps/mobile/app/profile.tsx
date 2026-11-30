@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from "react";
-import { StyleSheet, Switch, Text, View } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { Share, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import { FLOAT_SPACING, FLOAT_TYPOGRAPHY, type ThemeMode } from "@float/ui-tokens";
+import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY, type ThemeMode } from "@float/ui-tokens";
+import type { EntitlementsResponse } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
+import { mapApiError } from "@/lib/errors";
 import type { Language } from "@/lib/i18n";
-import { Button, Card, Chip, Screen, SectionTitle } from "@/components/ui";
+import { UpgradeSheet } from "@/components/UpgradeSheet";
+import { Badge, Button, Card, Chip, Screen, SectionTitle, Sheet } from "@/components/ui";
 
 export default function ProfileSettingsScreen() {
   const router = useRouter();
@@ -22,21 +25,87 @@ export default function ProfileSettingsScreen() {
     setScreenCaptureProtected,
     logout,
   } = useApp();
-  const [sessionsCount, setSessionsCount] = useState(0);
-  const [methodsCount, setMethodsCount] = useState(0);
+
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [methods, setMethods] = useState<any[]>([]);
+  const [ent, setEnt] = useState<EntitlementsResponse | null>(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+
+  const [reauthOpen, setReauthOpen] = useState(false);
+  const [reauthPassword, setReauthPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePhrase, setDeletePhrase] = useState("");
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fontBody = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamRegular : FLOAT_TYPOGRAPHY.bodyFamily;
   const fontSemiBold = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamSemiBold : FLOAT_TYPOGRAPHY.headingFamily;
 
-  useEffect(() => {
+  const loadProfileData = useCallback(async () => {
     try {
       const api = getMobileApiClient();
-      api.auth.getSessions().then((s) => setSessionsCount(Array.isArray(s) ? s.length : 0)).catch(() => {});
-      api.auth.getMethods().then((m) => setMethodsCount(m?.methods?.length ?? 0)).catch(() => {});
+      const [s, m, e] = await Promise.all([
+        api.auth.getSessions().catch(() => []),
+        api.auth.getMethods().catch(() => ({ methods: [] })),
+        api.billing.getEntitlements().catch(() => null),
+      ]);
+      setSessions(Array.isArray(s) ? s : []);
+      setMethods(Array.isArray(m?.methods) ? m.methods : []);
+      setEnt(e);
     } catch {
-      // Ignore API client configuration errors in offline/preview builds
+      // ignore offline preview errors
     }
   }, []);
+
+  useEffect(() => {
+    void loadProfileData();
+  }, [loadProfileData]);
+
+  const handleExport = async () => {
+    setErrorMsg(null);
+    try {
+      const payload = await getMobileApiClient().auth.exportData();
+      await Share.share({ message: JSON.stringify(payload, null, 2) }).catch(() => undefined);
+      setStatusMsg("Personal data export generated.");
+    } catch (err) {
+      setErrorMsg(mapApiError(err).message);
+    }
+  };
+
+  const handleStepUpAndPassword = async () => {
+    setErrorMsg(null);
+    try {
+      const api = getMobileApiClient();
+      await api.auth.reauth({ method: "password", password: reauthPassword });
+      if (newPassword.trim()) {
+        await api.auth.setPassword({ password: newPassword.trim() });
+      }
+      setReauthOpen(false);
+      setReauthPassword("");
+      setNewPassword("");
+      setStatusMsg("Security verification succeeded.");
+      await loadProfileData();
+    } catch (err) {
+      setErrorMsg(mapApiError(err).message);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deletePhrase.trim() !== "DELETE MY ACCOUNT") {
+      setErrorMsg('Type "DELETE MY ACCOUNT" exactly to confirm.');
+      return;
+    }
+    setErrorMsg(null);
+    try {
+      await getMobileApiClient().auth.deleteAccount("DELETE MY ACCOUNT");
+      setDeleteOpen(false);
+      await logout();
+      router.replace("/login");
+    } catch (err) {
+      setErrorMsg(mapApiError(err).message);
+    }
+  };
 
   return (
     <Screen edges={["top", "bottom"]}>
@@ -44,6 +113,30 @@ export default function ProfileSettingsScreen() {
         <Text style={[styles.title, { color: palette.ink, fontFamily: fontSemiBold }]}>{t.profile.title}</Text>
         <Button label="Done" variant="ghost" onPress={() => router.back()} />
       </View>
+
+      {statusMsg && (
+        <Card style={{ borderColor: palette.good, backgroundColor: palette.soft }}>
+          <Text style={{ color: palette.good, fontFamily: fontSemiBold }}>{statusMsg}</Text>
+        </Card>
+      )}
+      {errorMsg && (
+        <Card style={{ borderColor: palette.bad, backgroundColor: palette.soft }}>
+          <Text accessibilityRole="alert" style={{ color: palette.bad, fontFamily: fontBody }}>{errorMsg}</Text>
+        </Card>
+      )}
+
+      <Card>
+        <View style={styles.topRow}>
+          <SectionTitle>Subscription</SectionTitle>
+          <Badge label={ent?.plan === "premium_annual" ? "Premium" : "Free"} tone={ent?.plan === "premium_annual" ? "good" : "neutral"} />
+        </View>
+        {ent && (
+          <Text style={{ color: palette.mute, fontSize: 12, marginBottom: 8 }}>
+            Uploads {ent.usage.uploads_per_month}/{ent.limits.uploads_per_month} • Chat {ent.usage.chat_per_day}/{ent.limits.chat_per_day}
+          </Text>
+        )}
+        <Button label="Manage Plan & Limits" variant="secondary" onPress={() => setUpgradeOpen(true)} testID="profile-upgrade-btn" />
+      </Card>
 
       <Card>
         <SectionTitle>{t.profile.language}</SectionTitle>
@@ -63,12 +156,7 @@ export default function ProfileSettingsScreen() {
         <SectionTitle>{t.profile.theme}</SectionTitle>
         <View style={styles.row}>
           {(["system", "light", "dark"] as ThemeMode[]).map((mode) => (
-            <Chip
-              key={mode}
-              label={mode}
-              active={themeMode === mode}
-              onPress={() => setThemeMode(mode)}
-            />
+            <Chip key={mode} label={mode} active={themeMode === mode} onPress={() => setThemeMode(mode)} />
           ))}
         </View>
       </Card>
@@ -80,20 +168,31 @@ export default function ProfileSettingsScreen() {
         </View>
         <View style={styles.switchRow}>
           <Text style={{ color: palette.ink, flex: 1, fontFamily: fontBody }}>{t.profile.screenCapture}</Text>
-          <Switch
-            accessibilityLabel={t.profile.screenCapture}
-            value={screenCaptureProtected}
-            onValueChange={setScreenCaptureProtected}
-          />
+          <Switch accessibilityLabel={t.profile.screenCapture} value={screenCaptureProtected} onValueChange={setScreenCaptureProtected} />
         </View>
       </Card>
 
       <Card>
-        <Text style={{ color: palette.ink, fontFamily: fontSemiBold }}>{t.profile.signInMethods}: {methodsCount}</Text>
-        <Text style={{ color: palette.ink, fontFamily: fontSemiBold }}>{t.profile.sessions}: {sessionsCount}</Text>
-        <Text style={{ color: palette.ocean, fontFamily: fontSemiBold }}>{t.profile.exportData}</Text>
-        <Text style={{ color: palette.bad, fontFamily: fontSemiBold }}>{t.profile.deleteAccount}</Text>
-        <Text style={{ color: palette.cardMute, fontSize: 12, fontFamily: fontBody }}>{t.profile.about}</Text>
+        <SectionTitle>Security, Sessions & Privacy</SectionTitle>
+        <Text style={{ color: palette.ink, fontFamily: fontSemiBold, marginBottom: 6 }}>
+          {t.profile.signInMethods}: {methods.length} • {t.profile.sessions}: {sessions.length}
+        </Text>
+        <View style={{ gap: 8 }}>
+          <Button label="Step-Up Re-auth & Password" variant="secondary" onPress={() => setReauthOpen(true)} />
+          {sessions.slice(0, 2).map((s) => (
+            <Button
+              key={s.id}
+              label={`Revoke session (${s.device_label || "Device"})`}
+              variant="secondary"
+              onPress={async () => {
+                await getMobileApiClient().auth.revokeSession(s.id);
+                await loadProfileData();
+              }}
+            />
+          ))}
+          <Button label={t.profile.exportData} variant="secondary" onPress={handleExport} testID="profile-export-btn" />
+          <Button label={t.profile.deleteAccount} variant="secondary" onPress={() => setDeleteOpen(true)} testID="profile-delete-btn" />
+        </View>
       </Card>
 
       <Button
@@ -105,6 +204,33 @@ export default function ProfileSettingsScreen() {
           router.replace("/login");
         }}
       />
+
+      <UpgradeSheet visible={upgradeOpen} onClose={() => setUpgradeOpen(false)} onUpgraded={() => void loadProfileData()} />
+
+      <Sheet visible={reauthOpen} onClose={() => setReauthOpen(false)} title="Step-Up Verification">
+        <View style={{ gap: 10 }}>
+          <TextInput value={reauthPassword} onChangeText={setReauthPassword} secureTextEntry placeholder="Current password" placeholderTextColor={palette.mute} style={[styles.input, { color: palette.ink, borderColor: palette.line }]} />
+          <TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry placeholder="New password (optional)" placeholderTextColor={palette.mute} style={[styles.input, { color: palette.ink, borderColor: palette.line }]} />
+          <Button label="Verify & Save" onPress={handleStepUpAndPassword} />
+        </View>
+      </Sheet>
+
+      <Sheet visible={deleteOpen} onClose={() => setDeleteOpen(false)} title="Delete Account">
+        <View style={{ gap: 10 }}>
+          <Text style={{ color: palette.bad, fontSize: 13 }}>
+            Type DELETE MY ACCOUNT to schedule permanent deletion (14-day grace period).
+          </Text>
+          <TextInput
+            value={deletePhrase}
+            onChangeText={setDeletePhrase}
+            placeholder="DELETE MY ACCOUNT"
+            placeholderTextColor={palette.mute}
+            style={[styles.input, { color: palette.ink, borderColor: palette.line }]}
+            testID="profile-delete-confirm-input"
+          />
+          <Button label="Confirm Delete Account" onPress={handleDeleteAccount} testID="profile-delete-confirm-btn" />
+        </View>
+      </Sheet>
     </Screen>
   );
 }
@@ -114,4 +240,5 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: "700", flexShrink: 1 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: FLOAT_SPACING.sm },
   switchRow: { flexDirection: "row", alignItems: "center", gap: FLOAT_SPACING.sm, minHeight: FLOAT_SPACING.minTouchTarget },
+  input: { borderWidth: 1, borderRadius: FLOAT_RADII.sm, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
 });

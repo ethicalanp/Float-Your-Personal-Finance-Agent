@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { History, Send, Sparkles, Square, SquarePen } from "lucide-react-native";
+import { fetch as expoFetch } from "expo/fetch";
 import { FLOAT_RADII, FLOAT_SHADOWS, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
-import type { AssistantChatResponse, CitationItem } from "@float/api-client";
+import type { AssistantAction, AssistantChatResponse, CitationItem } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
-import { getMobileApiClient } from "@/lib/api";
+import { getAccessToken, getApiBaseUrl, getMobileApiClient } from "@/lib/api";
 import { getGreetingKey } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
+import { ChatActionsList } from "@/components/ChatActions";
 import { FloatMascot } from "@/components/FloatMascot";
 import { Card, Chip, EmptyState, IconButton, ListRow, Screen, SectionTitle, Sheet } from "@/components/ui";
 
@@ -41,6 +43,7 @@ interface ChatTurn {
   role: "user" | "assistant";
   text: string;
   citations?: CitationItem[];
+  actions?: AssistantAction[];
   why?: string;
 }
 
@@ -97,22 +100,90 @@ export default function ChatScreen() {
 
     try {
       const api = getMobileApiClient();
-      const res: AssistantChatResponse = await api.assistant.chat({
-        question: q,
-        ...(conversationId ? { conversation_id: conversationId } : {}),
-      } as any);
-      const anyRes = res as any;
-      if (anyRes.conversation_id) setConversationId(anyRes.conversation_id);
-      setTurns((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now()}`,
-          role: "assistant",
-          text: res.answer,
-          citations: res.citations,
-          why: `Status: ${res.status}${anyRes.route ? ` · Route: ${anyRes.route}` : ""}${anyRes.confidence ? ` · Confidence: ${anyRes.confidence}` : ""}`,
-        },
-      ]);
+      const baseUrl = getApiBaseUrl();
+      const token = await getAccessToken();
+      let handledByStream = false;
+
+      if (token && typeof expoFetch === "function") {
+        try {
+          const streamRes = await expoFetch(`${baseUrl}/api/v1/assistant/chat/stream`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              question: q,
+              ...(conversationId ? { conversation_id: conversationId } : {}),
+            }),
+            signal: abortRef.current.signal,
+          });
+          if (streamRes.ok && streamRes.body) {
+            handledByStream = true;
+            const pendingId = `a-${Date.now()}`;
+            setTurns((prev) => [...prev, { id: pendingId, role: "assistant", text: "" }]);
+            const reader = streamRes.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+            let partialText = "";
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buffer += decoder.decode(value, { stream: true });
+              const frames = buffer.split("\n\n");
+              buffer = frames.pop() || "";
+              for (const frame of frames) {
+                const lines = frame.split("\n");
+                const ev = lines.find((l) => l.startsWith("event:"))?.slice(6).trim();
+                const dataRaw = lines.find((l) => l.startsWith("data:"))?.slice(5).trim();
+                if (!dataRaw) continue;
+                const payload = JSON.parse(dataRaw);
+                if (ev === "delta") {
+                  partialText += payload.delta || "";
+                  setTurns((prev) => prev.map((tItem) => (tItem.id === pendingId ? { ...tItem, text: partialText } : tItem)));
+                } else if (ev === "done") {
+                  if (payload.conversation_id) setConversationId(payload.conversation_id);
+                  setTurns((prev) =>
+                    prev.map((tItem) =>
+                      tItem.id === pendingId
+                        ? {
+                            ...tItem,
+                            text: payload.answer || partialText,
+                            citations: payload.citations,
+                            actions: payload.actions,
+                            why: `Status: ${payload.status}${payload.route ? ` · Route: ${payload.route}` : ""}${payload.confidence ? ` · Confidence: ${payload.confidence}` : ""}`,
+                          }
+                        : tItem,
+                    ),
+                  );
+                }
+              }
+            }
+          }
+        } catch {
+          // Fall back cleanly to non-streaming /chat when streaming is disabled or unavailable
+        }
+      }
+
+      if (!handledByStream) {
+        const res: AssistantChatResponse = await api.assistant.chat({
+          question: q,
+          ...(conversationId ? { conversation_id: conversationId } : {}),
+        } as any);
+        const anyRes = res as any;
+        if (anyRes.conversation_id) setConversationId(anyRes.conversation_id);
+        setTurns((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            role: "assistant",
+            text: res.answer,
+            citations: res.citations,
+            actions: res.actions,
+            why: `Status: ${res.status}${anyRes.route ? ` · Route: ${anyRes.route}` : ""}${anyRes.confidence ? ` · Confidence: ${anyRes.confidence}` : ""}`,
+          },
+        ]);
+      }
     } catch (err) {
       const mapped = mapApiError(err);
       setErrorMsg(mapped.message);
@@ -266,6 +337,7 @@ export default function ChatScreen() {
                 ))}
               </View>
             )}
+            <ChatActionsList actions={item.actions} />
             {item.why && (
               <Pressable accessibilityRole="button" onPress={() => setWhyTurn(item)} style={styles.whyBtn}>
                 <Text style={{ color: palette.ocean, fontSize: 12, fontWeight: "600", fontFamily: fontSemiBold }}>
