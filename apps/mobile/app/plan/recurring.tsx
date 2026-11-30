@@ -72,7 +72,10 @@ export default function RecurringScreen() {
   }, []);
 
   useEffect(() => {
-    void loadAll();
+    const id = setTimeout(() => {
+      void loadAll();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadAll]);
 
   const openAdd = () => {
@@ -170,12 +173,12 @@ export default function RecurringScreen() {
     setSaving(true);
     try {
       await getMobileApiClient().recurring.createCommitment({
-        name: cand.name,
+        name: cand.suggested_name,
         category: cand.category,
         frequency: cand.frequency,
         due_rule_day: cand.due_rule_day,
         expected_amount: cand.expected_amount,
-        merchant_keywords: cand.merchant_keywords,
+        merchant: cand.merchant,
       });
       await loadAll();
     } catch (err) {
@@ -248,7 +251,7 @@ export default function RecurringScreen() {
               <Text style={[styles.title, { color: palette.ink }]}>{item.name}</Text>
               <Badge
                 label={item.is_active ? "Expected" : "Paused"}
-                tone={item.is_active ? "good" : "neutral"}
+                tone={item.is_active ? "ok" : "neutral"}
               />
             </View>
             <Text style={[styles.caption, { color: palette.mute }]}>
@@ -270,10 +273,10 @@ export default function RecurringScreen() {
         <>
           <SectionTitle>Candidates Inbox</SectionTitle>
           {suggestions.map((s) => (
-            <Card key={s.name}>
-              <Text style={[styles.title, { color: palette.ink }]}>{s.name}</Text>
+            <Card key={s.suggested_name}>
+              <Text style={[styles.title, { color: palette.ink }]}>{s.suggested_name}</Text>
               <Text style={[styles.caption, { color: palette.mute }]}>
-                {formatINR(s.expected_amount, { hideAmount: hideAmounts })} • {s.occurrences_detected} matches
+                {formatINR(s.expected_amount, { hideAmount: hideAmounts })} • {s.detected_occurrences_count} matches
               </Text>
               <View style={{ marginTop: 8 }}>
                 <Button label="Confirm & Track" onPress={() => void confirmCandidate(s)} />

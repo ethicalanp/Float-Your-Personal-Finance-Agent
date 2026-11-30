@@ -1,0 +1,10 @@
+appId: in.floatfinance.app
+---
+- tapOn: "Protect"
+- assertVisible: "Golden Hour: Call 1930"
+- tapOn:
+    id: "protect-upi-input"
+- inputText: "http://bit.ly/kyc-otp"
+- tapOn:
+    id: "protect-upi-btn"
+- assertVisible: "Offline Risk: HIGH"

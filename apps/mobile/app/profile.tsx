@@ -59,7 +59,10 @@ export default function ProfileSettingsScreen() {
   }, []);
 
   useEffect(() => {
-    void loadProfileData();
+    const id = setTimeout(() => {
+      void loadProfileData();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadProfileData]);
 
   const handleExport = async () => {
@@ -115,8 +118,8 @@ export default function ProfileSettingsScreen() {
       </View>
 
       {statusMsg && (
-        <Card style={{ borderColor: palette.good, backgroundColor: palette.soft }}>
-          <Text style={{ color: palette.good, fontFamily: fontSemiBold }}>{statusMsg}</Text>
+        <Card style={{ borderColor: palette.ok, backgroundColor: palette.soft }}>
+          <Text style={{ color: palette.ok, fontFamily: fontSemiBold }}>{statusMsg}</Text>
         </Card>
       )}
       {errorMsg && (
@@ -128,7 +131,7 @@ export default function ProfileSettingsScreen() {
       <Card>
         <View style={styles.topRow}>
           <SectionTitle>Subscription</SectionTitle>
-          <Badge label={ent?.plan === "premium_annual" ? "Premium" : "Free"} tone={ent?.plan === "premium_annual" ? "good" : "neutral"} />
+          <Badge label={ent?.plan === "premium_annual" ? "Premium" : "Free"} tone={ent?.plan === "premium_annual" ? "ok" : "neutral"} />
         </View>
         {ent && (
           <Text style={{ color: palette.mute, fontSize: 12, marginBottom: 8 }}>

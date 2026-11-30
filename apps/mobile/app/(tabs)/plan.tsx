@@ -104,7 +104,7 @@ export default function PlanTabScreen() {
       ]);
       setIncomePaise(budgetRes?.plan?.monthly_income_paise ?? null);
       setDueCount(remRes?.due_soon?.length ?? 0);
-      setUnreadCount(notifs.filter((n) => !n.is_read).length);
+      setUnreadCount(Array.isArray(notifs) ? notifs.filter((n) => !n.is_read).length : 0);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -112,7 +112,10 @@ export default function PlanTabScreen() {
   }, []);
 
   useEffect(() => {
-    void loadSummary(false);
+    const id = setTimeout(() => {
+      void loadSummary(false);
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadSummary]);
 
   return (
@@ -175,8 +178,8 @@ export default function PlanTabScreen() {
           <ListRow
             key={key}
             title={title}
-            subtitle={description}
-            left={<Icon size={20} color={palette.accent} />}
+            description={description}
+            icon={<Icon size={20} color={palette.accent} />}
             onPress={() => router.push(route)}
             testID={`plan-nav-${key}`}
           />

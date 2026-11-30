@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import Svg, { Rect } from "react-native-svg";
-import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
+import { FLOAT_RADII, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import {
   ApiError,
   type InsuranceGapResponse,
@@ -53,11 +53,13 @@ export default function CalculatorsScreen() {
     setErrMsg(null);
     try {
       const res = await getMobileApiClient().plan.calculateSip({
-        monthly_investment_paise: sipMode === "forward" ? Math.round((Number(monthlyInr) || 0) * 100) : undefined,
-        target_corpus_paise: sipMode === "reverse" ? Math.round((Number(targetCorpusInr) || 0) * 100) : undefined,
+        mode: sipMode,
+        monthly_sip_paise: sipMode === "forward" ? Math.round((Number(monthlyInr) || 0) * 100) : undefined,
+        target_amount_paise: sipMode === "reverse" ? Math.round((Number(targetCorpusInr) || 0) * 100) : undefined,
         years: Math.max(1, Math.min(50, Number(years) || 10)),
-        expected_annual_return_pct: Number(rate) || 12,
-        annual_step_up_pct: Number(stepUp) || 0,
+        expected_return_pct: Number(rate) || 12,
+        step_up_type: Number(stepUp) > 0 ? "percent" : "none",
+        step_up_percent: Number(stepUp) || 0,
       });
       setSipRes(res);
     } catch (err) {
@@ -96,8 +98,8 @@ export default function CalculatorsScreen() {
       setInsRes(
         await getMobileApiClient().plan.calculateInsuranceGap({
           annual_income_paise: Math.round((Number(annualIncomeInr) || 0) * 100),
-          dependents_count: Math.max(0, Number(dependents) || 0),
-          existing_term_cover_paise: Math.round((Number(termCoverInr) || 0) * 100),
+          dependants: Math.max(0, Number(dependents) || 0),
+          existing_life_cover_paise: Math.round((Number(termCoverInr) || 0) * 100),
           existing_health_cover_paise: Math.round((Number(healthCoverInr) || 0) * 100),
         }),
       );
@@ -115,7 +117,7 @@ export default function CalculatorsScreen() {
     try {
       setTaxRes(
         await getMobileApiClient().plan.compareTaxRegimes({
-          annual_gross_income_paise: Math.round((Number(grossInr) || 0) * 100),
+          gross_income_paise: Math.round((Number(grossInr) || 0) * 100),
           deduction_80c_paise: Math.round((Number(ded80cInr) || 0) * 100),
           deduction_80d_paise: Math.round((Number(ded80dInr) || 0) * 100),
         }),
@@ -150,7 +152,7 @@ export default function CalculatorsScreen() {
               styles.pill,
               {
                 borderColor: tab === item.k ? palette.accent : palette.line,
-                backgroundColor: tab === item.k ? palette.soft : palette.surface,
+                backgroundColor: tab === item.k ? palette.soft : palette.card,
               },
             ]}
           >
@@ -189,21 +191,21 @@ export default function CalculatorsScreen() {
 
           {sipRes && (
             <View style={{ marginTop: 12, gap: 6 }}>
-              {sipRes.unrealistic_warning && (
-                <Badge label={sipRes.unrealistic_warning} tone="warn" />
+              {sipRes.unrealistic_contribution_warning && (
+                <Badge label={sipRes.unrealistic_warning_reason || "High contribution warning"} tone="warn" />
               )}
               <Text style={[styles.title, { color: palette.ink }]}>
-                Projected Corpus: {formatINR(sipRes.projected_corpus_paise / 100, { compact: true, hideAmount: hideAmounts })}
+                Projected Corpus: {formatINR(sipRes.projected_nominal_paise / 100, { compact: true, hideAmount: hideAmounts })}
               </Text>
               <Text style={[styles.caption, { color: palette.mute }]}>
-                Required/mo: {formatINR(sipRes.monthly_investment_paise / 100, { hideAmount: hideAmounts })} • Invested:{" "}
+                Required/mo: {formatINR((sipRes.required_starting_sip_paise ?? sipRes.monthly_sip_paise) / 100, { hideAmount: hideAmounts })} • Invested:{" "}
                 {formatINR(sipRes.total_invested_paise / 100, { hideAmount: hideAmounts })}
               </Text>
-              {sipRes.yearly_breakdown.length > 0 && (
+              {sipRes.yearly_schedule.length > 0 && (
                 <Svg width={260} height={70} viewBox="0 0 260 70">
-                  {sipRes.yearly_breakdown.slice(0, 12).map((row, idx, arr) => {
-                    const maxVal = arr[arr.length - 1]?.corpus_paise || 1;
-                    const h = Math.max(4, (row.corpus_paise / maxVal) * 58);
+                  {sipRes.yearly_schedule.slice(0, 12).map((row, idx, arr) => {
+                    const maxVal = arr[arr.length - 1]?.nominal_value_paise || 1;
+                    const h = Math.max(4, (row.nominal_value_paise / maxVal) * 58);
                     return <Rect key={row.year} x={idx * 21 + 4} y={65 - h} width={14} height={h} rx={3} fill={palette.accent} />;
                   })}
                 </Svg>
@@ -225,10 +227,10 @@ export default function CalculatorsScreen() {
           {insRes && (
             <View style={{ marginTop: 10 }}>
               <Text style={[styles.title, { color: palette.ink }]}>
-                Term Gap: {formatINR(insRes.term_gap_paise / 100, { compact: true, hideAmount: hideAmounts })}
+                Term Gap: {formatINR(insRes.life_cover_gap_paise / 100, { compact: true, hideAmount: hideAmounts })}
               </Text>
               <Text style={[styles.caption, { color: palette.mute }]}>
-                Health Gap: {formatINR(insRes.health_gap_paise / 100, { compact: true, hideAmount: hideAmounts })}
+                Health Gap: {formatINR(insRes.health_cover_gap_paise / 100, { compact: true, hideAmount: hideAmounts })}
               </Text>
             </View>
           )}
@@ -245,14 +247,14 @@ export default function CalculatorsScreen() {
           {taxRes && (
             <View style={{ marginTop: 10, gap: 4 }}>
               <Text style={[styles.title, { color: palette.ink }]}>
-                Lower Tax: {taxRes.lower_tax_regime.toUpperCase()} (saves {formatINR(taxRes.savings_paise / 100, { hideAmount: hideAmounts })})
+                Lower Tax: {taxRes.lower_tax_regime.toUpperCase()} (diff {formatINR(taxRes.estimated_difference_paise / 100, { hideAmount: hideAmounts })})
               </Text>
               <Text style={[styles.caption, { color: palette.mute }]}>
-                Old: {formatINR(taxRes.old_regime_tax_paise / 100, { hideAmount: hideAmounts })} • New:{" "}
-                {formatINR(taxRes.new_regime_tax_paise / 100, { hideAmount: hideAmounts })}
+                Old: {formatINR(taxRes.old_regime.total_tax_paise / 100, { hideAmount: hideAmounts })} • New:{" "}
+                {formatINR(taxRes.new_regime.total_tax_paise / 100, { hideAmount: hideAmounts })}
               </Text>
               <Text style={[styles.caption, { color: palette.mute }]}>
-                FY {taxRes.financial_year} • Source: Income Tax Act, 1961 (educational estimate)
+                FY {taxRes.financial_year} • Source: {taxRes.source_url}
               </Text>
             </View>
           )}

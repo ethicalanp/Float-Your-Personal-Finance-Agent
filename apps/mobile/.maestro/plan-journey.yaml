@@ -1,0 +1,22 @@
+appId: in.floatfinance.app
+---
+- tapOn: "Plan"
+- assertVisible: "Plan Hub"
+- tapOn:
+    id: "plan-nav-budget"
+- assertVisible: "Monthly Budget"
+- tapOn:
+    id: "budget-income-input"
+- inputText: "75000"
+- tapOn:
+    id: "budget-save-btn"
+- back
+- tapOn:
+    id: "plan-nav-recurring"
+- assertVisible: "Recurring & Bills"
+- back
+- tapOn:
+    id: "plan-nav-calculators"
+- assertVisible: "Financial Calculators"
+- tapOn:
+    id: "calc-sip-run-btn"

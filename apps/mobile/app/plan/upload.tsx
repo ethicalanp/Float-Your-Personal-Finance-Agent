@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
-import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
+import { FLOAT_RADII, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import { ApiError, type AccountResponse, type StatementUploadSummary } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
@@ -36,7 +36,11 @@ export default function UploadStatementScreen() {
         const api = getMobileApiClient();
         let list = await api.plan.getAccounts();
         if (list.length === 0) {
-          const created = await api.plan.createAccount({ name: "Primary Bank", account_type: "bank" });
+          const created = await api.plan.createAccount({
+            name: "Primary Bank",
+            account_type: "bank",
+            institution_name: "Primary Bank",
+          });
           list = [created];
         }
         setAccounts(list);
@@ -196,7 +200,7 @@ export default function UploadStatementScreen() {
       )}
 
       {summary && (
-        <Card style={{ borderColor: palette.good }} testID="upload-summary-card">
+        <Card style={{ borderColor: palette.ok }} testID="upload-summary-card">
           <SectionTitle>Import Summary</SectionTitle>
           <Text style={[styles.body, { color: palette.ink }]}>
             Parsed: {summary.total_parsed} • Imported: {summary.imported_count} • Duplicates skipped: {summary.duplicates_skipped}

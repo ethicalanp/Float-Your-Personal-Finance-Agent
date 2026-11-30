@@ -37,7 +37,10 @@ export default function NetWorthScreen() {
   }, []);
 
   useEffect(() => {
-    void load();
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
   }, [load]);
 
   const addItem = async () => {
@@ -46,7 +49,7 @@ export default function NetWorthScreen() {
     try {
       setData(
         await getMobileApiClient().plan.createNetWorthItem({
-          kind,
+          item_type: kind,
           name: name.trim(),
           category,
           amount_paise: Math.max(0, Math.round((Number(amountInr) || 0) * 100)),
@@ -131,7 +134,7 @@ export default function NetWorthScreen() {
               <Text style={[styles.title, { color: palette.ink }]}>{item.name}</Text>
               <View style={{ flexDirection: "row", gap: 6 }}>
                 {item.is_stale && <Badge label="Stale — update" tone="warn" />}
-                <Badge label={item.kind} tone={item.kind === "asset" ? "good" : "bad"} />
+                <Badge label={item.item_type} tone={item.item_type === "asset" ? "ok" : "bad"} />
               </View>
             </View>
             <Text style={[styles.caption, { color: palette.mute }]}>

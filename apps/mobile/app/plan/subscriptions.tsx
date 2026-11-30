@@ -30,14 +30,17 @@ export default function SubscriptionsScreen() {
   }, []);
 
   useEffect(() => {
-    void load();
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
   }, [load]);
 
-  const decide = async (key: string, action: "cancel" | "keep" | "review") => {
+  const decide = async (key: string, action: "cancel" | "keep") => {
     if (savingKey) return;
     setSavingKey(key);
     try {
-      setData(await getMobileApiClient().plan.decideSubscriptionLeak(key, action));
+      setData(await getMobileApiClient().plan.setSubscriptionLeakDecision(key, action));
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
     } finally {
@@ -62,8 +65,8 @@ export default function SubscriptionsScreen() {
       {data && (
         <Card>
           <Text style={[styles.caption, { color: palette.cardMute }]}>Potential annual savings</Text>
-          <Text style={[styles.figure, { color: palette.good }]}>
-            {formatINR(data.total_potential_annual_savings_paise / 100, { hideAmount: hideAmounts })}
+          <Text style={[styles.figure, { color: palette.ok }]}>
+            {formatINR(data.potential_yearly_savings_paise / 100, { hideAmount: hideAmounts })}
           </Text>
         </Card>
       )}
@@ -77,15 +80,15 @@ export default function SubscriptionsScreen() {
           <Card key={leak.leak_key}>
             <View style={styles.rowBetween}>
               <Text style={[styles.title, { color: palette.ink }]}>{leak.merchant}</Text>
-              <Badge label={leak.decision || "Needs review"} tone={leak.decision === "cancel" ? "bad" : leak.decision === "keep" ? "good" : "warn"} />
+              <Badge label={leak.decision || "undecided"} tone={leak.decision === "cancel" ? "bad" : leak.decision === "keep" ? "ok" : "warn"} />
             </View>
             <Text style={[styles.caption, { color: palette.mute }]}>
               {formatINR(leak.monthly_amount_paise / 100, { hideAmount: hideAmounts })}/mo •{" "}
-              {formatINR(leak.estimated_annual_savings_paise / 100, { hideAmount: hideAmounts })}/yr
+              {formatINR(leak.annual_cost_paise / 100, { hideAmount: hideAmounts })}/yr
             </Text>
-            <Text style={[styles.caption, { color: palette.mute }]}>{leak.reason}</Text>
+            <Text style={[styles.caption, { color: palette.mute }]}>{leak.explanation}</Text>
             <View style={styles.btns}>
-              {(["cancel", "keep", "review"] as const).map((act) => (
+              {(["cancel", "keep"] as const).map((act) => (
                 <Button
                   key={act}
                   label={act}

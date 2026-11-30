@@ -42,7 +42,8 @@ export function analyzeUpiOrLinkOffline(input: string): OfflineUpiCheckResult {
     score += 35;
     reasons.push("Mentions collect/OTP/KYC/remote-access terms often used in UPI scams.");
   }
-  if (/@[a-z0-9]+/i.test(text) && /(rbi|sbi|hdfc|icici|paytm|support|help|refund)/i.test(text)) {
+  const atIdx = text.indexOf("@");
+  if (atIdx > 0 && /\b(rbi|sbi|hdfc|icici|paytm|support|help|refund)\b/i.test(text.slice(0, atIdx))) {
     score += 25;
     reasons.push("UPI handle contains bank/support keywords — verify against official bank app.");
   }

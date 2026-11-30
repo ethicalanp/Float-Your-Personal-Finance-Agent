@@ -1,0 +1,7 @@
+appId: in.floatfinance.app
+---
+- tapOn: "Borrow"
+- assertVisible: "Borrow Readiness"
+- assertVisible: "EMI Affordability & What-If Plan"
+- tapOn:
+    id: "borrow-assess-btn"

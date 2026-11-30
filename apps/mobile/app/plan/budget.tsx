@@ -61,7 +61,10 @@ export default function BudgetScreen() {
   }, []);
 
   useEffect(() => {
-    void loadBudget(false);
+    const id = setTimeout(() => {
+      void loadBudget(false);
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadBudget]);
 
   const totalIncomePaise = useMemo(() => {
@@ -173,8 +176,8 @@ export default function BudgetScreen() {
       )}
 
       {savedBanner && (
-        <Card style={{ borderColor: palette.good, backgroundColor: palette.soft }}>
-          <Text style={[styles.body, { color: palette.good, fontWeight: "600" }]}>{savedBanner}</Text>
+        <Card style={{ borderColor: palette.ok, backgroundColor: palette.soft }}>
+          <Text style={[styles.body, { color: palette.ok, fontWeight: "600" }]}>{savedBanner}</Text>
         </Card>
       )}
 
@@ -186,7 +189,7 @@ export default function BudgetScreen() {
           keyboardType="numeric"
           accessibilityLabel="Monthly income in INR"
           testID="budget-income-input"
-          style={[styles.input, { color: palette.ink, borderColor: palette.line, backgroundColor: palette.surface }]}
+          style={[styles.input, { color: palette.ink, borderColor: palette.line, backgroundColor: palette.card }]}
         />
         <Text style={[styles.caption, { color: palette.mute }]}>
           Total planned:{" "}
@@ -204,7 +207,7 @@ export default function BudgetScreen() {
                 styles.pill,
                 {
                   borderColor: incomeMode === mode ? palette.accent : palette.line,
-                  backgroundColor: incomeMode === mode ? palette.soft : palette.surface,
+                  backgroundColor: incomeMode === mode ? palette.soft : palette.card,
                 },
               ]}
             >
@@ -221,7 +224,7 @@ export default function BudgetScreen() {
           <SectionTitle>50 / 30 / 20 Split</SectionTitle>
           <Badge
             label={remainingPct === 0 ? "100% allocated" : `Unallocated: ${remainingPct}%`}
-            tone={remainingPct === 0 ? "good" : "warn"}
+            tone={remainingPct === 0 ? "ok" : "warn"}
           />
         </View>
 
@@ -242,7 +245,7 @@ export default function BudgetScreen() {
           [
             { key: "needs" as const, label: "Needs", pct: needsPct, setPct: setNeedsPct, paise: alloc.needsPaise, color: palette.accent },
             { key: "wants" as const, label: "Wants", pct: wantsPct, setPct: setWantsPct, paise: alloc.wantsPaise, color: palette.warn },
-            { key: "savings" as const, label: "Savings", pct: savingsPct, setPct: setSavingsPct, paise: alloc.savingsPaise, color: palette.good },
+            { key: "savings" as const, label: "Savings", pct: savingsPct, setPct: setSavingsPct, paise: alloc.savingsPaise, color: palette.ok },
           ]
         ).map((b) => (
           <View key={b.key} style={styles.bucketRow}>
@@ -322,7 +325,7 @@ export default function BudgetScreen() {
               cx={55}
               cy={55}
               r={radius}
-              stroke={palette.good}
+              stroke={palette.ok}
               strokeWidth={14}
               strokeDasharray={`${savingsDash} ${circ}`}
               rotation={-90 + ((needsPct + wantsPct) / 100) * 360}

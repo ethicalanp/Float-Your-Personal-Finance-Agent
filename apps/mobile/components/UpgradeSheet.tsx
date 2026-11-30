@@ -37,10 +37,12 @@ export function UpgradeSheet({ visible, onClose, reason, onUpgraded }: UpgradeSh
   }, []);
 
   useEffect(() => {
-    if (visible) {
+    if (!visible) return;
+    const id = setTimeout(() => {
       setMsg(null);
       void load();
-    }
+    }, 0);
+    return () => clearTimeout(id);
   }, [visible, load]);
 
   const handleUpgrade = async () => {
@@ -88,7 +90,7 @@ export function UpgradeSheet({ visible, onClose, reason, onUpgraded }: UpgradeSh
         )}
 
         {msg && (
-          <Text style={[styles.body, { color: palette.good, fontWeight: "600" }]}>{msg}</Text>
+          <Text style={[styles.body, { color: palette.ok, fontWeight: "600" }]}>{msg}</Text>
         )}
 
         {ent && (
@@ -99,7 +101,7 @@ export function UpgradeSheet({ visible, onClose, reason, onUpgraded }: UpgradeSh
               </Text>
               <Badge
                 label={isPremium ? "Active" : "Free Tier"}
-                tone={isPremium ? "good" : "neutral"}
+                tone={isPremium ? "ok" : "neutral"}
               />
             </View>
             <Text style={[styles.caption, { color: palette.mute }]}>
@@ -110,7 +112,7 @@ export function UpgradeSheet({ visible, onClose, reason, onUpgraded }: UpgradeSh
               Goals limit: {ent.limits.goals} • Recurring limit: {ent.limits.recurring} • SIP scenarios:{" "}
               {ent.limits.sip_scenarios}
             </Text>
-            <Text style={[styles.caption, { color: palette.good }]}>
+            <Text style={[styles.caption, { color: palette.ok }]}>
               Safety tools (scam check, 1930, helplines, export & deletion) are always free.
             </Text>
           </Card>

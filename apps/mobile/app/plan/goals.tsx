@@ -66,7 +66,10 @@ export default function GoalsScreen() {
   }, []);
 
   useEffect(() => {
-    void loadAll(false);
+    const id = setTimeout(() => {
+      void loadAll(false);
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadAll]);
 
   const saveEmergencyFund = async () => {
@@ -120,7 +123,7 @@ export default function GoalsScreen() {
     }
   };
 
-  const efPct = efData && efData.target_paise > 0 ? Math.round((efData.saved_paise / efData.target_paise) * 100) : 0;
+  const efPct = efData ? Math.round(efData.progress_pct) : 0;
 
   return (
     <Screen>
@@ -148,14 +151,14 @@ export default function GoalsScreen() {
       <Card>
         <SectionTitle>Emergency Fund Runway</SectionTitle>
         <View style={styles.ringRow}>
-          <Ring pct={efPct} color={palette.good} track={palette.soft} />
+          <Ring pct={efPct} color={palette.ok} track={palette.soft} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.title, { color: palette.ink }]}>
-              {efData ? `${efData.months_covered.toFixed(1)} / ${efData.target_months} months` : "Set runway"}
+              {efData ? `${Math.round(efData.progress_pct)}% of ${efData.target_months} months` : "Set runway"}
             </Text>
             <Text style={[styles.caption, { color: palette.mute }]}>
-              Target: {formatINR((efData?.target_paise ?? 0) / 100, { hideAmount: hideAmounts })} • Suggested/mo:{" "}
-              {formatINR((efData?.monthly_suggested_paise ?? 0) / 100, { hideAmount: hideAmounts })}
+              Target: {formatINR((efData?.target_amount_paise ?? 0) / 100, { hideAmount: hideAmounts })} • Remaining:{" "}
+              {formatINR((efData?.remaining_paise ?? 0) / 100, { hideAmount: hideAmounts })}
             </Text>
           </View>
         </View>

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Switch, Text, View } from "react-native";
-import { FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
+import { FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type { NotificationItemResponse } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
@@ -28,7 +28,10 @@ export default function NotificationsScreen() {
   }, []);
 
   useEffect(() => {
-    void load();
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
   }, [load]);
 
   const markRead = async (id: string) => {

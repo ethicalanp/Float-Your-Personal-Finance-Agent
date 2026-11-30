@@ -46,3 +46,9 @@ After modifying `packages/api-client`, verify `apps/web`:
 cd apps/web
 npx tsc --noEmit && npm test
 ```
+
+## Milestone 2 Feature Flows (`apps/mobile/.maestro/`)
+- `plan-journey.yaml`: Plan Hub → Budget (INR income + save) → Recurring & Bills → Calculators (SIP projection)
+- `upload-flow.yaml`: Plan Hub → Import Statement (`expo-document-picker` CSV/PDF/XLSX allowlist + 10 MB guard)
+- `protect-flow.yaml`: Protect → 1930 golden hour → Offline UPI/link check
+- `borrow-flow.yaml`: Borrow → Indicative readiness check + EMI affordability

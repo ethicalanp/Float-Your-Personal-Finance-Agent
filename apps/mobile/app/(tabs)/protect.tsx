@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Linking, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
+import { FLOAT_RADII, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type { RecoveryCaseResponse, ScamCheckResponse, VerifiedContact } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
@@ -37,15 +37,18 @@ export default function ProtectScreen() {
         api.protect.getVerifiedContacts().catch(() => []),
         api.protect.getRecoveryCases().catch(() => []),
       ]);
-      setContacts(cList);
-      setCases(rList);
+      setContacts(Array.isArray(cList) ? cList : []);
+      setCases(Array.isArray(rList) ? rList : []);
     } finally {
       setLoadingLists(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadProtectData();
+    const id = setTimeout(() => {
+      void loadProtectData();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadProtectData]);
 
   const handleCheckMessage = async () => {
@@ -80,10 +83,10 @@ export default function ProtectScreen() {
 
   const openVerifiedContact = (c: VerifiedContact) => {
     // Only allow calling or opening URLs that come directly from the verified list
-    if (c.phone) {
-      void Linking.openURL(`tel:${c.phone.replace(/[^+\d]/g, "")}`).catch(() => undefined);
-    } else if (c.url && c.url.startsWith("https://")) {
-      void Linking.openURL(c.url).catch(() => undefined);
+    if (c.official_phone) {
+      void Linking.openURL(`tel:${c.official_phone.replace(/[^+\d]/g, "")}`).catch(() => undefined);
+    } else if (c.official_portal && c.official_portal.startsWith("https://")) {
+      void Linking.openURL(c.official_portal).catch(() => undefined);
     }
   };
 
@@ -98,7 +101,7 @@ export default function ProtectScreen() {
       <Card style={{ borderColor: palette.warn, backgroundColor: palette.soft }}>
         <View style={styles.rowBetween}>
           <SectionTitle>Golden Hour: Call 1930</SectionTitle>
-          <Badge label="Always Free" tone="good" />
+          <Badge label="Always Free" tone="ok" />
         </View>
         <Text style={[styles.body, { color: palette.ink }]}>
           The first 60 minutes are critical to freeze fraudulent transfers. Call 1930 or report at cybercrime.gov.in immediately.
@@ -130,10 +133,16 @@ export default function ProtectScreen() {
         {scamResult && (
           <View style={{ marginTop: 10, gap: 4 }} testID="protect-scam-result">
             <Badge
-              label={`Risk: ${scamResult.risk_tier.toUpperCase()} (${scamResult.risk_score}/100)`}
-              tone={scamResult.risk_tier === "high" ? "bad" : scamResult.risk_tier === "medium" ? "warn" : "good"}
+              label={`Risk: ${scamResult.analysis.risk_tier} (${scamResult.analysis.risk_score}/100)`}
+              tone={
+                scamResult.analysis.risk_tier === "HIGH" || scamResult.analysis.risk_tier === "CRITICAL"
+                  ? "bad"
+                  : scamResult.analysis.risk_tier === "MEDIUM"
+                    ? "warn"
+                    : "ok"
+              }
             />
-            {scamResult.reasons.map((r, i) => (
+            {scamResult.analysis.reasons.map((r, i) => (
               <Text key={i} style={[styles.caption, { color: palette.ink }]}>• {r}</Text>
             ))}
           </View>
@@ -155,7 +164,7 @@ export default function ProtectScreen() {
           <View style={{ marginTop: 8, gap: 4 }}>
             <Badge
               label={`Offline Risk: ${upiResult.riskTier.toUpperCase()} (${upiResult.score}/100)`}
-              tone={upiResult.riskTier === "high" ? "bad" : upiResult.riskTier === "medium" ? "warn" : "good"}
+              tone={upiResult.riskTier === "high" ? "bad" : upiResult.riskTier === "medium" ? "warn" : "ok"}
             />
             <Text style={[styles.caption, { color: palette.ink }]}>{upiResult.guidance}</Text>
           </View>
@@ -179,8 +188,9 @@ export default function ProtectScreen() {
         variant="secondary"
         onPress={async () => {
           await getMobileApiClient().protect.createRecoveryCase({
+            scam_type: "unauthorized_upi",
             incident_summary: `Reported ${bankName} txn ${txnRef}`,
-            amount_lost_inr: Number(txnAmount) || 0,
+            amount_lost: Number(txnAmount) || 0,
             bank_name: bankName,
           });
           await loadProtectData();
@@ -194,7 +204,7 @@ export default function ProtectScreen() {
         cases.map((c) => (
           <Card key={c.id}>
             <View style={styles.rowBetween}>
-              <Text style={[styles.title, { color: palette.ink }]}>{c.bank_name || "Dispute Case"}</Text>
+              <Text style={[styles.title, { color: palette.ink }]}>{c.scam_type || "Dispute Case"}</Text>
               <Badge label={c.status} tone="neutral" />
             </View>
             <Text style={[styles.caption, { color: palette.mute }]}>{c.incident_summary}</Text>
@@ -204,11 +214,11 @@ export default function ProtectScreen() {
 
       <SectionTitle>Verified Official Contacts</SectionTitle>
       {contacts.map((c) => (
-        <Pressable key={`${c.name}-${c.phone}`} onPress={() => openVerifiedContact(c)} accessibilityRole="button">
+        <Pressable key={c.id} onPress={() => openVerifiedContact(c)} accessibilityRole="button">
           <Card>
             <View style={styles.rowBetween}>
-              <Text style={[styles.title, { color: palette.ink }]}>{c.name}</Text>
-              <Badge label={c.phone || "Official Link"} tone="good" />
+              <Text style={[styles.title, { color: palette.ink }]}>{c.institution_name}</Text>
+              <Badge label={c.official_phone || "Official Link"} tone="ok" />
             </View>
             <Text style={[styles.caption, { color: palette.mute }]}>{c.category} • Tap to open verified channel</Text>
           </Card>

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
+import { FLOAT_RADII, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type { BorrowAssessResponse } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
@@ -38,7 +38,10 @@ export default function BorrowScreen() {
   }, []);
 
   useEffect(() => {
-    void loadLatest();
+    const id = setTimeout(() => {
+      void loadLatest();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadLatest]);
 
   const handleAssess = async () => {
@@ -78,7 +81,7 @@ export default function BorrowScreen() {
 
       <Card style={{ backgroundColor: palette.soft }}>
         <Text style={[styles.caption, { color: palette.ink }]}>
-          {data?.disclaimer || "Indicative readiness indicator only — not a credit score, bureau pull, or loan offer."}
+          {data?.legal_disclaimer || "Indicative readiness indicator only — not a credit score, bureau pull, or loan offer."}
         </Text>
       </Card>
 
@@ -92,16 +95,23 @@ export default function BorrowScreen() {
       <Card testID="borrow-readiness-card">
         <View style={styles.rowBetween}>
           <SectionTitle>Indicative Readiness</SectionTitle>
-          {data && <Badge label={data.band || "Indicative"} tone={data.band === "strong" ? "good" : "warn"} />}
+          {data && (
+            <Badge
+              label={data.readiness_band || "Indicative"}
+              tone={data.readiness_band?.toLowerCase().includes("strong") ? "ok" : "warn"}
+            />
+          )}
         </View>
         {!data ? (
           <EmptyState title="No readiness check run yet" body="Run an indicative check based on your imported ledger and recurring EMIs." />
         ) : (
           <View style={{ gap: 6, marginBottom: 10 }}>
             <Text style={[styles.figure, { color: palette.ink }]}>
-              {data.score !== null && data.score !== undefined ? `${Math.round(data.score)} / 100` : "Insufficient data"}
+              {data.readiness_score !== null && data.readiness_score !== undefined
+                ? `${Math.round(data.readiness_score)} / 100`
+                : "Insufficient data"}
             </Text>
-            {(data.reasons || []).map((r, idx) => (
+            {[...(data.positive_factors || []), ...(data.areas_for_improvement || [])].map((r, idx) => (
               <Text key={idx} style={[styles.caption, { color: palette.mute }]}>• {r}</Text>
             ))}
           </View>
@@ -119,11 +129,11 @@ export default function BorrowScreen() {
         <TextInput value={whatIfCutEmiInr} onChangeText={setWhatIfCutEmiInr} keyboardType="numeric" placeholder="What-if: reduce EMI by INR" placeholderTextColor={palette.mute} style={[styles.input, { color: palette.ink, borderColor: palette.line }]} />
 
         <View style={{ marginTop: 10, gap: 4 }}>
-          <Badge label={`${emiStats.band} (DTI ${emiStats.dti}%)`} tone={emiStats.dti <= 35 ? "good" : emiStats.dti <= 50 ? "warn" : "bad"} />
+          <Badge label={`${emiStats.band} (DTI ${emiStats.dti}%)`} tone={emiStats.dti <= 35 ? "ok" : emiStats.dti <= 50 ? "warn" : "bad"} />
           <Text style={[styles.caption, { color: palette.ink }]}>
             Safe 35% headroom left: {formatINR(emiStats.headroom, { hideAmount: hideAmounts })}/mo
           </Text>
-          <Text style={[styles.caption, { color: palette.good }]}>
+          <Text style={[styles.caption, { color: palette.ok }]}>
             What-if improvement: reducing EMI by {formatINR(Number(whatIfCutEmiInr) || 0, { hideAmount: hideAmounts })} lowers DTI to {emiStats.improvedDti}%.
           </Text>
         </View>
