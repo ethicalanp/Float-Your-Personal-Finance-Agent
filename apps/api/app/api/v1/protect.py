@@ -132,8 +132,8 @@ async def check_scam_message(
         language_detected=_parse_language_code(result.get("language", "en")),
         risk_score=Decimal(str(result.get("risk_score", 0.0))),
         risk_tier=_parse_risk_tier(result.get("risk_tier", "SAFE")),
-        indicators=result.get("indicators", []),
-        model_version="rules_v1.0",
+        indicators=result.get("detected_indicators", []),
+        model_version=result.get("rules_version", "1.1.0"),
         is_scam=result.get("risk_tier", "SAFE") in ("HIGH", "CRITICAL"),
     )
     db.add(log_entry)

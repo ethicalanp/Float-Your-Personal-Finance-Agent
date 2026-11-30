@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     account_deletion_grace_days: int = 14
     internal_metrics_token: SecretStr | None = None
     borrow_model_path: str | None = None
+    borrow_model_enabled: bool = False
+    borrow_fairness_gate_path: str | None = None
     enable_synthetic_ml_demos: bool = False
     synthetic_borrow_demo_model_path: str | None = None
     synthetic_scam_demo_model_path: str | None = None
@@ -70,6 +72,9 @@ class Settings(BaseSettings):
 
     # Float.ai chat streaming flag
     enable_chat_streaming: bool = False
+
+    # External MCP HTTP server flag (disabled by default in production)
+    mcp_enabled: bool = False
 
     # Billing & Payment Provider configuration (disabled by default; fail closed)
     payment_provider: Literal["disabled", "fake", "razorpay"] = "disabled"

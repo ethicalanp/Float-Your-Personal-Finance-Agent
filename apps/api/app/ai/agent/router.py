@@ -58,11 +58,11 @@ SAFETY_OVERRIDE_PATTERNS = [
     ),
     r"\b(?:stolen|card.*stolen|stolen.*card|lost card|lost phone|blocked account|freeze account|theft)\b",
     r"\b(?:digital arrest|police call scam|fedex scam|part time job scam|telegram task scam|task scam)\b",
-    r"\b(?:1930|cybercrime|cyber crime|ncrp|national cyber crime portal)\b",
+    r"\b(?:1930|cybercrime|cyber crime|ncrp|national cyber crime portal|recovery case|recovery cases)\b",
     # Malayalam
     (
         r"(?:തട്ടിപ്പ|തട്ടിപ്പ്|തട്ടിപ്പുകാരൻ|ഡിജിറ്റൽ അറസ്റ്റ്|വ്യാജ|പണം പോയി|പണം നഷ്ടപ്പെട്ടു|"
-        r"ഒടിപി|ഹാക്ക്|സൈബർ ക്രൈം|സൈബർക്രൈം|അക്കൗണ്ട് മരവിപ്പിച്ചു|മോഷണം|അപഹരിച്ചു|എടിഎം)"
+        r"ഒടിപി|ഹാക്ക്|സൈബർ ക്രൈം|സൈബർക്രൈം|അക്കൗണ്ട് മരവിപ്പിച്ചു|മോഷണം|അപഹരിച്ചു|എടിഎം|തട്ടിപ്പ് കേസ്)"
     ),
     # Manglish
     r"\b(?:thattippu|panam poyi|scam aano|fraud aano|otp chodichu|link click cheythu|account block aayi)\b",
@@ -75,27 +75,34 @@ OUT_OF_SCOPE_PATTERNS = [
         r"remove transaction|change password|reset password)\b"
     ),
     r"\b(?:stock|stocks|invest|investing|investment|crypto|bitcoin|ethereum|trading|intraday|forex|nifty|shares?)\b",
-    r"\b(?:tax|taxes|itr|income tax|gst|audit|tax evasion|tax return)\b",
+    r"\b(?:itr|gst|audit|tax evasion|tax return|file tax|tax filing)\b",
     r"\b(?:weather|forecast|rain|cricket|match|football|recipe|movie)\b",
-    r"(?:ഓഹരി|ക്രിപ്റ്റോ|ടാക്സ്|നികുതി|കാലാവസ്ഥ|മത്സരം|നിക്ഷേപിക്ക)",
-    r"\b(?:stock|stocks|trading|crypto|itr|tax|filing|weather)\b",
+    r"(?:ഓഹരി|ക്രിപ്റ്റോ|ടാക്സ്|കാലാവസ്ഥ|മത്സരം|നിക്ഷേപിക്ക)",
+    r"\b(?:stock|stocks|trading|crypto|itr|filing|weather)\b",
 ]
 
 CREDIT_READINESS_PATTERNS = [
-    r"\b(?:loan|borrow|borrowing|credit score|cibil|eligibility|readiness|ready)\b",
-    r"(?:വായ്പ|ലോൺ|ക്രെഡിറ്റ് സ്കോർ|യോഗ്യത|തയ്യാറെടുപ്പ്)",
-    r"\b(?:loan|borrow|cibil|credit score|eligibility|kittumo|ready)\b",
+    r"\b(?:loan|borrow|borrowing|credit score|cibil|eligibility|readiness|ready|emi)\b",
+    r"(?:വായ്പ|ലോൺ|ക്രെഡിറ്റ് സ്കോർ|യോഗ്യത|തയ്യാറെടുപ്പ്|ഇഎംഐ)",
+    r"\b(?:loan|borrow|cibil|credit score|eligibility|kittumo|ready|emi)\b",
 ]
 
 PERSONAL_FINANCE_PATTERNS = [
     r"\b(?:spend|spending|spent|expense|expenses|income|salary|cash flow|statement|transaction|transactions)\b",
     r"\b(?:recurring|subscription|subscriptions|bill|bills|netflix|gym|rent|groceries|dining|utilities|budget)\b",
-    r"\b(?:goal|goals|emergency fund|emergency buffer|rainy day|savings target)\b",
-    r"\b(?:net worth|assets|liabilities|subscription leak|leaks)\b",
+    r"\b(?:goal|goals|emergency fund|emergency buffer|rainy day|savings target|health score|float path)\b",
+    r"\b(?:net worth|assets|liabilities|subscription leak|leaks|notification|notifications|unread|plan status|"
+    r"upload quota)\b",
     r"\b(?:sip|corpus|projection|insurance gap|life cover|health cover|tax regime|old regime|new regime|87a|80c)\b",
     r"\b(?:compare|monthly|category|breakdown|highest|lowest|inflow|outflow)\b",
-    r"(?:ചെലവ്|ചെലവാക്കി|വരുമാനം|പണം|രൂപ|സബ്സ്ക്രിപ്ഷൻ|മാസം|സ്റ്റേറ്റ്മെന്റ്|ബില്ലുകൾ|ഭക്ഷണം)",
-    r"\b(?:chelavu|varumanam|spend|spent|expense|expenses|recurring|bill|bills|paisa|kaasu|summary)\b",
+    (
+        r"(?:ചെലവ്|ചെലവാക്കി|വരുമാനം|പണം|രൂപ|സബ്സ്ക്രിപ്ഷൻ|മാസം|സ്റ്റേറ്റ്മെന്റ്|ബില്ലുകൾ|ഭക്ഷണം|"
+        r"വിഭാഗം|പണമൊഴുക്ക്|ബജറ്റ്|ഹെൽത്ത് സ്കോർ|ലക്ഷ്യം|അടിയന്തിര ഫണ്ട്|നെറ്റ് വർത്ത്|അറിയിപ്പുകൾ|എസ്ഐപി)"
+    ),
+    (
+        r"\b(?:chelavu|varumanam|spend|spent|expense|expenses|recurring|bill|bills|paisa|kaasu|summary|"
+        r"health score|emergency fund|net worth|notification|budget)\b"
+    ),
 ]
 
 KNOWLEDGE_PATTERNS = [

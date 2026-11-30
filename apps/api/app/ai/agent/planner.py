@@ -26,15 +26,20 @@ from app.ai.tools.financial_tools import (
     CategoryBreakdownInput,
     ComparePeriodsInput,
     EmergencyFundToolInput,
+    EmiAffordabilityToolInput,
     GoalsToolInput,
     HealthScoreInput,
     InsuranceGapToolInput,
     ListRecurringPaymentsInput,
     NetWorthInput,
+    NotificationsSummaryToolInput,
+    PlanStatusToolInput,
+    RecoveryCasesToolInput,
     SipProjectionToolInput,
     SpendingSummaryInput,
     SubscriptionLeaksInput,
     TaxCompareToolInput,
+    UpcomingBillsInput,
 )
 from app.models.protect import AuditTrail
 
@@ -46,16 +51,21 @@ ALLOWED_TOOL_CATALOGUE = {
     "compare_periods": ComparePeriodsInput,
     "get_cash_flow": CashFlowInput,
     "list_recurring_payments": ListRecurringPaymentsInput,
+    "get_upcoming_bills": UpcomingBillsInput,
     "get_borrow_readiness": BorrowReadinessInput,
+    "calculate_emi_affordability": EmiAffordabilityToolInput,
     "get_budget_plan": BudgetPlanInput,
     "get_health_score": HealthScoreInput,
     "get_goals": GoalsToolInput,
     "get_emergency_fund": EmergencyFundToolInput,
     "get_subscription_leaks": SubscriptionLeaksInput,
     "get_net_worth": NetWorthInput,
+    "get_notifications_summary": NotificationsSummaryToolInput,
+    "get_plan_status": PlanStatusToolInput,
     "check_scam_message": CheckScamInput,
     "draft_complaint": DraftComplaintInput,
     "get_verified_contacts": GetVerifiedContactsInput,
+    "get_recovery_cases": RecoveryCasesToolInput,
     "search_knowledge": SearchKnowledgeInput,
     "calculate_sip_projection": SipProjectionToolInput,
     "calculate_insurance_gap": InsuranceGapToolInput,
@@ -207,39 +217,59 @@ def create_deterministic_plan(route: RouteClass, query: str) -> OrchestratorPlan
     retrieval_query = None
 
     if route == RouteClass.PERSONAL_FINANCE:
-        if any(w in q_lower for w in ("recurring", "subscription", "bills")):
+        if any(w in q_lower for w in ("notification", "unread", "alerts", "അറിയിപ്പുകൾ", "notification ethra")):
+            tool_calls.append(ToolCallSpec(tool_name="get_notifications_summary", arguments={}))
+        elif any(w in q_lower for w in ("due soon", "upcoming bill", "bills due", "അടുത്ത ബില്ലുകൾ", "bill due")):
+            tool_calls.append(ToolCallSpec(tool_name="get_upcoming_bills", arguments={"days_ahead": 7}))
+        elif any(w in q_lower for w in ("recurring", "bills", "റിക്കറിംഗ്", "recurring bill")):
             tool_calls.append(ToolCallSpec(tool_name="list_recurring_payments", arguments={"is_active": True}))
-        elif any(w in q_lower for w in ("category", "breakdown", "categories")):
+        elif any(w in q_lower for w in ("tax regime", "old regime", "new regime", "income tax", "80c", "87a")):
+            tool_calls.append(ToolCallSpec(tool_name="compare_tax_regimes", arguments={}))
+        elif any(w in q_lower for w in ("compare", "last month", "vs", "താരതമ്യം", "kooduthal aano")):
+            prev_month = date(today.year - 1, 12, 1) if today.month == 1 else date(today.year, today.month - 1, 1)
+            prev_end = date(start_date.year, start_date.month, 1)
+            tool_calls.append(
+                ToolCallSpec(
+                    tool_name="compare_periods",
+                    arguments={
+                        "period_a_start": str(prev_month),
+                        "period_a_end": str(prev_end),
+                        "period_b_start": str(start_date),
+                        "period_b_end": str(end_date),
+                    },
+                )
+            )
+        elif any(w in q_lower for w in ("category", "breakdown", "categories", "വിഭാഗം", "category wise")):
             tool_calls.append(
                 ToolCallSpec(
                     tool_name="get_category_breakdown",
                     arguments={"start_date": str(start_date), "end_date": str(end_date), "top_n": 5},
                 )
             )
-        elif any(w in q_lower for w in ("cash flow", "trend", "monthly flow", "inflow")):
+        elif any(w in q_lower for w in ("cash flow", "trend", "monthly flow", "inflow", "പണമൊഴുക്ക്")):
             tool_calls.append(
                 ToolCallSpec(
                     tool_name="get_cash_flow",
                     arguments={"start_date": str(start_date), "end_date": str(end_date), "bucket": "monthly"},
                 )
             )
-        elif any(w in q_lower for w in ("health score", "financial health", "float path")):
+        elif any(w in q_lower for w in ("health score", "financial health", "float path", "ഹെൽത്ത് സ്കോർ")):
             tool_calls.append(ToolCallSpec(tool_name="get_health_score", arguments={}))
-        elif any(w in q_lower for w in ("emergency fund", "rainy day", "emergency buffer")):
+        elif any(w in q_lower for w in ("emergency fund", "rainy day", "emergency buffer", "അടിയന്തിര ഫണ്ട്")):
             tool_calls.append(ToolCallSpec(tool_name="get_emergency_fund", arguments={}))
-        elif any(w in q_lower for w in ("goal", "goals", "saving target")):
+        elif any(w in q_lower for w in ("goal", "goals", "saving target", "ലക്ഷ്യം", "goal ethra")):
             tool_calls.append(ToolCallSpec(tool_name="get_goals", arguments={}))
-        elif any(w in q_lower for w in ("net worth", "assets", "liabilities")):
+        elif any(w in q_lower for w in ("net worth", "assets", "liabilities", "നെറ്റ് വർത്ത്")):
             tool_calls.append(ToolCallSpec(tool_name="get_net_worth", arguments={}))
-        elif any(w in q_lower for w in ("leak", "subscription leak", "cancel subscription")):
+        elif any(w in q_lower for w in ("leak", "subscription leak", "cancel subscription", "സബ്സ്ക്രിപ്ഷൻ")):
             tool_calls.append(ToolCallSpec(tool_name="get_subscription_leaks", arguments={}))
-        elif any(w in q_lower for w in ("sip", "corpus", "projection", "compound")):
+        elif any(w in q_lower for w in ("plan status", "entitlement", "quota", "upgrade limit")):
+            tool_calls.append(ToolCallSpec(tool_name="get_plan_status", arguments={}))
+        elif any(w in q_lower for w in ("sip", "corpus", "projection", "compound", "എസ്ഐപി")):
             tool_calls.append(ToolCallSpec(tool_name="calculate_sip_projection", arguments={}))
-        elif any(w in q_lower for w in ("insurance gap", "life cover", "health cover", "term cover")):
+        elif any(w in q_lower for w in ("insurance gap", "life cover", "health cover", "term cover", "ഇൻഷുറൻസ്")):
             tool_calls.append(ToolCallSpec(tool_name="calculate_insurance_gap", arguments={}))
-        elif any(w in q_lower for w in ("tax regime", "old regime", "new regime", "income tax", "80c", "87a")):
-            tool_calls.append(ToolCallSpec(tool_name="compare_tax_regimes", arguments={}))
-        elif any(w in q_lower for w in ("budget", "50/30/20", "split")):
+        elif any(w in q_lower for w in ("budget", "50/30/20", "split", "ബജറ്റ്")):
             tool_calls.append(ToolCallSpec(tool_name="get_budget_plan", arguments={}))
         else:
             tool_calls.append(
@@ -250,12 +280,24 @@ def create_deterministic_plan(route: RouteClass, query: str) -> OrchestratorPlan
             )
 
     elif route == RouteClass.CREDIT_READINESS:
-        tool_calls.append(ToolCallSpec(tool_name="get_borrow_readiness", arguments={}))
+        if any(w in q_lower for w in ("emi", "afford", "monthly installment", "ഇഎംഐ")):
+            tool_calls.append(
+                ToolCallSpec(
+                    tool_name="calculate_emi_affordability",
+                    arguments={"monthly_income_inr": "80000", "existing_emis_inr": "5000", "proposed_emi_inr": "15000"},
+                )
+            )
+        else:
+            tool_calls.append(ToolCallSpec(tool_name="get_borrow_readiness", arguments={}))
 
     elif route == RouteClass.PROTECT:
-        if any(w in q_lower for w in ("helpline", "portal", "contact", "phone", "number")):
+        if any(w in q_lower for w in ("rbi", "rule", "guideline", "zero liability", "ombudsman")):
+            tool_calls.append(ToolCallSpec(tool_name="search_knowledge", arguments={"query": query, "top_k": 3}))
+        elif any(w in q_lower for w in ("recovery case", "my cases", "case status", "കേസ് സ്റ്റാറ്റസ്")):
+            tool_calls.append(ToolCallSpec(tool_name="get_recovery_cases", arguments={}))
+        elif any(w in q_lower for w in ("helpline", "portal", "contact", "phone", "number", "നമ്പർ")):
             tool_calls.append(ToolCallSpec(tool_name="get_verified_contacts", arguments={"category": "all"}))
-        elif any(w in q_lower for w in ("draft", "complaint", "dispute")):
+        elif any(w in q_lower for w in ("draft", "complaint", "dispute", "പരാതി")):
             tool_calls.append(
                 ToolCallSpec(
                     tool_name="draft_complaint",
@@ -267,7 +309,10 @@ def create_deterministic_plan(route: RouteClass, query: str) -> OrchestratorPlan
                     },
                 )
             )
-        elif any(w in q_lower for w in ("alert", "disconnect", "urgent", "link", "kyc", "block")):
+        elif any(
+            w in q_lower
+            for w in ("alert", "disconnect", "urgent", "link", "kyc", "block", "scam", "otp", "തട്ടിപ്പ്", "aano")
+        ):
             tool_calls.append(ToolCallSpec(tool_name="check_scam_message", arguments={"message": query}))
         needs_retrieval = True
         retrieval_query = query
@@ -278,6 +323,15 @@ def create_deterministic_plan(route: RouteClass, query: str) -> OrchestratorPlan
         retrieval_query = query
 
     elif route == RouteClass.COMBINED:
+        if any(w in q_lower for w in ("insurance gap", "life cover", "health cover", "term cover", "ഇൻഷുറൻസ്")):
+            tool_calls.append(ToolCallSpec(tool_name="calculate_insurance_gap", arguments={}))
+        else:
+            tool_calls.append(
+                ToolCallSpec(
+                    tool_name="get_spending_summary",
+                    arguments={"start_date": str(start_date), "end_date": str(end_date)},
+                )
+            )
         tool_calls.append(
             ToolCallSpec(
                 tool_name="get_spending_summary",

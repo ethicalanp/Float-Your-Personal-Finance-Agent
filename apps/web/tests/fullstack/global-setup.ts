@@ -54,6 +54,7 @@ export default async function globalSetup() {
     PFA_PAYMENT_PROVIDER: "fake",
     PFA_LLM_PROVIDER: "fake",
     PFA_SMS_PROVIDER: "fake",
+    PFA_ENABLE_CHAT_STREAMING: "true",
     PFA_JWT_SECRET_KEY: "fullstack-e2e-secret-key-min-32-chars-long-001",
     PFA_ALLOWED_HOSTS: "127.0.0.1,localhost,testserver",
     PFA_CORS_ALLOWED_ORIGINS: `${webUrl},http://localhost:${webPort}`,

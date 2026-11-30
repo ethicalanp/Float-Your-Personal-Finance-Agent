@@ -127,6 +127,30 @@ test.describe("Fullstack Home, Statement Upload, Protect, Borrow & Float.ai Chat
       await expect(page.locator("main")).toContainText(/emergency|fund|educational|illustrative/i, {
         timeout: 15_000,
       });
+
+      // Actions & Draft Card + SSE stream: chat text never writes DB; Confirm calls POST /plan/goals
+      await page.getByTestId("chat-composer").fill("Create a new goal for 25000");
+      await page.getByTestId("send-chat-btn").click();
+      const actionsBox = page.getByTestId("assistant-actions").last();
+      await expect(actionsBox).toBeVisible({ timeout: 15_000 });
+      await expect(actionsBox).toContainText("Open Goals");
+      await expect(actionsBox).toContainText("Draft Savings Goal");
+
+      const beforeGoals = await page.evaluate(async () => {
+        const res = await fetch("/api/backend/api/v1/plan/goals");
+        return res.json();
+      });
+      expect(Array.isArray(beforeGoals.goals) ? beforeGoals.goals.length : 0).toBe(0);
+
+      await actionsBox.getByRole("button", { name: "Confirm" }).click();
+      await expect(actionsBox).toContainText("Saved", { timeout: 10_000 });
+
+      const afterGoals = await page.evaluate(async () => {
+        const res = await fetch("/api/backend/api/v1/plan/goals");
+        return res.json();
+      });
+      expect(afterGoals.goals.length).toBe(1);
+
       await runBasicA11yAndThemeCheck(page, "/chat");
     } finally {
       await context.close();

@@ -317,10 +317,29 @@ export interface AssistantChatRequest {
   language_hint?: "en" | "ml" | "manglish";
 }
 
+export type ScreenRouteKey = "plan" | "protect" | "borrow" | "profile" | "goals" | "recurring" | "budget";
+
+export interface OpenScreenAction {
+  type: "open_screen";
+  route_key: ScreenRouteKey;
+  label: string;
+}
+
+export interface DraftCardAction {
+  type: "draft_card";
+  draft_kind: "goal" | "recurring" | "budget";
+  title: string;
+  summary: string;
+  payload: Record<string, unknown>;
+}
+
+export type AssistantAction = OpenScreenAction | DraftCardAction;
+
 export interface AssistantChatResponse {
   status: "success" | "clarification_needed" | "insufficient_evidence" | "refusal" | "degraded_fallback";
   answer: string;
   suggested_next_actions?: string[];
+  actions?: AssistantAction[];
   citations?: CitationItem[];
   disclaimer?: string;
   trace_id?: string;

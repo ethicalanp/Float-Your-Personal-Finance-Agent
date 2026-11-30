@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.services.borrow_model import get_borrow_model_status
 from app.services.sms_provider import Msg91SmsProvider, get_sms_provider
 
 router = APIRouter()
@@ -63,6 +64,8 @@ async def readiness_check(
         failure_reasons.append("Fake SMS provider is not permitted in non-development environments")
     else:
         checks["sms_provider"] = settings.sms_provider
+
+    checks["borrow_model"] = get_borrow_model_status()
 
     if not is_ready:
         response.status_code = 503

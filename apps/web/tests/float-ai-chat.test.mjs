@@ -58,3 +58,14 @@ test("BFF proxy - passes text/event-stream without buffering and forwards abort 
   assert.ok(bffSrc.includes("new Response(backendRes.body"), "BFF must pass ReadableStream without await .text()");
   assert.ok(bffSrc.includes("signal: request.signal"), "BFF must forward abort signal to backend fetch");
 });
+
+test("AssistantActions - renders open_screen and draft_card, ignores unknown types", () => {
+  const actionsSrc = fs.readFileSync(path.join(process.cwd(), "components", "AssistantActions.tsx"), "utf-8");
+  const chatSrc = fs.readFileSync(path.join(process.cwd(), "app", "chat", "page.tsx"), "utf-8");
+
+  assert.ok(chatSrc.includes("<AssistantActionsList actions={m.actions} />"), "Chat must render AssistantActionsList");
+  assert.ok(actionsSrc.includes("filterKnownActions"), "Must filter unknown action types safely");
+  assert.ok(actionsSrc.includes("/api/backend/api/v1/plan/goals"), "Goal draft Confirm must call /plan/goals");
+  assert.ok(actionsSrc.includes("/api/backend/api/v1/recurring/commitments"), "Recurring draft Confirm must call /recurring/commitments");
+  assert.ok(actionsSrc.includes("/api/backend/api/v1/plan/budget"), "Budget draft Confirm must call /plan/budget");
+});

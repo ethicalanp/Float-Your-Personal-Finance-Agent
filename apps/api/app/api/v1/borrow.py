@@ -40,6 +40,7 @@ class RecommendationItem(BaseModel):
 class BorrowAssessmentResponse(BaseModel):
     id: str
     user_id: str
+    mode: str = "rules"
     model_version: str
     feature_version: str
     default_probability: float
@@ -110,6 +111,7 @@ async def assess_borrow_readiness(
     return BorrowAssessmentResponse(
         id=str(assessment.id),
         user_id=str(assessment.user_id),
+        mode=str(evaluation.get("mode", "rules")),
         model_version=assessment.model_version,
         feature_version=assessment.feature_version,
         default_probability=float(assessment.default_probability),
@@ -144,6 +146,7 @@ async def get_latest_assessment(
     return BorrowAssessmentResponse(
         id=str(assessment.id),
         user_id=str(assessment.user_id),
+        mode="rules" if assessment.model_version.startswith("rules") else "model",
         model_version=assessment.model_version,
         feature_version=assessment.feature_version,
         default_probability=float(assessment.default_probability),

@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import logging
 import math
 import sys
 from functools import lru_cache
@@ -26,7 +27,29 @@ from app.core.errors import ServiceUnavailableException
 from app.models.enums import ReadinessBand
 from app.services.borrow_features import FEATURE_COLUMNS, FEATURE_VERSION
 
+logger = logging.getLogger("app.services.borrow_model")
+
 MODEL_FORMAT_VERSION = 1
+RULES_MODEL_VERSION = "rules-v1.0.0"
+
+FORBIDDEN_PROTECTED_ATTRIBUTES = frozenset(
+    {
+        "age",
+        "gender",
+        "sex",
+        "education",
+        "religion",
+        "caste",
+        "marital_status",
+        "pin_code",
+        "pincode",
+        "zip_code",
+        "name",
+        "email",
+        "phone",
+    }
+)
+
 _FEATURE_LABELS = {
     "monthly_inflow_avg": "Average monthly income",
     "income_volatility_cov": "Income volatility",
@@ -39,6 +62,270 @@ _FEATURE_LABELS = {
     "min_balance_ratio": "Minimum-balance ratio",
     "negative_balance_events": "Negative-balance events",
 }
+
+
+def assert_no_protected_attributes() -> None:
+    """Guardrail ensuring FEATURE_COLUMNS never includes protected attributes or obvious proxies."""
+    overlap = FORBIDDEN_PROTECTED_ATTRIBUTES.intersection({c.lower() for c in FEATURE_COLUMNS})
+    if overlap:
+        raise RuntimeError(f"Protected attributes cannot appear in borrow features: {sorted(overlap)}")
+
+
+def evaluate_rules_readiness(features: dict[str, Any]) -> dict[str, Any]:
+    """Transparent rules-based indicative readiness scoring with documented thresholds."""
+    assert_no_protected_attributes()
+
+    dti = float(features.get("debt_to_income_ratio") or 0.0)
+    savings_rate = float(features.get("savings_rate_pct") or 0.0)
+    volatility = float(features.get("income_volatility_cov") or 0.0)
+    fixed_ratio = float(features.get("fixed_expense_ratio") or 0.0)
+    runway = float(features.get("buffer_runway_months") or 0.0)
+    months_history = int(features.get("months_of_history") or 0)
+
+    points = 0.0
+    factors: list[dict[str, Any]] = []
+
+    # 1. EMI-to-income (0-30 pts)
+    if dti <= 0.15:
+        points += 30
+        factors.append(
+            {
+                "feature": "debt_to_income_ratio",
+                "label": _FEATURE_LABELS["debt_to_income_ratio"],
+                "value": round(dti, 4),
+                "impact": -0.30,
+                "direction": "positive",
+                "description": "EMI obligations are 15% or less of monthly income.",
+            }
+        )
+    elif dti <= 0.35:
+        points += 20
+        factors.append(
+            {
+                "feature": "debt_to_income_ratio",
+                "label": _FEATURE_LABELS["debt_to_income_ratio"],
+                "value": round(dti, 4),
+                "impact": -0.15,
+                "direction": "positive",
+                "description": "EMI obligations are within the moderate 15-35% range.",
+            }
+        )
+    elif dti <= 0.50:
+        points += 10
+        factors.append(
+            {
+                "feature": "debt_to_income_ratio",
+                "label": _FEATURE_LABELS["debt_to_income_ratio"],
+                "value": round(dti, 4),
+                "impact": 0.15,
+                "direction": "negative",
+                "description": "EMI obligations take 35-50% of income; reducing debt improves readiness.",
+            }
+        )
+    else:
+        factors.append(
+            {
+                "feature": "debt_to_income_ratio",
+                "label": _FEATURE_LABELS["debt_to_income_ratio"],
+                "value": round(dti, 4),
+                "impact": 0.35,
+                "direction": "negative",
+                "description": "EMI obligations exceed 50% of monthly income.",
+            }
+        )
+
+    # 2. Savings rate (0-25 pts)
+    if savings_rate >= 20.0:
+        points += 25
+        factors.append(
+            {
+                "feature": "savings_rate_pct",
+                "label": _FEATURE_LABELS["savings_rate_pct"],
+                "value": round(savings_rate, 2),
+                "impact": -0.25,
+                "direction": "positive",
+                "description": "Monthly savings rate is 20% or higher.",
+            }
+        )
+    elif savings_rate >= 10.0:
+        points += 16
+        factors.append(
+            {
+                "feature": "savings_rate_pct",
+                "label": _FEATURE_LABELS["savings_rate_pct"],
+                "value": round(savings_rate, 2),
+                "impact": -0.10,
+                "direction": "positive",
+                "description": "Monthly savings rate is in the steady 10-20% range.",
+            }
+        )
+    elif savings_rate >= 0.0:
+        points += 8
+        factors.append(
+            {
+                "feature": "savings_rate_pct",
+                "label": _FEATURE_LABELS["savings_rate_pct"],
+                "value": round(savings_rate, 2),
+                "impact": 0.12,
+                "direction": "negative",
+                "description": "Savings rate is under 10%; building monthly surplus helps readiness.",
+            }
+        )
+    else:
+        factors.append(
+            {
+                "feature": "savings_rate_pct",
+                "label": _FEATURE_LABELS["savings_rate_pct"],
+                "value": round(savings_rate, 2),
+                "impact": 0.30,
+                "direction": "negative",
+                "description": "Outflows exceed inflows (negative savings rate).",
+            }
+        )
+
+    # 3. Income stability (0-15 pts)
+    if volatility <= 0.20:
+        points += 15
+        factors.append(
+            {
+                "feature": "income_volatility_cov",
+                "label": _FEATURE_LABELS["income_volatility_cov"],
+                "value": round(volatility, 4),
+                "impact": -0.15,
+                "direction": "positive",
+                "description": "Monthly income inflows are stable.",
+            }
+        )
+    elif volatility <= 0.45:
+        points += 9
+        factors.append(
+            {
+                "feature": "income_volatility_cov",
+                "label": _FEATURE_LABELS["income_volatility_cov"],
+                "value": round(volatility, 4),
+                "impact": 0.08,
+                "direction": "negative",
+                "description": "Monthly income has moderate variation.",
+            }
+        )
+    else:
+        points += 2
+        factors.append(
+            {
+                "feature": "income_volatility_cov",
+                "label": _FEATURE_LABELS["income_volatility_cov"],
+                "value": round(volatility, 4),
+                "impact": 0.20,
+                "direction": "negative",
+                "description": "Income fluctuates significantly across months.",
+            }
+        )
+
+    # 4. Recurring / fixed burden (0-15 pts)
+    if fixed_ratio <= 0.35:
+        points += 15
+        factors.append(
+            {
+                "feature": "fixed_expense_ratio",
+                "label": _FEATURE_LABELS["fixed_expense_ratio"],
+                "value": round(fixed_ratio, 4),
+                "impact": -0.15,
+                "direction": "positive",
+                "description": "Fixed commitments are 35% or less of income.",
+            }
+        )
+    elif fixed_ratio <= 0.55:
+        points += 8
+        factors.append(
+            {
+                "feature": "fixed_expense_ratio",
+                "label": _FEATURE_LABELS["fixed_expense_ratio"],
+                "value": round(fixed_ratio, 4),
+                "impact": 0.08,
+                "direction": "negative",
+                "description": "Fixed commitments consume 35-55% of income.",
+            }
+        )
+    else:
+        factors.append(
+            {
+                "feature": "fixed_expense_ratio",
+                "label": _FEATURE_LABELS["fixed_expense_ratio"],
+                "value": round(fixed_ratio, 4),
+                "impact": 0.22,
+                "direction": "negative",
+                "description": "Fixed recurring commitments exceed 55% of income.",
+            }
+        )
+
+    # 5. Buffer runway & history length (0-15 pts)
+    if runway >= 3.0 and months_history >= 3:
+        points += 15
+        factors.append(
+            {
+                "feature": "buffer_runway_months",
+                "label": _FEATURE_LABELS["buffer_runway_months"],
+                "value": round(runway, 2),
+                "impact": -0.15,
+                "direction": "positive",
+                "description": "Emergency buffer covers 3+ months with sufficient history.",
+            }
+        )
+    elif runway >= 1.0 or months_history >= 2:
+        points += 8
+        factors.append(
+            {
+                "feature": "buffer_runway_months",
+                "label": _FEATURE_LABELS["buffer_runway_months"],
+                "value": round(runway, 2),
+                "impact": 0.10,
+                "direction": "negative",
+                "description": "Increasing liquid buffer toward 3+ months strengthens readiness.",
+            }
+        )
+    else:
+        factors.append(
+            {
+                "feature": "buffer_runway_months",
+                "label": _FEATURE_LABELS["buffer_runway_months"],
+                "value": round(runway, 2),
+                "impact": 0.22,
+                "direction": "negative",
+                "description": "Limited liquid runway and short transaction history.",
+            }
+        )
+
+    if points >= 80:
+        band = ReadinessBand.STRONG
+    elif points >= 60:
+        band = ReadinessBand.GOOD
+    elif points >= 40:
+        band = ReadinessBand.FAIR
+    else:
+        band = ReadinessBand.LOW
+
+    indicative_prob = round(max(0.05, min(0.85, (100.0 - points) / 115.0)), 4)
+    positive_factors = sorted(
+        (f for f in factors if f["direction"] == "positive"),
+        key=lambda f: abs(f["impact"]),
+        reverse=True,
+    )[:3]
+    negative_factors = sorted(
+        (f for f in factors if f["direction"] == "negative"),
+        key=lambda f: abs(f["impact"]),
+        reverse=True,
+    )[:3]
+
+    return {
+        "mode": "rules",
+        "model_version": RULES_MODEL_VERSION,
+        "feature_version": features.get("feature_version") or FEATURE_VERSION,
+        "default_probability": indicative_prob,
+        "readiness_band": band,
+        "top_factors": positive_factors + negative_factors,
+        "positive_factors": positive_factors,
+        "negative_factors": negative_factors,
+    }
 
 
 @lru_cache(maxsize=2)
@@ -102,6 +389,22 @@ def _load_model(model_dir: str) -> tuple[Any, dict[str, Any], Any]:
     return booster, metadata, shap.TreeExplainer(booster)
 
 
+def _is_fairness_gate_passed(model_dir: str | Path | None) -> bool:
+    settings = get_settings()
+    gate_path = (
+        Path(settings.borrow_fairness_gate_path)
+        if settings.borrow_fairness_gate_path
+        else (Path(model_dir) / "fairness_gate.json" if model_dir else None)
+    )
+    if not gate_path or not gate_path.is_file():
+        return False
+    try:
+        payload = json.loads(gate_path.read_text(encoding="utf-8"))
+        return bool(payload.get("passed") is True)
+    except (OSError, json.JSONDecodeError):
+        return False
+
+
 def _sigmoid(value: float) -> float:
     if value >= 0:
         return 1.0 / (1.0 + math.exp(-min(value, 709.0)))
@@ -122,11 +425,7 @@ def _explanation_values(explanation: Any) -> np.ndarray:
     return values.astype(float)
 
 
-def _factor(
-    feature: str,
-    value: Any,
-    impact: float,
-) -> dict[str, Any]:
+def _factor(feature: str, value: Any, impact: float) -> dict[str, Any]:
     reduces_risk = impact < 0
     return {
         "feature": feature,
@@ -142,20 +441,8 @@ def _factor(
     }
 
 
-def evaluate_borrow_readiness(
-    features: dict[str, Any],
-    model_dir: str | Path | None = None,
-) -> dict[str, Any]:
-    """Run calibrated LightGBM inference and explain the default-risk log-odds with TreeSHAP."""
-    settings = get_settings()
-    configured_path = model_dir if model_dir is not None else settings.borrow_model_path
-    if not configured_path:
-        raise ServiceUnavailableException(
-            "The borrow assessment model is not configured. Train a model on approved, "
-            "cash-flow-labeled data and set PFA_BORROW_MODEL_PATH."
-        )
-
-    booster, metadata, explainer = _load_model(str(Path(configured_path).expanduser().resolve()))
+def _run_model_inference(features: dict[str, Any], model_dir: str | Path) -> dict[str, Any]:
+    booster, metadata, explainer = _load_model(str(Path(model_dir).expanduser().resolve()))
     if features.get("feature_version") != FEATURE_VERSION:
         raise RuntimeError("Extracted borrow features do not match the supported feature version.")
 
@@ -202,6 +489,7 @@ def evaluate_borrow_readiness(
         readiness_band = ReadinessBand.LOW
 
     return {
+        "mode": "model",
         "model_version": metadata["model_version"],
         "feature_version": metadata["feature_version"],
         "default_probability": round(default_probability, 4),
@@ -210,6 +498,78 @@ def evaluate_borrow_readiness(
         "positive_factors": positive_factors,
         "negative_factors": negative_factors,
     }
+
+
+def evaluate_borrow_readiness(
+    features: dict[str, Any],
+    model_dir: str | Path | None = None,
+    *,
+    strict_model: bool = False,
+) -> dict[str, Any]:
+    """Evaluate indicative borrow readiness; defaults to rules and uses shadow mode unless fairness gate passes."""
+    if strict_model or model_dir is not None:
+        if not model_dir:
+            raise ServiceUnavailableException("No model_dir provided for strict model evaluation.")
+        return _run_model_inference(features, model_dir)
+
+    rules_result = evaluate_rules_readiness(features)
+    settings = get_settings()
+    if not settings.borrow_model_enabled:
+        return rules_result
+
+    configured_path = model_dir if model_dir is not None else settings.borrow_model_path
+    if not configured_path:
+        logger.warning("PFA_BORROW_MODEL_ENABLED=true but PFA_BORROW_MODEL_PATH is unset; falling back to rules.")
+        return rules_result
+
+    try:
+        model_result = _run_model_inference(features, configured_path)
+    except Exception as exc:
+        logger.warning("Borrow model unavailable (%s); falling back to rules.", type(exc).__name__)
+        return rules_result
+
+    if _is_fairness_gate_passed(configured_path):
+        return model_result
+
+    logger.info(
+        "Borrow shadow comparison: rules_band=%s shadow_band=%s delta_prob=%.4f",
+        rules_result["readiness_band"].value,
+        model_result["readiness_band"].value,
+        model_result["default_probability"] - rules_result["default_probability"],
+    )
+    rules_result["mode"] = "model_shadow"
+    return rules_result
+
+
+def get_borrow_model_status() -> dict[str, Any]:
+    """Report Borrow model loading, verification, and serving mode for /ready."""
+    settings = get_settings()
+    status: dict[str, Any] = {
+        "model_enabled": settings.borrow_model_enabled,
+        "rules_version": RULES_MODEL_VERSION,
+        "feature_version": FEATURE_VERSION,
+        "mode": "rules",
+        "artifact_status": "disabled",
+        "fairness_gate_passed": False,
+    }
+    if not settings.borrow_model_enabled:
+        return status
+
+    configured_path = settings.borrow_model_path
+    if not configured_path:
+        status["artifact_status"] = "missing_path_fallback_rules"
+        return status
+
+    try:
+        _load_model(str(Path(configured_path).expanduser().resolve()))
+        gate_passed = _is_fairness_gate_passed(configured_path)
+        status["artifact_status"] = "verified"
+        status["fairness_gate_passed"] = gate_passed
+        status["mode"] = "model" if gate_passed else "model_shadow"
+    except Exception as exc:
+        status["artifact_status"] = f"fallback_rules:{type(exc).__name__}"
+        status["mode"] = "rules"
+    return status
 
 
 def clear_model_cache() -> None:
