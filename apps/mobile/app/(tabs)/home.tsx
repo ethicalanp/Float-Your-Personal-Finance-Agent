@@ -82,7 +82,7 @@ export default function HomeScreen() {
         title={greeting}
         subtitle={formatISTDate(new Date())}
         unreadCount={unreadCount}
-        onPressBell={() => setSheetOpen("notifications")}
+        onPressBell={() => router.push("/notifications")}
         titleTestID="home-greeting"
       />
 
@@ -124,7 +124,7 @@ export default function HomeScreen() {
                 {
                   key: "upload",
                   label: t.home.uploadStmt,
-                  route: "/(tabs)/plan" as const,
+                  route: "/plan/upload" as const,
                   Icon: Upload,
                   tone: palette.ocean,
                 },
@@ -138,7 +138,7 @@ export default function HomeScreen() {
                 {
                   key: "recurring",
                   label: t.home.addRecurring,
-                  route: "/(tabs)/plan" as const,
+                  route: "/plan/recurring" as const,
                   Icon: CalendarPlus,
                   tone: palette.ocean,
                 },
