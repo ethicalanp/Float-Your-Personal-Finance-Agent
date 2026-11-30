@@ -1,11 +1,11 @@
 import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { StyleSheet, Text, TextInput } from "react-native";
 import { useRouter } from "expo-router";
-import { FLOAT_RADII, FLOAT_SPACING } from "@float/ui-tokens";
+import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { mapApiError } from "@/lib/errors";
+import { Button, Screen } from "@/components/ui";
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
@@ -23,41 +23,35 @@ export default function ForgotPasswordScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.bg }]}>
-      <View style={styles.container}>
-        <Text style={[styles.title, { color: palette.ink }]}>Reset password</Text>
-        <TextInput
-          accessibilityLabel="Email"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          placeholder="you@example.com"
-          placeholderTextColor={palette.faint}
-          style={[styles.input, { backgroundColor: palette.card, borderColor: palette.line, color: palette.ink }]}
-        />
-        {statusMsg && <Text style={[styles.msg, { color: palette.ink }]}>{statusMsg}</Text>}
-        <Pressable accessibilityRole="button" onPress={submit} style={[styles.btn, { backgroundColor: palette.accent }]}>
-          <Text style={styles.btnText}>Send reset instructions</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => router.push("/reset-password")} style={styles.link}>
-          <Text style={{ color: palette.agent, fontWeight: "600" }}>Have a reset token? Enter it</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.link}>
-          <Text style={{ color: palette.mute, fontWeight: "600" }}>Back</Text>
-        </Pressable>
-      </View>
-    </SafeAreaView>
+    <Screen edges={["top", "bottom"]} keyboardAvoiding contentStyle={styles.container}>
+      <Text style={[styles.title, { color: palette.ink }]}>Reset password</Text>
+      <TextInput
+        accessibilityLabel="Email"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        placeholder="you@example.com"
+        placeholderTextColor={palette.faint}
+        style={[styles.input, { backgroundColor: palette.card, borderColor: palette.line, color: palette.ink }]}
+      />
+      {statusMsg && <Text style={[styles.msg, { color: palette.ink }]}>{statusMsg}</Text>}
+      <Button label="Send reset instructions" onPress={submit} />
+      <Button label="Have a reset token? Enter it" variant="ghost" onPress={() => router.push("/reset-password")} />
+      <Button label="Back" variant="ghost" onPress={() => router.back()} />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  container: { flex: 1, justifyContent: "center", padding: 24, gap: 14 },
-  title: { fontSize: 24, fontWeight: "700" },
-  input: { minHeight: FLOAT_SPACING.minTouchTarget, borderWidth: 1, borderRadius: FLOAT_RADII.md, paddingHorizontal: 14 },
-  msg: { fontSize: 13 },
-  btn: { minHeight: FLOAT_SPACING.minTouchTarget, borderRadius: FLOAT_RADII.md, justifyContent: "center", alignItems: "center" },
-  btnText: { color: "#ffffff", fontWeight: "700" },
-  link: { minHeight: FLOAT_SPACING.minTouchTarget, justifyContent: "center", alignItems: "center" },
+  container: { flexGrow: 1, justifyContent: "center", gap: FLOAT_SPACING.md },
+  title: { fontSize: 24, fontWeight: "700", fontFamily: FLOAT_TYPOGRAPHY.displayFamily },
+  input: {
+    minHeight: FLOAT_SPACING.minTouchTarget,
+    borderWidth: 1,
+    borderRadius: FLOAT_RADII.md,
+    paddingHorizontal: FLOAT_SPACING.md,
+    fontFamily: FLOAT_TYPOGRAPHY.bodyFamily,
+  },
+  msg: { fontSize: 13, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily },
 });

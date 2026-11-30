@@ -37,3 +37,35 @@ jest.mock("@expo-google-fonts/noto-sans-malayalam", () => ({
   NotoSansMalayalam_600SemiBold: "NotoSansMalayalam_600SemiBold",
   NotoSansMalayalam_700Bold: "NotoSansMalayalam_700Bold",
 }));
+
+jest.mock("@expo-google-fonts/plus-jakarta-sans", () => ({
+  PlusJakartaSans_400Regular: "PlusJakartaSans_400Regular",
+  PlusJakartaSans_500Medium: "PlusJakartaSans_500Medium",
+  PlusJakartaSans_600SemiBold: "PlusJakartaSans_600SemiBold",
+  PlusJakartaSans_700Bold: "PlusJakartaSans_700Bold",
+}));
+
+jest.mock("expo-navigation-bar", () => ({
+  setStyle: jest.fn(),
+  setHidden: jest.fn(),
+}));
+
+jest.mock("expo-system-ui", () => ({
+  setBackgroundColorAsync: jest.fn(async () => {}),
+}));
+
+jest.mock("lucide-react-native", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  return new Proxy(
+    {},
+    {
+      get: (_target, prop) => {
+        if (prop === "__esModule") return true;
+        return function MockIcon(props) {
+          return React.createElement(View, { testID: `icon-${String(prop)}`, ...props });
+        };
+      },
+    },
+  );
+});

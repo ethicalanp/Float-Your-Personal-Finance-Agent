@@ -1,18 +1,21 @@
 import React, { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { FLOAT_RADII, FLOAT_SPACING } from "@float/ui-tokens";
+import { FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import { useApp } from "@/context/AppContext";
 import { FloatMascot } from "@/components/FloatMascot";
+import { Button, Card, Screen } from "@/components/ui";
 
 export default function OnboardingScreen() {
   const router = useRouter();
-  const { palette, t, completeOnboarding } = useApp();
+  const { palette, t, completeOnboarding, language } = useApp();
   const [step, setStep] = useState(0); // 0..2 slides, 3 = permission primer
 
   const isPrimer = step === 3;
   const slide = t.onboarding.slides[Math.min(step, 2)];
+  const fontDisplay = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamBold : FLOAT_TYPOGRAPHY.displayFamily;
+  const fontBody = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamRegular : FLOAT_TYPOGRAPHY.bodyFamily;
+  const fontSemiBold = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamSemiBold : FLOAT_TYPOGRAPHY.headingFamily;
 
   async function finish() {
     await completeOnboarding();
@@ -20,9 +23,9 @@ export default function OnboardingScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.bg }]}>
+    <Screen edges={["top", "bottom"]} contentStyle={styles.container}>
       <View style={styles.topBar}>
-        <Text style={[styles.stepText, { color: palette.mute }]}>
+        <Text style={[styles.stepText, { color: palette.mute, fontFamily: fontSemiBold }]}>
           {step + 1} / 4
         </Text>
         <Pressable
@@ -32,73 +35,67 @@ export default function OnboardingScreen() {
           onPress={finish}
           style={styles.skipBtn}
         >
-          <Text style={[styles.skipText, { color: palette.accent }]}>{t.onboarding.skip}</Text>
+          <Text style={[styles.skipText, { color: palette.accent, fontFamily: fontSemiBold }]}>{t.onboarding.skip}</Text>
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
+      <View style={styles.body}>
         <FloatMascot state={isPrimer ? "happy" : "idle"} size="lg" />
 
         {!isPrimer ? (
           <View style={styles.cardWrap}>
-            <Text style={[styles.title, { color: palette.ink }]} testID="onboarding-title">
+            <Text style={[styles.title, { color: palette.ink, fontFamily: fontDisplay }]} testID="onboarding-title">
               {slide.title}
             </Text>
-            <Text style={[styles.desc, { color: palette.mute }]}>{slide.body}</Text>
+            <Text style={[styles.desc, { color: palette.mute, fontFamily: fontBody }]}>{slide.body}</Text>
           </View>
         ) : (
           <View style={styles.cardWrap} testID="permission-primer">
-            <Text style={[styles.title, { color: palette.ink }]}>{t.onboarding.primerTitle}</Text>
-            <Text style={[styles.desc, { color: palette.mute }]}>{t.onboarding.primerBody}</Text>
+            <Text style={[styles.title, { color: palette.ink, fontFamily: fontDisplay }]}>{t.onboarding.primerTitle}</Text>
+            <Text style={[styles.desc, { color: palette.mute, fontFamily: fontBody }]}>{t.onboarding.primerBody}</Text>
 
-            <View style={[styles.primerBox, { backgroundColor: palette.card, borderColor: palette.cardLine }]}>
-              <Text style={[styles.primerHeading, { color: palette.ink }]}>{t.onboarding.primerSmsTitle}</Text>
-              <Text style={[styles.primerSub, { color: palette.cardMute }]}>{t.onboarding.primerSmsDesc}</Text>
-            </View>
-            <View style={[styles.primerBox, { backgroundColor: palette.card, borderColor: palette.cardLine }]}>
-              <Text style={[styles.primerHeading, { color: palette.ink }]}>{t.onboarding.primerNotifTitle}</Text>
-              <Text style={[styles.primerSub, { color: palette.cardMute }]}>{t.onboarding.primerNotifDesc}</Text>
-            </View>
+            <Card>
+              <Text style={[styles.primerHeading, { color: palette.ink, fontFamily: fontSemiBold }]}>
+                {t.onboarding.primerSmsTitle}
+              </Text>
+              <Text style={[styles.primerSub, { color: palette.cardMute, fontFamily: fontBody }]}>
+                {t.onboarding.primerSmsDesc}
+              </Text>
+            </Card>
+            <Card>
+              <Text style={[styles.primerHeading, { color: palette.ink, fontFamily: fontSemiBold }]}>
+                {t.onboarding.primerNotifTitle}
+              </Text>
+              <Text style={[styles.primerSub, { color: palette.cardMute, fontFamily: fontBody }]}>
+                {t.onboarding.primerNotifDesc}
+              </Text>
+            </Card>
           </View>
         )}
-      </ScrollView>
+      </View>
 
       <View style={styles.footer}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isPrimer ? t.onboarding.getStarted : t.onboarding.next}
+        <Button
+          label={isPrimer ? t.onboarding.getStarted : t.onboarding.next}
           testID="onboarding-next"
           onPress={() => (isPrimer ? finish() : setStep((s) => s + 1))}
-          style={[styles.primaryBtn, { backgroundColor: palette.accent }]}
-        >
-          <Text style={styles.primaryText}>
-            {isPrimer ? t.onboarding.getStarted : t.onboarding.next}
-          </Text>
-        </Pressable>
+        />
       </View>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingTop: 8 },
+  container: { flexGrow: 1, justifyContent: "space-between" },
+  topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   stepText: { fontSize: 13, fontWeight: "600" },
-  skipBtn: { minHeight: FLOAT_SPACING.minTouchTarget, justifyContent: "center", paddingHorizontal: 12 },
+  skipBtn: { minHeight: FLOAT_SPACING.minTouchTarget, justifyContent: "center", paddingHorizontal: FLOAT_SPACING.sm },
   skipText: { fontSize: 14, fontWeight: "600" },
-  body: { flexGrow: 1, justifyContent: "center", alignItems: "center", padding: 24, gap: 20 },
-  cardWrap: { width: "100%", gap: 12 },
+  body: { flexGrow: 1, justifyContent: "center", alignItems: "center", paddingVertical: FLOAT_SPACING.lg, gap: FLOAT_SPACING.lg },
+  cardWrap: { width: "100%", gap: FLOAT_SPACING.sm },
   title: { fontSize: 26, fontWeight: "700", textAlign: "center" },
   desc: { fontSize: 15, lineHeight: 22, textAlign: "center" },
-  primerBox: { borderRadius: FLOAT_RADII.md, borderWidth: 1, padding: 14, gap: 4 },
   primerHeading: { fontSize: 14, fontWeight: "700" },
   primerSub: { fontSize: 13, lineHeight: 18 },
-  footer: { padding: 20 },
-  primaryBtn: {
-    minHeight: FLOAT_SPACING.minTouchTarget,
-    borderRadius: FLOAT_RADII.md,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  primaryText: { color: "#ffffff", fontSize: 16, fontWeight: "700" },
+  footer: { paddingTop: FLOAT_SPACING.sm },
 });
