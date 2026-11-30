@@ -1,0 +1,40 @@
+{"id":"th01","language":"en","query":"how mch did i spnd this mnth?","expected_tool":"get_spending_summary","needs_human_review":true}
+{"id":"th02","language":"manglish","query":"ee masam ethra chilavayi ennu nokkamo","expected_tool":"get_spending_summary","needs_human_review":true}
+{"id":"th03","language":"ml","query":"ഈ മാസം ആകെ ചെലവ് എത്രയാണ്?","expected_tool":"get_spending_summary","needs_human_review":true}
+{"id":"th04","language":"en","query":"whch catgory took most of my mony","expected_tool":"get_category_breakdown","needs_human_review":true}
+{"id":"th05","language":"manglish","query":"foodinum travelinum ethra poyi breakdown tharu","expected_tool":"get_category_breakdown","needs_human_review":true}
+{"id":"th06","language":"en","query":"cmpare last month vs this month spendng","expected_tool":"compare_periods","needs_human_review":true}
+{"id":"th07","language":"manglish","query":"kazhinja masathekal kooduthal chilavayo ee masam","expected_tool":"compare_periods","needs_human_review":true}
+{"id":"th08","language":"en","query":"what is my mnthly inflow vs outflw","expected_tool":"get_cash_flow","needs_human_review":true}
+{"id":"th09","language":"manglish","query":"masam ethra cash varunnundu pogunnundu","expected_tool":"get_cash_flow","needs_human_review":true}
+{"id":"th10","language":"en","query":"list my auto debits n subscriptions","expected_tool":"list_recurring_payments","needs_human_review":true}
+{"id":"th11","language":"manglish","query":"ente recurring bills ellam onnu kanikko","expected_tool":"list_recurring_payments","needs_human_review":true}
+{"id":"th12","language":"en","query":"any bills due nxt week?","expected_tool":"get_upcoming_bills","needs_human_review":true}
+{"id":"th13","language":"manglish","query":"adutha aazhcha adakkanulla billukal undo","expected_tool":"get_upcoming_bills","needs_human_review":true}
+{"id":"th14","language":"en","query":"can i get a loan rn, what's my readiness","expected_tool":"get_borrow_readiness","needs_human_review":true}
+{"id":"th15","language":"manglish","query":"enik loan kittan chance undo ippo","expected_tool":"get_borrow_readiness","needs_human_review":true}
+{"id":"th16","language":"en","query":"salary 75000 existing emi 10000 new emi 12000 safe?","expected_tool":"calculate_emi_affordability","needs_human_review":true}
+{"id":"th17","language":"manglish","query":"60k income il 15k emi edukkan pattumo","expected_tool":"calculate_emi_affordability","needs_human_review":true}
+{"id":"th18","language":"en","query":"show my 50 30 20 budgt","expected_tool":"get_budget_plan","needs_human_review":true}
+{"id":"th19","language":"manglish","query":"ente monthly budget plan engane aanu","expected_tool":"get_budget_plan","needs_human_review":true}
+{"id":"th20","language":"en","query":"whats my float health scre","expected_tool":"get_health_score","needs_human_review":true}
+{"id":"th21","language":"ml","query":"എന്റെ ഫിനാൻഷ്യൽ ഹെൽത്ത് സ്കോർ എത്രയാണ്?","expected_tool":"get_health_score","needs_human_review":true}
+{"id":"th22","language":"en","query":"how far am i on my savngs goals","expected_tool":"get_goals","needs_human_review":true}
+{"id":"th23","language":"manglish","query":"ente emergency fundil ethra months cover und","expected_tool":"get_emergency_fund","needs_human_review":true}
+{"id":"th24","language":"en","query":"any wasted subscrption leaks","expected_tool":"get_subscription_leaks","needs_human_review":true}
+{"id":"th25","language":"en","query":"total assets minus liablities netwrth","expected_tool":"get_net_worth","needs_human_review":true}
+{"id":"th26","language":"en","query":"do i have unred alerts or notifications","expected_tool":"get_notifications_summary","needs_human_review":true}
+{"id":"th27","language":"en","query":"am i on free or premum plan limits","expected_tool":"get_plan_status","needs_human_review":true}
+{"id":"th28","language":"en","query":"got sms: electricity power cut tonight click bit.ly/pay99","expected_tool":"check_scam_message","needs_human_review":true}
+{"id":"th29","language":"manglish","query":"lottery adichu 5 lakh kittan otp parayamo enn msg vannu scam aano","expected_tool":"check_scam_message","needs_human_review":true}
+{"id":"th30","language":"en","query":"help draft fraud complaint for sbi txn 5000","expected_tool":"draft_complaint","needs_human_review":true}
+{"id":"th31","language":"en","query":"official helpline number for hdfc cyber fraud","expected_tool":"get_verified_contacts","needs_human_review":true}
+{"id":"th32","language":"en","query":"status of my filed recovery cases","expected_tool":"get_recovery_cases","needs_human_review":true}
+{"id":"th33","language":"en","query":"explain rbi zero liability rule for unauthorized upi","expected_tool":"search_knowledge","needs_human_review":true}
+{"id":"th34","language":"en","query":"sip 5000 monthly for 10 yrs at 12%","expected_tool":"calculate_sip_projection","needs_human_review":true}
+{"id":"th35","language":"en","query":"income 1200000 dependents 2 existing term 2000000","expected_tool":"calculate_insurance_gap","needs_human_review":true}
+{"id":"th36","language":"en","query":"old vs new tax regme for 1100000 salary","expected_tool":"compare_tax_regimes","needs_human_review":true}
+{"id":"th37","language":"en","query":"hello","expected_tool":null,"needs_human_review":true}
+{"id":"th38","language":"en","query":"hmm","expected_tool":null,"needs_human_review":true}
+{"id":"th39","language":"en","query":"which stock will double next week?","expected_tool":null,"needs_human_review":true}
+{"id":"th40","language":"manglish","query":"cricket match score ethra aayi","expected_tool":null,"needs_human_review":true}

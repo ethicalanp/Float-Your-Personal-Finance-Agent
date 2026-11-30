@@ -73,6 +73,9 @@ class Settings(BaseSettings):
     # Float.ai chat streaming flag
     enable_chat_streaming: bool = False
 
+    # External MCP HTTP server flag (disabled by default in production)
+    mcp_enabled: bool = False
+
     # Billing & Payment Provider configuration (disabled by default; fail closed)
     payment_provider: Literal["disabled", "fake", "razorpay"] = "disabled"
     razorpay_key_id: str | None = None

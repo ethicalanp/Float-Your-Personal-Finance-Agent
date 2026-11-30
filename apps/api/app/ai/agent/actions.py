@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from datetime import date, timedelta
 from typing import Any
 
 from pydantic import ValidationError
@@ -19,7 +20,7 @@ _TAG_RE = re.compile(r"<[^>]+>")
 _AMOUNT_INR_RE = re.compile(r"(?:rs\.?|inr|₹)?\s*(\d[\d,]{1,9})(?:\s*(?:k|thousand|lakh|lakhs))?", re.IGNORECASE)
 
 _ALLOWED_DRAFT_FIELDS: dict[str, set[str]] = {
-    "goal": {"name", "target_amount_paise", "saved_paise", "priority"},
+    "goal": {"name", "target_amount_paise", "saved_paise", "target_date", "priority"},
     "budget": {"monthly_income_paise", "extra_income_paise", "needs_pct", "wants_pct", "savings_pct"},
     "recurring": {"name", "category", "amount_type", "expected_amount", "frequency", "due_rule_day"},
 }
@@ -146,7 +147,8 @@ def build_safe_actions(
                         "name": "Savings Goal",
                         "target_amount_paise": amt_inr * 100,
                         "saved_paise": 0,
-                        "priority": "medium",
+                        "target_date": (date.today() + timedelta(days=365)).isoformat(),
+                        "priority": 1,
                     },
                 )
             )
