@@ -88,7 +88,7 @@ function DraftCardView({ action }: { action: DraftCardAction }) {
       <Text style={[styles.summary, { color: palette.mute }]}>{action.summary}</Text>
       <View style={{ marginTop: 8 }}>
         {status === "saved" ? (
-          <Text style={{ color: palette.good, fontWeight: "700", fontSize: 13 }}>Saved</Text>
+          <Text style={{ color: palette.ok, fontWeight: "700", fontSize: 13 }}>Saved</Text>
         ) : (
           <Button
             label={status === "saving" ? "Saving..." : "Confirm"}
