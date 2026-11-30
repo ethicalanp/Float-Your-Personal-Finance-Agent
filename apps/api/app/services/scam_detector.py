@@ -60,7 +60,8 @@ def analyze_scam_message(message: str) -> dict[str, Any]:
         kw_list = rule.get(lang, []) + rule.get("en", [])
         found_keywords = [kw for kw in set(kw_list) if kw in msg_lower]
         if key == "credential_harvesting" and any(
-            neg in msg_lower for neg in ("never share otp", "do not share otp", "don't share otp", "never share your otp")
+            neg in msg_lower
+            for neg in ("never share otp", "do not share otp", "don't share otp", "never share your otp")
         ):
             found_keywords = [kw for kw in found_keywords if "otp" not in kw]
         if found_keywords:

@@ -55,16 +55,19 @@ async def evaluate_tool_selection_dev(path: Path = DEV_SET_PATH) -> dict[str, An
                 wrong_tool += 1
                 failures.append({"id": row["id"], "expected": None, "got": selected})
         else:
-            if selected == expected:
+            if selected == expected and selected is not None:
                 selection_correct += 1
                 try:
-                    ALLOWED_TOOL_CATALOGUE[selected].model_validate(args)
+                    schema_cls: Any = ALLOWED_TOOL_CATALOGUE[selected]
+                    schema_cls.model_validate(args)
                     arg_valid += 1
                 except ValidationError as exc:
                     failures.append({"id": row["id"], "expected": expected, "got": selected, "arg_error": str(exc)})
             else:
                 wrong_tool += 1
-                failures.append({"id": row["id"], "expected": expected, "got": selected, "route": route_res.route.value})
+                failures.append(
+                    {"id": row["id"], "expected": expected, "got": selected, "route": route_res.route.value}
+                )
 
     return {
         "n": total,

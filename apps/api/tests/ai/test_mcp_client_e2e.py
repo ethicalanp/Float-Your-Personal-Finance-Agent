@@ -1,12 +1,13 @@
-from decimal import Decimal
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import httpx2 as httpx
 import pytest
 from fastmcp import Client
 from fastmcp.client.auth import BearerAuth
 from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp.exceptions import ToolError
 
 from app.ai.mcp.auth import READ_ONLY_SCOPES, create_mcp_token
 from app.ai.mcp.server import create_mcp_http_app, get_mcp_rate_limiter
@@ -149,7 +150,7 @@ async def test_mcp_streamable_http_client_auth_tools_and_isolation(app, caplog) 
     )
     async with http_app.router.lifespan_context(http_app):
         async with Client(transport_restricted) as client:
-            with pytest.raises(Exception):
+            with pytest.raises(ToolError):
                 await client.call_tool("check_scam_message", {"message": "test"})
 
     # 4. Audit logs must never contain raw message text or user email

@@ -22,9 +22,10 @@ import {
   HelpCircle,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import { AssistantActionsList } from "@/components/AssistantActions";
 import { FloatMascot, type MascotState } from "@/components/FloatMascot";
 import { SafeMarkdown, sanitizeHref } from "@/lib/safe-markdown";
-import type { CitationItem } from "@float/api-client";
+import type { AssistantAction, CitationItem } from "@float/api-client";
 
 const MAX_CHARS = 2000;
 
@@ -42,6 +43,7 @@ interface ChatMessage {
   status?: "success" | "clarification_needed" | "insufficient_evidence" | "refusal" | "degraded_fallback" | "partial_error";
   route?: string;
   citations?: CitationItem[];
+  actions?: AssistantAction[];
   facts_used?: string[];
   trace_id?: string;
   timestamp: string;
@@ -403,6 +405,7 @@ export default function FloatAiChatPage() {
                         status: payload.status,
                         route: payload.route,
                         citations: payload.citations || [],
+                        actions: payload.actions || [],
                         facts_used: payload.facts_used || [],
                         trace_id: payload.trace_id,
                         mascotState: isAlert ? "alert" : "happy",
@@ -483,6 +486,7 @@ export default function FloatAiChatPage() {
           status: data.status,
           route: data.route,
           citations: data.citations || [],
+          actions: data.actions || [],
           facts_used: data.facts_used || [],
           trace_id: data.trace_id,
           timestamp: formatISTTime(data.created_at),
@@ -801,6 +805,8 @@ export default function FloatAiChatPage() {
                             })}
                           </div>
                         )}
+
+                        <AssistantActionsList actions={m.actions} />
 
                         {(m.status === "partial_error" || m.status === "insufficient_evidence" || m.status === "degraded_fallback") && (
                           <button

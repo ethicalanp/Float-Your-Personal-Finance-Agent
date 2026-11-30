@@ -41,7 +41,7 @@ def create_mcp_token(
     allowed_tools: list[str] | None = None,
     expires_minutes: int = 60,
 ) -> str:
-    """Create a scoped JWT token for MCP clients carrying authorized role scopes and optional per-user tool allowlist."""
+    """Create a scoped JWT token for MCP clients with authorized scopes and optional per-user tool allowlist."""
     effective_scopes = scopes if scopes is not None else READ_ONLY_SCOPES
     claims: dict[str, object] = {"scopes": effective_scopes}
     if allowed_tools is not None:

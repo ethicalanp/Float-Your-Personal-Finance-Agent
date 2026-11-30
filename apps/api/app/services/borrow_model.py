@@ -506,7 +506,7 @@ def evaluate_borrow_readiness(
     *,
     strict_model: bool = False,
 ) -> dict[str, Any]:
-    """Evaluate indicative borrow readiness. Defaults to transparent rules; optional model runs in shadow unless fairness gate passes."""
+    """Evaluate indicative borrow readiness; defaults to rules and uses shadow mode unless fairness gate passes."""
     if strict_model or model_dir is not None:
         if not model_dir:
             raise ServiceUnavailableException("No model_dir provided for strict model evaluation.")

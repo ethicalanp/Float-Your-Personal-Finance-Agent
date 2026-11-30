@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
+from app.ai.agent.actions import build_safe_actions
 from app.ai.agent.composer import ResponseComposer, build_structured_fallback
 from app.ai.agent.models import (
     AgentState,
@@ -509,12 +510,20 @@ class AssistantOrchestrator:
         if degraded:
             assistant_metrics.inc("pfa_assistant_fallbacks_total", reason="degraded")
 
+        actions = build_safe_actions(
+            route=route_res.route,
+            question=request.question,
+            language=lang,
+            tools_called=tools_called,
+        )
+
         return AssistantChatResponse(
             status="success" if not degraded else "degraded_fallback",
             answer=composed_answer,
             language=lang,
             citations=final_citations,
             facts_used=facts_used,
+            actions=actions,
             route=route_res.route,
             confidence=final_confidence,
             degraded=degraded,

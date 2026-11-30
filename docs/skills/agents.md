@@ -19,3 +19,13 @@
 - Scenario evaluations:
   - 30 scenarios across English, Malayalam, and Manglish in `evals/datasets/agent_scenarios_v1.jsonl` ("generated, not human-reviewed").
   - Runner: `python -m app.ai.evals.run --suite agent` tracking n, Wilson 95% CI pass rate, steps/run, fallback rate, and p50/p95 latency. Zero tolerance for security violations.
+
+- Typed `actions` contract (`AssistantChatResponse.actions`):
+  - Every assistant response includes `actions: list[OpenScreenAction | DraftCardAction]`. Unknown `type` values MUST be safely ignored by web and mobile clients.
+  - `open_screen`: `{ "type": "open_screen", "route_key": "plan" | "protect" | "borrow" | "profile" | "goals" | "recurring" | "budget", "label": string }`. Each client maps `route_key` to its own native/web route.
+  - `draft_card`: `{ "type": "draft_card", "draft_kind": "goal" | "recurring" | "budget", "title": string, "summary": string, "payload": object }`. Drafts are **never** written to the DB from chat; the card's Confirm button calls the normal authenticated REST endpoint (`POST /api/v1/plan/goals`, `POST /api/v1/recurring/commitments`, or `PUT /api/v1/plan/budget`).
+  - All action strings are sanitized (HTML tags and control characters stripped) and `payload` keys are allowlisted per `draft_kind`.
+- SSE streaming (`POST /api/v1/assistant/chat/stream`, behind `PFA_ENABLE_CHAT_STREAMING`):
+  - Emits `event: delta\ndata: {"delta": "..."}\n\n` chunks followed by `event: done\ndata: <AssistantChatResponse JSON>\n\n` (which includes `actions`).
+  - Keep `POST /api/v1/assistant/chat` as the non-streaming fallback (and when streaming returns `501 STREAMING_DISABLED`).
+  - Mobile (React Native / Expo): standard RN `fetch` does not expose `ReadableStream` consistently across platforms, so mobile streaming requires `expo/fetch` or an SSE client library, falling back to `POST /api/v1/assistant/chat`.
