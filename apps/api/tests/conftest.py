@@ -20,6 +20,14 @@ from app.core.config import Settings
 from app.db.session import Base, get_db
 from app.main import create_app
 from app.models.admin import AdminUser
+from app.models.billing import (
+    BillingNotification,
+    PaymentEvent,
+    Plan,
+    SavedSipScenario,
+    Subscription,
+    UsageCounter,
+)
 from app.models.borrow import BorrowAssessment
 from app.models.budget import BudgetPlan
 from app.models.conversations import Conversation, Message
@@ -82,6 +90,12 @@ APP_TABLES = [
     SubscriptionLeakDecision.__table__,
     NetWorthItem.__table__,
     NetWorthSnapshot.__table__,
+    Plan.__table__,
+    Subscription.__table__,
+    PaymentEvent.__table__,
+    UsageCounter.__table__,
+    SavedSipScenario.__table__,
+    BillingNotification.__table__,
 ]
 
 
@@ -93,6 +107,7 @@ def settings() -> Settings:
         database_url="sqlite+aiosqlite:///:memory:",
         jwt_secret_key="test-secret-key-for-unit-tests-only-min32chars",
         internal_metrics_token="test-internal-metrics-token",
+        payment_provider="fake",
         _env_file=None,
     )
 
@@ -115,6 +130,28 @@ def app(settings: Settings) -> FastAPI:
         if not tables_initialized:
             async with engine.begin() as conn:
                 await conn.run_sync(lambda sync_conn: Base.metadata.create_all(sync_conn, tables=APP_TABLES))
+            async with session_factory() as seed_session:
+                seed_session.add_all(
+                    [
+                        Plan(
+                            id="free",
+                            name="Float Free",
+                            price_paise=0,
+                            duration_days=0,
+                            tax_inclusive=True,
+                            version=1,
+                        ),
+                        Plan(
+                            id="premium_annual",
+                            name="Float Premium Annual",
+                            price_paise=99900,
+                            duration_days=365,
+                            tax_inclusive=True,
+                            version=1,
+                        ),
+                    ]
+                )
+                await seed_session.commit()
             tables_initialized = True
 
         async with session_factory() as session:

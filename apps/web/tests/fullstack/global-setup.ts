@@ -50,6 +50,8 @@ export default async function globalSetup() {
     ...process.env,
     PFA_DATABASE_URL: dbUrl,
     PFA_APP_ENV: "development",
+    ENV: "local",
+    PFA_PAYMENT_PROVIDER: "fake",
     PFA_LLM_PROVIDER: "fake",
     PFA_SMS_PROVIDER: "fake",
     PFA_JWT_SECRET_KEY: "fullstack-e2e-secret-key-min-32-chars-long-001",

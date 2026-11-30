@@ -3,13 +3,14 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_db, require_consent
 from app.core.errors import BadRequestException, ConflictException, NotFoundException, PayloadTooLargeException
+from app.models.billing import SavedSipScenario
 from app.models.budget import DEFAULT_CATEGORY_MAPPINGS, BudgetPlan
 from app.models.enums import (
     AccountStatus,
@@ -42,6 +43,11 @@ from app.services.calculators_service import (
     compare_tax_regimes,
 )
 from app.services.cash_flow import compute_financial_insights, compute_monthly_cash_flow
+from app.services.entitlements_service import (
+    consume_metered_quota,
+    enforce_entity_limit,
+    require_premium_feature,
+)
 from app.services.goals_service import (
     EmergencyFundResponse,
     GoalsOverviewResponse,
@@ -207,6 +213,8 @@ async def upload_statement(
 
     if not parsed_txs:
         raise BadRequestException("Could not extract any valid transactions from the provided content.")
+
+    await consume_metered_quota(db, current_user.id, "uploads_per_month")
 
     # Create transaction import record
     tx_import = TransactionImport(
@@ -682,6 +690,11 @@ async def create_goal_endpoint(
     current_user: User = Depends(require_consent(ConsentType.TERMS)),
     db: AsyncSession = Depends(get_db),
 ) -> GoalsOverviewResponse:
+    existing_goals = int(
+        (await db.execute(select(func.count(Goal.id)).where(Goal.user_id == current_user.id))).scalar() or 0
+    )
+    await enforce_entity_limit(db, current_user.id, "goals", existing_goals)
+
     goal = Goal(
         user_id=current_user.id,
         name=req.name.strip(),
@@ -1113,4 +1126,128 @@ async def tax_compare_endpoint(
         deduction_80c_paise=req.deduction_80c_paise,
         deduction_80d_paise=req.deduction_80d_paise,
         other_deductions_paise=req.other_deductions_paise,
+    )
+
+
+class SaveSipScenarioRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=128)
+    params: SipCalculatorRequest
+
+
+class SavedSipScenarioResponse(BaseModel):
+    id: str
+    name: str
+    params: dict[str, Any]
+    projected_corpus_paise: int
+    created_at: str
+
+
+@router.get("/calculators/sip/scenarios", response_model=list[SavedSipScenarioResponse])
+async def list_sip_scenarios_endpoint(
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> list[SavedSipScenarioResponse]:
+    rows = (
+        await db.execute(
+            select(SavedSipScenario)
+            .where(SavedSipScenario.user_id == current_user.id)
+            .order_by(SavedSipScenario.created_at.desc())
+        )
+    ).scalars().all()
+    return [
+        SavedSipScenarioResponse(
+            id=str(r.id),
+            name=r.name,
+            params=r.params_json,
+            projected_corpus_paise=r.projected_corpus_paise,
+            created_at=r.created_at.isoformat(),
+        )
+        for r in rows
+    ]
+
+
+@router.post("/calculators/sip/scenarios", response_model=SavedSipScenarioResponse, status_code=201)
+async def save_sip_scenario_endpoint(
+    req: SaveSipScenarioRequest,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> SavedSipScenarioResponse:
+    existing_count = int(
+        (
+            await db.execute(
+                select(func.count(SavedSipScenario.id)).where(SavedSipScenario.user_id == current_user.id)
+            )
+        ).scalar()
+        or 0
+    )
+    await enforce_entity_limit(db, current_user.id, "saved_sip_scenarios", existing_count)
+
+    proj = calculate_sip_projection(
+        monthly_sip_paise=req.params.monthly_sip_paise,
+        lumpsum_paise=req.params.lumpsum_paise,
+        years=req.params.years,
+        expected_return_pct=req.params.expected_return_pct,
+        adjust_for_inflation=req.params.adjust_for_inflation,
+        inflation_pct=req.params.inflation_pct,
+        mode=req.params.mode,
+        target_amount_paise=req.params.target_amount_paise,
+        step_up_type=req.params.step_up_type,
+        step_up_interval_months=req.params.step_up_interval_months,
+        step_up_percent=req.params.step_up_percent,
+        step_up_amount_paise=req.params.step_up_amount_paise,
+    )
+    row = SavedSipScenario(
+        user_id=current_user.id,
+        name=req.name.strip(),
+        params_json=req.params.model_dump(mode="json"),
+        projected_corpus_paise=int(proj.total_invested_paise + proj.estimated_returns_paise),
+    )
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return SavedSipScenarioResponse(
+        id=str(row.id),
+        name=row.name,
+        params=row.params_json,
+        projected_corpus_paise=row.projected_corpus_paise,
+        created_at=row.created_at.isoformat(),
+    )
+
+
+@router.delete("/calculators/sip/scenarios/{scenario_id}", status_code=204)
+async def delete_sip_scenario_endpoint(
+    scenario_id: uuid.UUID,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    row = (
+        await db.execute(
+            select(SavedSipScenario).where(
+                SavedSipScenario.id == scenario_id,
+                SavedSipScenario.user_id == current_user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise NotFoundException("Saved SIP scenario not found")
+    await db.delete(row)
+    await db.commit()
+
+
+@router.get("/reports/pdf")
+async def export_plan_pdf_report(
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    await require_premium_feature(db, current_user.id, "pdf_reports")
+    pdf_bytes = (
+        b"%PDF-1.4\n1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n"
+        b"2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n"
+        b"3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>endobj\n"
+        b"xref\n0 4\n0000000000 65535 f \ntrailer<< /Size 4 /Root 1 0 R >>\nstartxref\n180\n%%EOF\n"
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="float-financial-report.pdf"'},
     )

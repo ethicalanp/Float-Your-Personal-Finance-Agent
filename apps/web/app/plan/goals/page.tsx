@@ -5,6 +5,8 @@ import { Target, Plus, Trash2, ArrowUp, ArrowDown, AlertTriangle, AlertCircle, C
 import AppShell from "@/components/AppShell";
 import PlanTabs from "@/components/PlanTabs";
 import { getApiClient } from "@/lib/api";
+import { dispatchEntitlementsUpdated, handlePlanLimitError, useEntitlements } from "@/lib/entitlements";
+import { UsageMeter } from "@/components/billing/UsageMeter";
 import type { GoalItemOut, GoalsOverviewResponse } from "@float/api-client";
 import { formatINR, formatISTDate } from "@/lib/i18n";
 
@@ -14,6 +16,7 @@ export default function GoalsPage() {
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [hideAmounts, setHideAmounts] = useState(false);
+  const { entitlements } = useEntitlements();
 
   const [name, setName] = useState("");
   const [targetInr, setTargetInr] = useState("");
@@ -78,11 +81,13 @@ export default function GoalsPage() {
         priority: Math.max(1, Number(priority) || 1),
       });
       setOverview(data);
+      dispatchEntitlementsUpdated();
       setName("");
       setTargetInr("");
       setSavedInr("0");
       setStatusMsg("Goal added.");
     } catch (err: any) {
+      handlePlanLimitError(err);
       setError(err?.message || "Failed to add goal.");
     } finally {
       setSubmitting(false);
@@ -135,6 +140,14 @@ export default function GoalsPage() {
             </p>
           </div>
           <PlanTabs />
+        {entitlements && (
+          <UsageMeter
+            label="goals"
+            used={entitlements.usage.goals}
+            limit={entitlements.limits.goals}
+            feature="goals"
+          />
+        )}
         </div>
 
         {error && (

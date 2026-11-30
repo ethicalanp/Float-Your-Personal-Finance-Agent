@@ -68,6 +68,7 @@ class DeleteAccountResponse(BaseModel):
     deletion_scheduled_for: str
     grace_period_days: int
     message: str
+    active_subscription_warning: str | None = None
 
 
 def _merged_notif_prefs(raw: dict[str, Any] | None) -> dict[str, bool]:
@@ -378,11 +379,22 @@ async def request_account_deletion(
     )
     await db.commit()
 
+    from app.services.entitlements_service import get_effective_subscription
+
+    _plan_id, active_sub = await get_effective_subscription(db, user.id)
+    sub_warning: str | None = None
+    if active_sub is not None:
+        sub_warning = (
+            "You have an active Float Premium subscription. Deleting your account will end remaining access "
+            "without automatic refund."
+        )
+
     return DeleteAccountResponse(
         status="deletion_scheduled",
         deletion_requested_at=now.isoformat(),
         deletion_scheduled_for=scheduled_for.isoformat(),
         grace_period_days=grace_days,
+        active_subscription_warning=sub_warning,
         message=(
             f"Account deletion scheduled for {scheduled_for.strftime('%Y-%m-%d %H:%M UTC')}. "
             "You can cancel this request before the grace period ends."

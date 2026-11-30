@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_db, require_consent
@@ -19,6 +19,7 @@ from app.models.recurring import (
     RecurringOccurrence,
 )
 from app.models.user import User
+from app.services.entitlements_service import enforce_entity_limit, require_premium_feature
 from app.services.recurring_service import (
     detect_suggested_recurring,
     evaluate_overdue_occurrences,
@@ -148,6 +149,19 @@ async def declare_commitment(
         raise BadRequestException("end_date cannot be earlier than start_date")
     if req.min_amount is not None and req.max_amount is not None and req.min_amount > req.max_amount:
         raise BadRequestException("min_amount cannot exceed max_amount")
+
+    active_count = int(
+        (
+            await db.execute(
+                select(func.count(RecurringCommitment.id)).where(
+                    RecurringCommitment.user_id == current_user.id,
+                    RecurringCommitment.is_active.is_(True),
+                )
+            )
+        ).scalar()
+        or 0
+    )
+    await enforce_entity_limit(db, current_user.id, "recurring", active_count)
 
     commitment = RecurringCommitment(
         user_id=current_user.id,
@@ -411,6 +425,16 @@ async def run_recurring_matching(
             matched += 1
     await db.commit()
     return {"matched_count": matched}
+
+
+@router.post("/reminders/email-enable")
+async def enable_email_reminders_endpoint(
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Gate email reminder channel behind Float Premium."""
+    await require_premium_feature(db, current_user.id, "email_reminders")
+    return {"email_reminders_enabled": True}
 
 
 @router.get("/notifications", response_model=list[NotificationResponse])

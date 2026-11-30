@@ -5,7 +5,8 @@ import { AUTH_COOKIE_NAME, clearAuthCookie, verifyOrigin } from "@/lib/auth-cook
 const API_BASE = process.env.PFA_API_URL || "http://127.0.0.1:8000";
 
 async function proxyMe(method: string, request?: Request) {
-  const token = cookies().get(AUTH_COOKIE_NAME)?.value;
+  const cookieStore = await cookies();
+  const token = cookieStore.get(AUTH_COOKIE_NAME)?.value;
   if (!token) {
     return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Not authenticated" } }, { status: 401 });
   }

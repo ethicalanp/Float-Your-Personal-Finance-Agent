@@ -19,6 +19,9 @@ import {
 import { Logo } from "./Logo";
 import ThemeToggle from "./ThemeToggle";
 import { Language, getActiveLanguage, setActiveLanguage } from "@/lib/i18n";
+import { useEntitlements, openUpgradeSheet } from "@/lib/entitlements";
+import { PlanBadge } from "./billing/PlanBadge";
+import { GlobalUpgradeSheet } from "./billing/GlobalUpgradeSheet";
 
 const NAV_ITEMS = [
   { href: "/home", label: "Home", icon: Home },
@@ -36,6 +39,7 @@ export default function AppNav() {
   const [lang, setLang] = useState<Language>("en");
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
+  const { entitlements } = useEntitlements();
 
   useEffect(() => {
     setProfileMenuOpen(false);
@@ -174,6 +178,16 @@ export default function AppNav() {
                           <Settings className="h-3.5 w-3.5" />
                           <span>Settings</span>
                         </Link>
+                        <div className="mt-1 border-t border-line pt-1.5 px-3 py-1 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-mute">Plan</span>
+                          <PlanBadge
+                            plan={entitlements?.plan}
+                            onClick={() => {
+                              setProfileMenuOpen(false);
+                              openUpgradeSheet();
+                            }}
+                          />
+                        </div>
                       </div>
                     )}
                   </div>
@@ -274,6 +288,7 @@ export default function AppNav() {
           );
         })}
       </nav>
+      <GlobalUpgradeSheet />
     </>
   );
 }

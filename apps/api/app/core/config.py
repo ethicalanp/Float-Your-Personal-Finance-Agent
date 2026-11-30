@@ -71,6 +71,26 @@ class Settings(BaseSettings):
     # Float.ai chat streaming flag
     enable_chat_streaming: bool = False
 
+    # Billing & Payment Provider configuration (disabled by default; fail closed)
+    payment_provider: Literal["disabled", "fake", "razorpay"] = "disabled"
+    razorpay_key_id: str | None = None
+    razorpay_key_secret: SecretStr | None = None
+    razorpay_webhook_secret: SecretStr | None = None
+
+    @field_validator("payment_provider", mode="before")
+    @classmethod
+    def _normalize_payment_provider(cls, v: Any) -> Any:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return "disabled"
+        if isinstance(v, str):
+            return v.strip().lower()
+        return v
+
+    @property
+    def is_local_or_test(self) -> bool:
+        """True only when ENV=local or app_env == 'test'."""
+        return os.getenv("ENV", "").strip().lower() == "local" or self.app_env == "test"
+
     # Host, proxy, and CORS security configuration
     allowed_hosts: str = "localhost,127.0.0.1,testserver"
     trusted_proxy_hosts: str = "127.0.0.1,::1"
@@ -119,6 +139,8 @@ class Settings(BaseSettings):
                 )
 
         if self.app_env == "production":
+            if self.payment_provider == "fake":
+                raise ValueError("PFA_PAYMENT_PROVIDER=fake is not permitted in production")
             if self.debug:
                 raise ValueError("debug must be false when app_env is production")
             if self.enable_synthetic_ml_demos:

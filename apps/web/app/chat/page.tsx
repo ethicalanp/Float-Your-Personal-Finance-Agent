@@ -430,6 +430,25 @@ export default function FloatAiChatPage() {
         return;
       }
       if (chatRes.status === 403) {
+        const errPayload = await chatRes.json().catch(() => null);
+        const errCode = errPayload?.error?.code;
+        if (errCode === "plan_limit_reached" || errCode === "premium_required") {
+          const { openUpgradeSheet, dispatchEntitlementsUpdated } = await import("@/lib/entitlements");
+          dispatchEntitlementsUpdated();
+          openUpgradeSheet({ feature: errPayload?.error?.feature || "chat_per_day", autoFromLimit: true });
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: pendingId,
+              sender: "assistant",
+              text: errPayload?.error?.message || "Daily Float.ai message limit reached.",
+              status: "degraded_fallback",
+              timestamp: formatISTTime(),
+              mascotState: "alert",
+            },
+          ]);
+          return;
+        }
         setHasConsent(false);
         return;
       }

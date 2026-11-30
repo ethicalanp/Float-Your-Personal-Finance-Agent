@@ -20,12 +20,15 @@ import {
 import AppShell from "@/components/AppShell";
 import VirtualizedTransactions, { TransactionItem } from "@/components/VirtualizedTransactions";
 import { getApiClient } from "@/lib/api";
+import { dispatchEntitlementsUpdated, handlePlanLimitError, useEntitlements } from "@/lib/entitlements";
+import { UsageMeter } from "@/components/billing/UsageMeter";
 import { formatINR } from "@/lib/i18n";
 import type { AccountResponse, CashFlowSummary, HealthScoreResponse } from "@float/api-client";
 
 export default function HomePage() {
   const [accounts, setAccounts] = useState<AccountResponse[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
+  const { entitlements } = useEntitlements();
   const [cashFlow, setCashFlow] = useState<CashFlowSummary | null>(null);
   const [healthScore, setHealthScore] = useState<HealthScoreResponse | null>(null);
   const [updatingInsurance, setUpdatingInsurance] = useState(false);
@@ -188,10 +191,12 @@ export default function HomePage() {
       ]);
       setCashFlow(flow);
       setHealthScore(hs);
+      dispatchEntitlementsUpdated();
     } catch (err: any) {
       if (err.name === "AbortError") {
         setError("Upload cancelled.");
       } else {
+        handlePlanLimitError(err);
         setError(err.message || "Failed to parse bank statement");
       }
     } finally {
@@ -400,6 +405,17 @@ export default function HomePage() {
               <p className="text-xs text-mute">
                 Upload bank statement CSV, PDF or XLSX (Max 10 MB). Safe client-side deduplication.
               </p>
+              {entitlements && (
+                <div className="mt-2 max-w-xs">
+                  <UsageMeter
+                    label="uploads this month"
+                    used={entitlements.usage.uploads_per_month}
+                    limit={entitlements.limits.uploads_per_month}
+                    resetsAt={entitlements.resets_at.uploads_per_month}
+                    feature="uploads_per_month"
+                  />
+                </div>
+              )}
             </div>
             {accounts.length > 1 && (
               <select

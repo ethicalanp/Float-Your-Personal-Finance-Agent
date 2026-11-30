@@ -38,6 +38,35 @@ class ForbiddenException(AppException):
         super().__init__(message=message, code=code, status_code=403, details=details)
 
 
+class PlanLimitException(ForbiddenException):
+    def __init__(
+        self,
+        *,
+        code: str,
+        message: str,
+        feature: str,
+        limit: int | bool,
+        usage: int | bool,
+        resets_at: str | None = None,
+    ) -> None:
+        self.feature = feature
+        self.limit = limit
+        self.usage = usage
+        self.resets_at = resets_at
+        super().__init__(
+            message=message,
+            code=code,
+            details=[
+                {
+                    "feature": feature,
+                    "limit": limit,
+                    "usage": usage,
+                    "resets_at": resets_at,
+                }
+            ],
+        )
+
+
 class BadRequestException(AppException):
     def __init__(self, message: str = "Bad request", details: list[dict[str, Any]] | None = None) -> None:
         super().__init__(message=message, code="BAD_REQUEST", status_code=400, details=details)
