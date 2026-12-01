@@ -73,6 +73,31 @@ test("Upload Security - Allowlist accepts JSON payload wrapping valid CSV conten
   assert.equal(result.detectedType, "json_csv");
 });
 
+test("Upload Security - Allowlist accepts JSON payload wrapping valid base64 PDF and rejects non-PDF", () => {
+  const validPdfB64 = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n").toString("base64");
+  const validPayload = new TextEncoder().encode(
+    JSON.stringify({
+      account_id: "acc-101",
+      format: "pdf",
+      content: validPdfB64,
+    })
+  );
+  const ok = validateStatementAllowlist(validPayload);
+  assert.equal(ok.valid, true);
+  assert.equal(ok.detectedType, "pdf");
+
+  const fakePdfB64 = Buffer.from("NOT_A_PDF_HEADER").toString("base64");
+  const badPayload = new TextEncoder().encode(
+    JSON.stringify({
+      account_id: "acc-101",
+      format: "pdf",
+      content: fakePdfB64,
+    })
+  );
+  const bad = validateStatementAllowlist(badPayload);
+  assert.equal(bad.valid, false);
+});
+
 test("Upload Security - 10 MB streaming limit rejects zip bomb-sized payloads", () => {
   assert.equal(MAX_UPLOAD_BYTES, 10485760);
   const zipBombSize = 10485761; // 10MB + 1 byte

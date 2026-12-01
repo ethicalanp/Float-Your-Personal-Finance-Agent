@@ -169,7 +169,7 @@ export interface CreateAccountRequest {
 
 export interface UploadStatementRequest {
   account_id: string;
-  format?: "csv" | "sms";
+  format?: "csv" | "sms" | "pdf";
   content: string;
 }
 
@@ -207,8 +207,33 @@ export interface CashFlowSummary {
   total_outflow: number;
   net_savings: number;
   savings_rate?: number;
-  monthly_breakdown: MonthlyBreakdown[];
-  top_categories: CategorySpending[];
+  monthly_breakdown?: MonthlyBreakdown[];
+  top_categories?: CategorySpending[];
+}
+
+export interface TransactionRecord {
+  id: string;
+  account_id: string;
+  user_id?: string;
+  date: string;
+  amount: number;
+  transaction_type: "debit" | "credit" | string;
+  category: string;
+  description: string;
+  description_cleaned?: string;
+  merchant?: string | null;
+  is_recurring?: boolean;
+  source?: string;
+}
+
+export interface CreateManualTransactionRequest {
+  account_id: string;
+  amount: number;
+  transaction_type: "debit" | "credit";
+  description: string;
+  category?: string;
+  transaction_date?: string;
+  client_request_id?: string;
 }
 
 // --- Protect Types ---
@@ -356,16 +381,40 @@ export interface VerifiedContact {
 }
 
 // --- Borrow Types ---
+export interface BorrowFactorItem {
+  feature: string;
+  label: string;
+  value: number | null;
+  impact: number;
+  direction: string;
+  description: string;
+}
+
+export interface BorrowRecommendationItem {
+  category: string;
+  title: string;
+  action: string;
+}
+
 export interface BorrowAssessResponse {
-  assessment_id: string;
+  id?: string;
+  assessment_id?: string;
+  mode?: string;
+  model_version?: string;
+  feature_version?: string;
+  default_probability?: number;
   readiness_band: "Tier 1 - Strong" | "Tier 2 - Moderate" | "Tier 3 - Building" | string;
   readiness_score?: number;
-  summary: string;
-  positive_factors: string[];
-  areas_for_improvement: string[];
-  recommended_actions: string[];
+  summary?: string;
+  top_factors?: BorrowFactorItem[];
+  positive_factors: Array<BorrowFactorItem | string>;
+  negative_factors?: Array<BorrowFactorItem | string>;
+  recommendations?: BorrowRecommendationItem[];
+  areas_for_improvement?: string[];
+  recommended_actions?: string[];
   legal_disclaimer: string;
-  assessed_at: string;
+  assessed_at?: string;
+  created_at?: string;
 }
 
 // --- Assistant & RAG Types ---

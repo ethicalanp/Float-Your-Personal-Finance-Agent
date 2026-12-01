@@ -1,6 +1,6 @@
 import logging
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -36,6 +36,7 @@ from app.ai.tools.financial_tools import (
     PlanStatusToolInput,
     RecoveryCasesToolInput,
     RecoveryNextStepsInput,
+    SearchTransactionsInput,
     SipProjectionToolInput,
     SpendingSummaryInput,
     SubscriptionLeaksInput,
@@ -63,6 +64,7 @@ ALLOWED_TOOL_CATALOGUE = {
     "get_net_worth": NetWorthInput,
     "get_notifications_summary": NotificationsSummaryToolInput,
     "get_plan_status": PlanStatusToolInput,
+    "search_transactions": SearchTransactionsInput,
     "check_scam_message": CheckScamInput,
     "draft_complaint": DraftComplaintInput,
     "get_verified_contacts": GetVerifiedContactsInput,
@@ -212,6 +214,7 @@ def create_deterministic_plan(route: RouteClass, query: str) -> OrchestratorPlan
     q_lower = query.lower()
     today = date.today()
     start_date = date(today.year, today.month, 1)
+    statement_start = today - timedelta(days=180)
     end_date = today
 
     tool_calls: list[ToolCallSpec] = []
@@ -245,14 +248,14 @@ def create_deterministic_plan(route: RouteClass, query: str) -> OrchestratorPlan
             tool_calls.append(
                 ToolCallSpec(
                     tool_name="get_category_breakdown",
-                    arguments={"start_date": str(start_date), "end_date": str(end_date), "top_n": 5},
+                    arguments={"start_date": str(statement_start), "end_date": str(end_date), "top_n": 5},
                 )
             )
         elif any(w in q_lower for w in ("cash flow", "trend", "monthly flow", "inflow", "പണമൊഴുക്ക്")):
             tool_calls.append(
                 ToolCallSpec(
                     tool_name="get_cash_flow",
-                    arguments={"start_date": str(start_date), "end_date": str(end_date), "bucket": "monthly"},
+                    arguments={"start_date": str(statement_start), "end_date": str(end_date), "bucket": "monthly"},
                 )
             )
         elif any(w in q_lower for w in ("health score", "financial health", "float path", "ഹെൽത്ത് സ്കോർ")):
@@ -273,11 +276,33 @@ def create_deterministic_plan(route: RouteClass, query: str) -> OrchestratorPlan
             tool_calls.append(ToolCallSpec(tool_name="calculate_insurance_gap", arguments={}))
         elif any(w in q_lower for w in ("budget", "50/30/20", "split", "ബജറ്റ്")):
             tool_calls.append(ToolCallSpec(tool_name="get_budget_plan", arguments={}))
+        elif any(
+            w in q_lower
+            for w in ("transaction", "transactions", "statement", "recent", "merchant", "history", "paid to")
+        ):
+            tool_calls.append(
+                ToolCallSpec(
+                    tool_name="search_transactions",
+                    arguments={"start_date": str(statement_start), "end_date": str(end_date), "limit": 10},
+                )
+            )
+            tool_calls.append(
+                ToolCallSpec(
+                    tool_name="get_spending_summary",
+                    arguments={"start_date": str(statement_start), "end_date": str(end_date)},
+                )
+            )
         else:
             tool_calls.append(
                 ToolCallSpec(
                     tool_name="get_spending_summary",
-                    arguments={"start_date": str(start_date), "end_date": str(end_date)},
+                    arguments={"start_date": str(statement_start), "end_date": str(end_date)},
+                )
+            )
+            tool_calls.append(
+                ToolCallSpec(
+                    tool_name="search_transactions",
+                    arguments={"start_date": str(statement_start), "end_date": str(end_date), "limit": 5},
                 )
             )
 
@@ -329,19 +354,35 @@ def create_deterministic_plan(route: RouteClass, query: str) -> OrchestratorPlan
     elif route == RouteClass.COMBINED:
         if any(w in q_lower for w in ("insurance gap", "life cover", "health cover", "term cover", "ഇൻഷുറൻസ്")):
             tool_calls.append(ToolCallSpec(tool_name="calculate_insurance_gap", arguments={}))
+        elif any(
+            w in q_lower
+            for w in ("transaction", "transactions", "statement", "recent", "merchant", "history", "paid to")
+        ):
+            tool_calls.append(
+                ToolCallSpec(
+                    tool_name="search_transactions",
+                    arguments={"start_date": str(statement_start), "end_date": str(end_date), "limit": 10},
+                )
+            )
+            tool_calls.append(
+                ToolCallSpec(
+                    tool_name="get_spending_summary",
+                    arguments={"start_date": str(statement_start), "end_date": str(end_date)},
+                )
+            )
         else:
             tool_calls.append(
                 ToolCallSpec(
                     tool_name="get_spending_summary",
-                    arguments={"start_date": str(start_date), "end_date": str(end_date)},
+                    arguments={"start_date": str(statement_start), "end_date": str(end_date)},
                 )
             )
-        tool_calls.append(
-            ToolCallSpec(
-                tool_name="get_spending_summary",
-                arguments={"start_date": str(start_date), "end_date": str(end_date)},
+            tool_calls.append(
+                ToolCallSpec(
+                    tool_name="search_transactions",
+                    arguments={"start_date": str(statement_start), "end_date": str(end_date), "limit": 5},
+                )
             )
-        )
         needs_retrieval = True
         retrieval_query = query
 
