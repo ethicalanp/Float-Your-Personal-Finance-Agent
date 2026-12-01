@@ -175,6 +175,10 @@ class Transaction(Base):
         server_default=text("'csv_upload'"),
         nullable=False,
     )
+    parser_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    confidence_score: Mapped[Decimal | None] = mapped_column(Numeric(4, 3), nullable=True)
+    sms_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    channel: Mapped[str | None] = mapped_column(String(24), nullable=True)
     is_recurring: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 

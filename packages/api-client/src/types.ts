@@ -1004,3 +1004,46 @@ export interface SavedSipScenarioItem {
   projected_corpus_paise: number;
   created_at: string;
 }
+
+export interface SmsConfigResponse {
+  parser_version: string;
+  sender_allowlist: string[];
+}
+
+export interface SmsConsentResponse {
+  consent_type: string;
+  granted: boolean;
+  consent_version: string;
+  granted_at?: string | null;
+  revoked_at?: string | null;
+}
+
+export interface SmsTransactionIn {
+  dedupe_key?: string;
+  bank_name: string;
+  account_last4: string;
+  amount_paise: number;
+  direction: "debit" | "credit";
+  transaction_at: string;
+  counterparty: string;
+  channel: "UPI" | "card" | "NEFT" | "IMPS" | "ATM" | "EMI-ECS" | "other";
+  reference_id?: string | null;
+  status: "posted" | "failed" | "declined" | "reversal" | "refund";
+  category?: string;
+  reported_balance_paise?: number | null;
+  confidence_score?: number;
+  parser_version?: string;
+}
+
+export interface SmsBatchIngestResponse {
+  total_received: number;
+  imported_count: number;
+  duplicates_skipped: number;
+  accounts_matched_or_created: number;
+  recurring_matched: number;
+}
+
+export interface SmsPurgeResponse {
+  deleted_transactions: number;
+  deleted_imports: number;
+}

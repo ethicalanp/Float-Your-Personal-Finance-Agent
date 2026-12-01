@@ -13,7 +13,7 @@ from app.core.errors import ConflictException, ValidationException
 from app.models.borrow import BorrowAssessment
 from app.models.conversations import Conversation, Message
 from app.models.enums import AuthAuditEventType, AuthProvider, ConsentType
-from app.models.plan import Account, Transaction
+from app.models.plan import Account, Transaction, TransactionImport
 from app.models.protect import AuditTrail, RecoveryCase, RecoveryReminder, ScamCheckLog
 from app.models.recurring import RecurringCommitment
 from app.models.subscriptions_networth import (
@@ -382,7 +382,11 @@ async def request_account_deletion(
         await db.execute(delete(Message).where(Message.conversation_id.in_(conv_ids)))
         await db.execute(delete(Conversation).where(Conversation.id.in_(conv_ids)))
 
-    # 2b. Purge sensitive net worth & subscription leak decisions
+    # 2b. Purge sensitive net worth, subscription leak decisions & SMS-sourced transactions
+    await db.execute(delete(Transaction).where(Transaction.user_id == user.id, Transaction.source == "sms"))
+    await db.execute(
+        delete(TransactionImport).where(TransactionImport.user_id == user.id, TransactionImport.source == "sms")
+    )
     await db.execute(delete(NetWorthSnapshot).where(NetWorthSnapshot.user_id == user.id))
     await db.execute(delete(NetWorthItem).where(NetWorthItem.user_id == user.id))
     await db.execute(delete(SubscriptionLeakDecision).where(SubscriptionLeakDecision.user_id == user.id))
