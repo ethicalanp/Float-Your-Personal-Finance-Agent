@@ -195,8 +195,13 @@ All evaluation metrics were calculated via the automated evaluation harness (`ap
     - `AuditTrail`: Hard-deletes metadata audit records where `user_id == current_user.id` and `action == "assistant_chat"`.
   - **Knowledge Endpoint Turns (`/knowledge`)**:
     - Ephemeral `/knowledge` questions do not create persistent conversation rows. They only generate audit logs with action `assistant_chat`. Consequently, deleting `audit_trail` for `assistant_chat` purges all recorded traces of knowledge queries.
-  - **Cross-User Data Isolation**:
-    - Enforced at the SQL query level: `where(Conversation.user_id == user.id)`. Tested via `test_purge_conversations_user_isolation`, proving User A cannot purge User B's conversations.
+- **Cross-User Data Isolation**:
+  - Enforced at the SQL query level: `where(Conversation.user_id == user.id)`. Tested via `test_purge_conversations_user_isolation`, proving User A cannot purge User B's conversations.
+
+### D. User-Scoped Transaction Search (`search_transactions`)
+- **Tenant Isolation & Consent**: Requires active `ai_data_processing` consent (enforced by `AssistantOrchestrator`). Queries only `Transaction.user_id == ctx.user_id`, bounded by a default 180-day window and hard 500-row SQL scan / 25-row output cap.
+- **PII & Untrusted Data Handling**: Reads only `description_cleaned`, `merchant`, and `category` (never raw `description` or account numbers), strips control characters (`[\x00-\x1f\x7f-\x9f]`), runs `mask_pii`, and caps counterparty strings at 80 characters.
+- **Semantic Fallback**: When exact/token matching returns 0 rows, cosine similarity runs in-memory over at most 100 masked passages for the authenticated user only (with an LRU passage cache; never written to shared `knowledge_chunks`). All INR totals are computed deterministically in `Decimal`.
 
 > [!NOTE]
 > **Audit Anonymization Architecture Proposal (For Future Consideration)**:
