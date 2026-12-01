@@ -81,6 +81,19 @@ test.describe("Fullstack Home, Statement Upload, Protect, Borrow & Float.ai Chat
       await scamInput.fill("Urgent KYC blocked click http://evil-kyc.tk share OTP now");
       await checkBtn.click();
       await expect(page.locator("main")).toContainText(/1930|CRITICAL|HIGH/i);
+
+      // Recovery Report Pack flow: create incident -> checklist -> draft -> mark step
+      const recoveryTab = page.getByRole("button", { name: /recovery|report/i }).first();
+      if (await recoveryTab.isVisible()) {
+        await recoveryTab.click();
+        await page.getByRole("button", { name: /Report Incident/i }).click();
+        await page.locator("textarea").last().fill("Unauthorized UPI transfer via QR code");
+        await page.getByRole("button", { name: /Save Case/i }).click();
+        await expect(page.locator("main")).toContainText(/Call 1930/i);
+        await page.getByRole("button", { name: /Bank Complaint Email/i }).click();
+        await expect(page.locator("main")).toContainText(/Send from my email app/i);
+        await page.getByLabel(/Call 1930 National Cybercrime Helpline/i).click();
+      }
       await runBasicA11yAndThemeCheck(page, "/protect");
     } finally {
       await context.close();

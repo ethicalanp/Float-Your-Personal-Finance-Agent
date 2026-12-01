@@ -35,6 +35,7 @@ from app.ai.tools.financial_tools import (
     NotificationsSummaryToolInput,
     PlanStatusToolInput,
     RecoveryCasesToolInput,
+    RecoveryNextStepsInput,
     SipProjectionToolInput,
     SpendingSummaryInput,
     SubscriptionLeaksInput,
@@ -66,6 +67,7 @@ ALLOWED_TOOL_CATALOGUE = {
     "draft_complaint": DraftComplaintInput,
     "get_verified_contacts": GetVerifiedContactsInput,
     "get_recovery_cases": RecoveryCasesToolInput,
+    "get_recovery_next_steps": RecoveryNextStepsInput,
     "search_knowledge": SearchKnowledgeInput,
     "calculate_sip_projection": SipProjectionToolInput,
     "calculate_insurance_gap": InsuranceGapToolInput,
@@ -293,6 +295,8 @@ def create_deterministic_plan(route: RouteClass, query: str) -> OrchestratorPlan
     elif route == RouteClass.PROTECT:
         if any(w in q_lower for w in ("rbi", "rule", "guideline", "zero liability", "ombudsman")):
             tool_calls.append(ToolCallSpec(tool_name="search_knowledge", arguments={"query": query, "top_k": 3}))
+        elif any(w in q_lower for w in ("next step", "recovery step", "what should i do", "recovery progress")):
+            tool_calls.append(ToolCallSpec(tool_name="get_recovery_next_steps", arguments={}))
         elif any(w in q_lower for w in ("recovery case", "my cases", "case status", "കേസ് സ്റ്റാറ്റസ്")):
             tool_calls.append(ToolCallSpec(tool_name="get_recovery_cases", arguments={}))
         elif any(w in q_lower for w in ("helpline", "portal", "contact", "phone", "number", "നമ്പർ")):
