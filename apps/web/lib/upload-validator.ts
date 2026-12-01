@@ -74,6 +74,18 @@ export function validateStatementAllowlist(chunk: Uint8Array): ValidationResult 
         if (!parsed.content.trim()) {
           return { valid: false, error: "Empty content in upload payload." };
         }
+        if (typeof parsed.format === "string" && parsed.format.toLowerCase() === "pdf") {
+          const rawB64 = parsed.content.trim().replace(/^data:[^,]*,/, "");
+          try {
+            const prefix = atob(rawB64.slice(0, 12));
+            if (!prefix.startsWith("%PDF-")) {
+              return { valid: false, error: "Invalid PDF payload: missing %PDF- header." };
+            }
+            return { valid: true, detectedType: "pdf" };
+          } catch {
+            return { valid: false, error: "Invalid base64 encoding in PDF upload payload." };
+          }
+        }
         // Validate internal CSV content
         const contentBytes = new TextEncoder().encode(parsed.content.slice(0, 1024));
         const subCheck = validateTextCsvContent(contentBytes);

@@ -81,6 +81,15 @@ class PayloadTooLargeException(AppException):
         super().__init__(message=message, code="PAYLOAD_TOO_LARGE", status_code=413, details=details)
 
 
+class UnsupportedMediaTypeException(AppException):
+    def __init__(
+        self,
+        message: str = "Unsupported media type",
+        details: list[dict[str, Any]] | None = None,
+    ) -> None:
+        super().__init__(message=message, code="UNSUPPORTED_MEDIA_TYPE", status_code=415, details=details)
+
+
 class ValidationException(AppException):
     def __init__(self, message: str = "Validation error", details: list[dict[str, Any]] | None = None) -> None:
         super().__init__(message=message, code="VALIDATION_ERROR", status_code=400, details=details)
