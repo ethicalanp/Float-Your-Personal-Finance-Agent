@@ -13,7 +13,7 @@ from app.core.errors import ConflictException, ValidationException
 from app.models.borrow import BorrowAssessment
 from app.models.conversations import Conversation, Message
 from app.models.enums import AuthAuditEventType, AuthProvider, ConsentType
-from app.models.plan import Account, Transaction, TransactionImport
+from app.models.plan import Account, MerchantCategoryRule, Transaction, TransactionImport, UserCategory
 from app.models.protect import AuditTrail, RecoveryCase, RecoveryReminder, ScamCheckLog
 from app.models.recurring import RecurringCommitment
 from app.models.subscriptions_networth import (
@@ -214,6 +214,12 @@ async def export_my_data(
     nw_snapshots = (
         (await db.execute(select(NetWorthSnapshot).where(NetWorthSnapshot.user_id == user.id))).scalars().all()
     )
+    user_categories = (await db.execute(select(UserCategory).where(UserCategory.user_id == user.id))).scalars().all()
+    merchant_rules = (
+        (await db.execute(select(MerchantCategoryRule).where(MerchantCategoryRule.user_id == user.id)))
+        .scalars()
+        .all()
+    )
 
     db.add(
         AuditTrail(
@@ -276,9 +282,28 @@ async def export_my_data(
                 "amount": str(t.amount),
                 "transaction_type": t.transaction_type.value,
                 "category": t.category,
+                "source": t.source.value,
+                "channel": t.channel,
                 "transaction_date": t.transaction_date.isoformat(),
             }
             for t in transactions
+        ],
+        "user_categories": [
+            {
+                "id": str(uc.id),
+                "name": uc.name,
+                "bucket": uc.bucket,
+                "is_archived": uc.is_archived,
+            }
+            for uc in user_categories
+        ],
+        "merchant_category_rules": [
+            {
+                "id": str(mr.id),
+                "merchant_display": mr.merchant_display,
+                "category": mr.category,
+            }
+            for mr in merchant_rules
         ],
         "recurring_commitments": [
             {"id": str(r.id), "name": r.name, "is_active": r.is_active} for r in recurring
@@ -392,6 +417,8 @@ async def request_account_deletion(
     await db.execute(delete(SubscriptionLeakDecision).where(SubscriptionLeakDecision.user_id == user.id))
     await db.execute(delete(RecoveryReminder).where(RecoveryReminder.user_id == user.id))
     await db.execute(delete(RecoveryCase).where(RecoveryCase.user_id == user.id))
+    await db.execute(delete(MerchantCategoryRule).where(MerchantCategoryRule.user_id == user.id))
+    await db.execute(delete(UserCategory).where(UserCategory.user_id == user.id))
 
     # 3. Anonymize audit identifiers
     await db.execute(

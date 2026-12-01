@@ -247,3 +247,62 @@ test("FloatApiClient - borrow assess handles rules-v1.0.0 FactorItem shape", asy
   assert.equal(res.positive_factors[0].label, "Healthy Savings Rate");
   assert.ok(res.legal_disclaimer.toLowerCase().includes("indicative readiness"));
 });
+
+test("FloatApiClient - categories, update/delete transaction, and merchant rules", async () => {
+  const calls = [];
+  const mockFetch = async (url, init) => {
+    const u = String(url);
+    calls.push({ url: u, method: init?.method });
+    if (u.endsWith("/api/v1/plan/categories") && init?.method === "GET") {
+      return new Response(
+        JSON.stringify({
+          categories: [{ id: null, name: "Groceries", bucket: "needs", is_custom: false, is_archived: false }],
+          recent: ["Groceries"],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (u.endsWith("/api/v1/plan/categories") && init?.method === "POST") {
+      return new Response(
+        JSON.stringify({ id: "cat-1", name: "Pet Care", bucket: "needs", is_custom: true, is_archived: false }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (u.includes("/api/v1/plan/transactions/tx-1") && init?.method === "PATCH") {
+      return new Response(
+        JSON.stringify({ id: "tx-1", account_id: "acc-1", date: "2026-12-01", amount: 250, transaction_type: "debit", category: "Health", description: "Pharmacy" }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (u.includes("/api/v1/plan/transactions/tx-1") && init?.method === "DELETE") {
+      return new Response(JSON.stringify({ deleted: true, id: "tx-1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (u.endsWith("/api/v1/plan/merchant-rules") && init?.method === "GET") {
+      return new Response(
+        JSON.stringify([{ id: "rule-1", merchant_key: "kaveri", merchant_display: "Kaveri", category: "Groceries", created_at: "2026-12-01" }]),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    return new Response(JSON.stringify({ deleted: true, id: "rule-1" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  const client = new FloatApiClient({ baseUrl: "http://localhost:8000", fetch: mockFetch });
+  const cats = await client.plan.listCategories();
+  assert.equal(cats.recent[0], "Groceries");
+  const createdCat = await client.plan.createCategory({ name: "Pet Care", bucket: "needs" });
+  assert.equal(createdCat.id, "cat-1");
+  const updated = await client.plan.updateTransaction("tx-1", { category: "Health", always_for_merchant: true });
+  assert.equal(updated.category, "Health");
+  const deleted = await client.plan.deleteTransaction("tx-1");
+  assert.equal(deleted.deleted, true);
+  const rules = await client.plan.listMerchantRules();
+  assert.equal(rules[0].merchant_display, "Kaveri");
+  await client.plan.deleteMerchantRule("rule-1");
+  assert.equal(calls.length, 6);
+});

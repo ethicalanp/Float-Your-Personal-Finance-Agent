@@ -1,5 +1,6 @@
 import base64
 import binascii
+import time
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -30,7 +31,7 @@ from app.models.enums import (
     TransactionType,
 )
 from app.models.goals import EmergencyFundConfig, Goal
-from app.models.plan import Account, Transaction, TransactionImport
+from app.models.plan import Account, MerchantCategoryRule, Transaction, TransactionImport, UserCategory
 from app.models.protect import AuditTrail
 from app.models.subscriptions_networth import NetWorthItem, NetWorthSnapshot, SubscriptionLeakDecision
 from app.models.user import User
@@ -52,6 +53,12 @@ from app.services.calculators_service import (
 )
 from app.services.cash_flow import compute_financial_insights, compute_monthly_cash_flow
 from app.services.categorizer import categorize_transaction
+from app.services.category_service import (
+    DEFAULT_CATEGORIES,
+    BucketType,
+    get_user_bucket_map,
+    normalize_merchant_key,
+)
 from app.services.data_sanitizer import mask_sensitive_data
 from app.services.deduplication import compute_transaction_fingerprint
 from app.services.entitlements_service import (
@@ -238,6 +245,10 @@ async def _ingest_parsed_transactions(
         Transaction.normalized_fingerprint.in_(fingerprints),
     )
     seen_fps = set((await db.execute(existing_fp_stmt)).scalars().all())
+    rule_rows = (
+        await db.execute(select(MerchantCategoryRule).where(MerchantCategoryRule.user_id == current_user.id))
+    ).scalars().all()
+    rule_map = {r.merchant_key: r.category for r in rule_rows}
 
     imported: list[dict[str, Any]] = []
     new_tx_objects: list[Transaction] = []
@@ -254,6 +265,11 @@ async def _ingest_parsed_transactions(
         t_type = TransactionType.CREDIT if tx["transaction_type"].lower() == "credit" else TransactionType.DEBIT
         amt_decimal = Decimal(str(tx["amount"]))
 
+        merchant_raw = tx.get("merchant")
+        desc_raw = tx.get("description", "")
+        m_key = normalize_merchant_key(merchant_raw) or normalize_merchant_key(desc_raw)
+        resolved_cat = rule_map.get(m_key, tx.get("category", "Other"))
+
         new_tx_id = uuid.uuid4()
         new_tx = Transaction(
             id=new_tx_id,
@@ -263,11 +279,11 @@ async def _ingest_parsed_transactions(
             transaction_date=tx["date"],
             amount=amt_decimal,
             transaction_type=t_type,
-            category=tx.get("category", "Other"),
-            description=tx.get("description", ""),
+            category=resolved_cat,
+            description=desc_raw,
             description_cleaned=tx.get("description_cleaned", ""),
-            merchant=tx.get("merchant"),
-            normalized_merchant=tx.get("merchant", "").lower() if tx.get("merchant") else None,
+            merchant=merchant_raw,
+            normalized_merchant=merchant_raw.lower() if merchant_raw else None,
             normalized_fingerprint=fp,
             source=source,
         )
@@ -469,24 +485,23 @@ async def list_transactions(
 
     result = await db.execute(query)
     txs = result.scalars().all()
+    bucket_map = await get_user_bucket_map(db, current_user.id)
 
-    return [
-        {
-            "id": str(t.id),
-            "account_id": str(t.account_id),
-            "user_id": str(t.user_id),
-            "date": t.transaction_date.isoformat(),
-            "amount": float(t.amount),
-            "transaction_type": t.transaction_type.value,
-            "category": t.category,
-            "description": t.description,
-            "description_cleaned": t.description_cleaned,
-            "merchant": t.merchant,
-            "is_recurring": t.is_recurring,
-            "source": t.source.value,
-        }
-        for t in txs
-    ]
+    return [_serialize_tx(t, bucket_map=bucket_map) for t in txs]
+
+
+_MANUAL_TX_RATE_WINDOW: dict[str, list[float]] = {}
+_MANUAL_TX_RATE_LIMIT = 120
+
+
+def _enforce_manual_rate_limit(user_id: uuid.UUID) -> None:
+    now = time.monotonic()
+    key = str(user_id)
+    hits = [ts for ts in _MANUAL_TX_RATE_WINDOW.get(key, []) if now - ts < 60.0]
+    if len(hits) >= _MANUAL_TX_RATE_LIMIT:
+        raise BadRequestException("Too many transaction requests. Please wait a moment and try again.")
+    hits.append(now)
+    _MANUAL_TX_RATE_WINDOW[key] = hits
 
 
 class CreateManualTransactionRequest(BaseModel):
@@ -496,10 +511,40 @@ class CreateManualTransactionRequest(BaseModel):
     description: str = Field(..., min_length=1, max_length=300)
     category: str | None = Field(None, max_length=64)
     transaction_date: datetime | None = None
+    payment_mode: Literal["cash", "upi", "card", "other"] = "cash"
+    merchant: str | None = Field(None, max_length=128)
+    always_for_merchant: bool = False
     client_request_id: str | None = Field(None, max_length=64)
 
 
-def _serialize_tx(t: Transaction) -> dict[str, Any]:
+class UpdateTransactionRequest(BaseModel):
+    amount: float | None = Field(None, gt=0, le=10_000_000)
+    transaction_type: Literal["debit", "credit"] | None = None
+    description: str | None = Field(None, min_length=1, max_length=300)
+    category: str | None = Field(None, min_length=1, max_length=64)
+    transaction_date: datetime | None = None
+    payment_mode: Literal["cash", "upi", "card", "other"] | None = None
+    merchant: str | None = Field(None, max_length=128)
+    always_for_merchant: bool = False
+
+
+class CreateCategoryRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=64)
+    bucket: BucketType
+
+
+class UpdateCategoryRequest(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=64)
+    bucket: BucketType | None = None
+    is_archived: bool | None = None
+
+
+def _serialize_tx(t: Transaction, bucket_map: dict[str, str] | None = None) -> dict[str, Any]:
+    bucket = (
+        bucket_map.get((t.category or "").strip().lower(), "wants")
+        if bucket_map is not None
+        else "wants"
+    )
     return {
         "id": str(t.id),
         "account_id": str(t.account_id),
@@ -508,12 +553,58 @@ def _serialize_tx(t: Transaction) -> dict[str, Any]:
         "amount": float(t.amount),
         "transaction_type": t.transaction_type.value,
         "category": t.category,
+        "bucket": bucket,
         "description": t.description,
         "description_cleaned": t.description_cleaned,
         "merchant": t.merchant,
+        "channel": t.channel,
         "is_recurring": t.is_recurring,
         "source": t.source.value,
     }
+
+
+def _validate_tx_date(tx_dt: datetime | None) -> datetime:
+    now_utc = datetime.now(UTC)
+    resolved = tx_dt or now_utc
+    if resolved.tzinfo is None:
+        resolved = resolved.replace(tzinfo=UTC)
+    if resolved > now_utc + timedelta(days=1):
+        raise BadRequestException("Transaction date cannot be more than 1 day in the future.")
+    if resolved < now_utc - timedelta(days=3650):
+        raise BadRequestException("Transaction date cannot be older than 10 years.")
+    return resolved
+
+
+async def _upsert_merchant_rule(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    merchant_raw: str | None,
+    category: str,
+) -> MerchantCategoryRule | None:
+    m_key = normalize_merchant_key(merchant_raw)
+    if not m_key:
+        return None
+    existing = (
+        await db.execute(
+            select(MerchantCategoryRule).where(
+                MerchantCategoryRule.user_id == user_id,
+                MerchantCategoryRule.merchant_key == m_key,
+            )
+        )
+    ).scalar_one_or_none()
+    display = (merchant_raw or "").strip()[:128] or m_key
+    if existing is not None:
+        existing.category = category
+        existing.merchant_display = display
+        return existing
+    rule = MerchantCategoryRule(
+        user_id=user_id,
+        merchant_key=m_key,
+        merchant_display=display,
+        category=category,
+    )
+    db.add(rule)
+    return rule
 
 
 @router.post("/transactions", status_code=201)
@@ -523,22 +614,35 @@ async def create_manual_transaction(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Record a manual cash or in-hand transaction for an owned account."""
+    _enforce_manual_rate_limit(current_user.id)
     account = await _get_owned_account(db, req.account_id, current_user.id)
-
-    now_utc = datetime.now(UTC)
-    tx_dt = req.transaction_date or now_utc
-    if tx_dt.tzinfo is None:
-        tx_dt = tx_dt.replace(tzinfo=UTC)
-    if tx_dt > now_utc + timedelta(days=1):
-        raise BadRequestException("Transaction date cannot be more than 1 day in the future.")
-    if tx_dt < now_utc - timedelta(days=3650):
-        raise BadRequestException("Transaction date cannot be older than 10 years.")
+    tx_dt = _validate_tx_date(req.transaction_date)
 
     # Entitlement hook: resolve active subscription tier without consuming statement upload quota
     await get_effective_subscription(db, current_user.id)
 
-    inferred_cat, merchant = categorize_transaction(req.description, req.transaction_type)
-    category = (req.category or "").strip() or inferred_cat
+    inferred_cat, inferred_merchant = categorize_transaction(req.description, req.transaction_type)
+    final_merchant = (req.merchant or "").strip() or inferred_merchant or req.description.strip()[:128]
+    m_key = normalize_merchant_key(final_merchant)
+
+    explicit_cat = (req.category or "").strip()
+    if explicit_cat:
+        category = explicit_cat
+    else:
+        matched_rule = (
+            (
+                await db.execute(
+                    select(MerchantCategoryRule).where(
+                        MerchantCategoryRule.user_id == current_user.id,
+                        MerchantCategoryRule.merchant_key == m_key,
+                    )
+                )
+            ).scalar_one_or_none()
+            if m_key
+            else None
+        )
+        category = matched_rule.category if matched_rule else inferred_cat
+
     cleaned_desc = mask_sensitive_data(req.description)
     t_type = TransactionType.CREDIT if req.transaction_type == "credit" else TransactionType.DEBIT
     amt_decimal = Decimal(str(round(req.amount, 2)))
@@ -552,6 +656,7 @@ async def create_manual_transaction(
         f"manual:{req_key}" if req_key else f"{req.description}:{uuid.uuid4().hex[:8]}",
     )
 
+    bucket_map = await get_user_bucket_map(db, current_user.id)
     if req_key:
         existing_stmt = select(Transaction).where(
             Transaction.user_id == current_user.id,
@@ -559,7 +664,7 @@ async def create_manual_transaction(
         )
         existing_tx = (await db.execute(existing_stmt)).scalar_one_or_none()
         if existing_tx is not None:
-            return _serialize_tx(existing_tx)
+            return _serialize_tx(existing_tx, bucket_map=bucket_map)
 
     new_tx = Transaction(
         id=uuid.uuid4(),
@@ -571,8 +676,9 @@ async def create_manual_transaction(
         category=category,
         description=req.description.strip(),
         description_cleaned=cleaned_desc,
-        merchant=merchant,
-        normalized_merchant=merchant.lower() if merchant else None,
+        merchant=final_merchant,
+        normalized_merchant=m_key or None,
+        channel=req.payment_mode,
         normalized_fingerprint=fp,
         source=TransactionSource.MANUAL,
     )
@@ -582,10 +688,434 @@ async def create_manual_transaction(
     else:
         account.reported_balance -= amt_decimal
 
+    if req.always_for_merchant and final_merchant:
+        await _upsert_merchant_rule(db, current_user.id, final_merchant, category)
+
+    db.add(
+        AuditTrail(
+            user_id=current_user.id,
+            actor=AuditActor.USER,
+            action="create_manual_transaction",
+            resource_type="transaction",
+            resource_id=str(new_tx.id),
+            metadata_json={"source": "manual", "channel": req.payment_mode, "category": category},
+        )
+    )
+
     await db.commit()
     await db.refresh(new_tx)
 
-    return _serialize_tx(new_tx)
+    return _serialize_tx(new_tx, bucket_map=bucket_map)
+
+
+@router.patch("/transactions/{tx_id}")
+async def update_transaction(
+    tx_id: str,
+    req: UpdateTransactionRequest,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Edit a manual transaction or re-categorize any transaction (optionally saving a merchant rule)."""
+    _enforce_manual_rate_limit(current_user.id)
+    try:
+        tx_uuid = uuid.UUID(tx_id)
+    except ValueError as err:
+        raise NotFoundException("Transaction not found.") from err
+
+    tx = (
+        await db.execute(select(Transaction).where(Transaction.id == tx_uuid, Transaction.user_id == current_user.id))
+    ).scalar_one_or_none()
+    if tx is None:
+        raise NotFoundException("Transaction not found.")
+
+    is_manual = tx.source == TransactionSource.MANUAL
+    has_non_category_edit = any(
+        val is not None
+        for val in (
+            req.amount,
+            req.transaction_type,
+            req.description,
+            req.transaction_date,
+            req.payment_mode,
+            req.merchant,
+        )
+    )
+    if not is_manual and has_non_category_edit:
+        raise BadRequestException(
+            "Only manual transactions can be edited; statement and SMS transactions can only be re-categorized."
+        )
+
+    if is_manual:
+        account = await _get_owned_account(db, str(tx.account_id), current_user.id)
+        old_signed = tx.amount if tx.transaction_type == TransactionType.CREDIT else -tx.amount
+
+        if req.amount is not None:
+            tx.amount = Decimal(str(round(req.amount, 2)))
+        if req.transaction_type is not None:
+            tx.transaction_type = (
+                TransactionType.CREDIT if req.transaction_type == "credit" else TransactionType.DEBIT
+            )
+        if req.description is not None:
+            tx.description = req.description.strip()
+            tx.description_cleaned = mask_sensitive_data(req.description)
+        if req.transaction_date is not None:
+            tx.transaction_date = _validate_tx_date(req.transaction_date)
+        if req.payment_mode is not None:
+            tx.channel = req.payment_mode
+        if req.merchant is not None:
+            m_clean = req.merchant.strip()
+            tx.merchant = m_clean or None
+            tx.normalized_merchant = normalize_merchant_key(m_clean) or None
+
+        new_signed = tx.amount if tx.transaction_type == TransactionType.CREDIT else -tx.amount
+        account.reported_balance += new_signed - old_signed
+
+    if req.category is not None:
+        tx.category = req.category.strip()
+
+    if req.always_for_merchant:
+        target_merchant = tx.merchant or tx.description_cleaned or tx.description
+        await _upsert_merchant_rule(db, current_user.id, target_merchant, tx.category)
+
+    db.add(
+        AuditTrail(
+            user_id=current_user.id,
+            actor=AuditActor.USER,
+            action="update_transaction",
+            resource_type="transaction",
+            resource_id=str(tx.id),
+            metadata_json={"source": tx.source.value, "category": tx.category, "always_rule": req.always_for_merchant},
+        )
+    )
+
+    await db.commit()
+    await db.refresh(tx)
+    bucket_map = await get_user_bucket_map(db, current_user.id)
+    return _serialize_tx(tx, bucket_map=bucket_map)
+
+
+@router.delete("/transactions/{tx_id}")
+async def delete_manual_transaction(
+    tx_id: str,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Delete a manual transaction and reverse its balance impact."""
+    _enforce_manual_rate_limit(current_user.id)
+    try:
+        tx_uuid = uuid.UUID(tx_id)
+    except ValueError as err:
+        raise NotFoundException("Transaction not found.") from err
+
+    tx = (
+        await db.execute(select(Transaction).where(Transaction.id == tx_uuid, Transaction.user_id == current_user.id))
+    ).scalar_one_or_none()
+    if tx is None:
+        raise NotFoundException("Transaction not found.")
+
+    if tx.source != TransactionSource.MANUAL:
+        raise BadRequestException("Only manual transactions can be deleted.")
+
+    account = await _get_owned_account(db, str(tx.account_id), current_user.id)
+    if tx.transaction_type == TransactionType.CREDIT:
+        account.reported_balance -= tx.amount
+    else:
+        account.reported_balance += tx.amount
+
+    await db.delete(tx)
+    db.add(
+        AuditTrail(
+            user_id=current_user.id,
+            actor=AuditActor.USER,
+            action="delete_manual_transaction",
+            resource_type="transaction",
+            resource_id=str(tx_uuid),
+            metadata_json={"source": "manual"},
+        )
+    )
+    await db.commit()
+    return {"deleted": True, "id": str(tx_uuid)}
+
+
+@router.get("/categories")
+async def list_categories(
+    include_archived: bool = False,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """List default and custom user categories with recent-first ordering."""
+    custom_stmt = select(UserCategory).where(UserCategory.user_id == current_user.id)
+    if not include_archived:
+        custom_stmt = custom_stmt.where(UserCategory.is_archived.is_(False))
+    custom_rows = (await db.execute(custom_stmt.order_by(UserCategory.name.asc()))).scalars().all()
+
+    items: list[dict[str, Any]] = [
+        {"id": None, "name": d["name"], "bucket": d["bucket"], "is_custom": False, "is_archived": False}
+        for d in DEFAULT_CATEGORIES
+    ]
+    by_norm = {d["name"].strip().lower(): i for i, d in enumerate(items)}
+    for uc in custom_rows:
+        entry = {
+            "id": str(uc.id),
+            "name": uc.name,
+            "bucket": uc.bucket,
+            "is_custom": True,
+            "is_archived": uc.is_archived,
+        }
+        if uc.name_normalized in by_norm:
+            items[by_norm[uc.name_normalized]] = entry
+        else:
+            items.append(entry)
+
+    recent_tx_rows = (
+        await db.execute(
+            select(Transaction.category)
+            .where(Transaction.user_id == current_user.id)
+            .order_by(Transaction.transaction_date.desc())
+            .limit(40)
+        )
+    ).scalars().all()
+    recent: list[str] = []
+    seen_recent: set[str] = set()
+    for cat_name in recent_tx_rows:
+        norm = (cat_name or "").strip().lower()
+        if norm and norm not in seen_recent:
+            seen_recent.add(norm)
+            recent.append(cat_name.strip())
+
+    return {"categories": items, "recent": recent}
+
+
+@router.post("/categories", status_code=201)
+async def create_custom_category(
+    req: CreateCategoryRequest,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Create a custom user category mapped to a bucket (needs/wants/savings/income)."""
+    clean_name = " ".join(req.name.strip().split())
+    if not clean_name:
+        raise BadRequestException("Category name cannot be empty.")
+    norm = clean_name.lower()
+
+    if any(d["name"].strip().lower() == norm for d in DEFAULT_CATEGORIES):
+        raise ConflictException("A default category with this name already exists.")
+
+    existing = (
+        await db.execute(
+            select(UserCategory).where(
+                UserCategory.user_id == current_user.id,
+                UserCategory.name_normalized == norm,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        if existing.is_archived:
+            existing.is_archived = False
+            existing.name = clean_name
+            existing.bucket = req.bucket
+            await db.commit()
+            await db.refresh(existing)
+            return {
+                "id": str(existing.id),
+                "name": existing.name,
+                "bucket": existing.bucket,
+                "is_custom": True,
+                "is_archived": existing.is_archived,
+            }
+        raise ConflictException("Category already exists.")
+
+    uc = UserCategory(
+        user_id=current_user.id,
+        name=clean_name,
+        name_normalized=norm,
+        bucket=req.bucket,
+    )
+    db.add(uc)
+    db.add(
+        AuditTrail(
+            user_id=current_user.id,
+            actor=AuditActor.USER,
+            action="create_custom_category",
+            resource_type="user_category",
+            resource_id=norm,
+            metadata_json={"bucket": req.bucket},
+        )
+    )
+    await db.commit()
+    await db.refresh(uc)
+    return {
+        "id": str(uc.id),
+        "name": uc.name,
+        "bucket": uc.bucket,
+        "is_custom": True,
+        "is_archived": uc.is_archived,
+    }
+
+
+@router.patch("/categories/{category_id}")
+async def update_custom_category(
+    category_id: str,
+    req: UpdateCategoryRequest,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Rename, re-bucket, or archive a user's custom category."""
+    try:
+        cat_uuid = uuid.UUID(category_id)
+    except ValueError as err:
+        raise NotFoundException("Category not found.") from err
+
+    uc = (
+        await db.execute(
+            select(UserCategory).where(UserCategory.id == cat_uuid, UserCategory.user_id == current_user.id)
+        )
+    ).scalar_one_or_none()
+    if uc is None:
+        raise NotFoundException("Category not found.")
+
+    if req.name is not None:
+        clean_name = " ".join(req.name.strip().split())
+        if not clean_name:
+            raise BadRequestException("Category name cannot be empty.")
+        norm = clean_name.lower()
+        if any(d["name"].strip().lower() == norm for d in DEFAULT_CATEGORIES):
+            raise ConflictException("A default category with this name already exists.")
+        dup = (
+            await db.execute(
+                select(UserCategory).where(
+                    UserCategory.user_id == current_user.id,
+                    UserCategory.name_normalized == norm,
+                    UserCategory.id != uc.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if dup is not None:
+            raise ConflictException("Another category with this name already exists.")
+        uc.name = clean_name
+        uc.name_normalized = norm
+
+    if req.bucket is not None:
+        uc.bucket = req.bucket
+    if req.is_archived is not None:
+        uc.is_archived = req.is_archived
+
+    db.add(
+        AuditTrail(
+            user_id=current_user.id,
+            actor=AuditActor.USER,
+            action="update_custom_category",
+            resource_type="user_category",
+            resource_id=str(uc.id),
+            metadata_json={"bucket": uc.bucket, "is_archived": uc.is_archived},
+        )
+    )
+    await db.commit()
+    await db.refresh(uc)
+    return {
+        "id": str(uc.id),
+        "name": uc.name,
+        "bucket": uc.bucket,
+        "is_custom": True,
+        "is_archived": uc.is_archived,
+    }
+
+
+@router.delete("/categories/{category_id}")
+async def archive_custom_category(
+    category_id: str,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Archive a custom category (cross-user returns 404)."""
+    try:
+        cat_uuid = uuid.UUID(category_id)
+    except ValueError as err:
+        raise NotFoundException("Category not found.") from err
+
+    uc = (
+        await db.execute(
+            select(UserCategory).where(UserCategory.id == cat_uuid, UserCategory.user_id == current_user.id)
+        )
+    ).scalar_one_or_none()
+    if uc is None:
+        raise NotFoundException("Category not found.")
+
+    uc.is_archived = True
+    db.add(
+        AuditTrail(
+            user_id=current_user.id,
+            actor=AuditActor.USER,
+            action="archive_custom_category",
+            resource_type="user_category",
+            resource_id=str(uc.id),
+            metadata_json={"is_archived": True},
+        )
+    )
+    await db.commit()
+    return {"archived": True, "id": str(uc.id)}
+
+
+@router.get("/merchant-rules")
+async def list_merchant_rules(
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    """List the user's deterministic merchant-to-category rules."""
+    rows = (
+        await db.execute(
+            select(MerchantCategoryRule)
+            .where(MerchantCategoryRule.user_id == current_user.id)
+            .order_by(MerchantCategoryRule.updated_at.desc())
+        )
+    ).scalars().all()
+    return [
+        {
+            "id": str(r.id),
+            "merchant_key": r.merchant_key,
+            "merchant_display": r.merchant_display,
+            "category": r.category,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@router.delete("/merchant-rules/{rule_id}")
+async def delete_merchant_rule(
+    rule_id: str,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Delete a user's merchant-to-category rule (cross-user returns 404)."""
+    try:
+        rule_uuid = uuid.UUID(rule_id)
+    except ValueError as err:
+        raise NotFoundException("Merchant rule not found.") from err
+
+    rule = (
+        await db.execute(
+            select(MerchantCategoryRule).where(
+                MerchantCategoryRule.id == rule_uuid, MerchantCategoryRule.user_id == current_user.id
+            )
+        )
+    ).scalar_one_or_none()
+    if rule is None:
+        raise NotFoundException("Merchant rule not found.")
+
+    await db.delete(rule)
+    db.add(
+        AuditTrail(
+            user_id=current_user.id,
+            actor=AuditActor.USER,
+            action="delete_merchant_rule",
+            resource_type="merchant_category_rule",
+            resource_id=str(rule_uuid),
+            metadata_json={"deleted": True},
+        )
+    )
+    await db.commit()
+    return {"deleted": True, "id": str(rule_uuid)}
 
 
 @router.get("/cash-flow")

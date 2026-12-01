@@ -11,11 +11,14 @@ import type {
   BudgetPlanOverviewResponse,
   BudgetPlanUpsertRequest,
   CashFlowSummary,
+  CategoriesListResponse,
+  CategoryTaxonomyItem,
   CheckoutResponse,
   ConsentResponse,
   ConsentUpdateRequest,
   ConversationPurgeResponse,
   CreateAccountRequest,
+  CreateCategoryRequest,
   CreateGoalRequest,
   CreateManualTransactionRequest,
   CreateNetWorthItemRequest,
@@ -32,6 +35,7 @@ import type {
   KnowledgeAnswerResponse,
   KnowledgeQuestionRequest,
   LoginRequest,
+  MerchantCategoryRule,
   NetWorthOverviewResponse,
   RecoveryCaseCreateRequest,
   RecoveryCaseResponse,
@@ -57,10 +61,12 @@ import type {
   TaxCompareRequest,
   TaxComparisonResponse,
   TransactionRecord,
+  UpdateCategoryRequest,
   UpdateCommitmentRequest,
   UpdateEmergencyFundRequest,
   UpdateGoalRequest,
   UpdateNetWorthItemRequest,
+  UpdateTransactionRequest,
   UploadStatementRequest,
   UserProfileResponse,
   VerifiedContact,
@@ -309,6 +315,48 @@ export class FloatApiClient {
       this.request<TransactionRecord>("/api/v1/plan/transactions", {
         method: "POST",
         body: JSON.stringify(data),
+      }),
+
+    updateTransaction: (txId: string, data: UpdateTransactionRequest): Promise<TransactionRecord> =>
+      this.request<TransactionRecord>(`/api/v1/plan/transactions/${encodeURIComponent(txId)}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+
+    deleteTransaction: (txId: string): Promise<{ deleted: boolean; id: string }> =>
+      this.request<{ deleted: boolean; id: string }>(`/api/v1/plan/transactions/${encodeURIComponent(txId)}`, {
+        method: "DELETE",
+      }),
+
+    listCategories: (includeArchived = false): Promise<CategoriesListResponse> =>
+      this.request<CategoriesListResponse>(
+        `/api/v1/plan/categories${includeArchived ? "?include_archived=true" : ""}`,
+        { method: "GET" }
+      ),
+
+    createCategory: (data: CreateCategoryRequest): Promise<CategoryTaxonomyItem> =>
+      this.request<CategoryTaxonomyItem>("/api/v1/plan/categories", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+
+    updateCategory: (categoryId: string, data: UpdateCategoryRequest): Promise<CategoryTaxonomyItem> =>
+      this.request<CategoryTaxonomyItem>(`/api/v1/plan/categories/${encodeURIComponent(categoryId)}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+
+    archiveCategory: (categoryId: string): Promise<{ archived: boolean; id: string }> =>
+      this.request<{ archived: boolean; id: string }>(`/api/v1/plan/categories/${encodeURIComponent(categoryId)}`, {
+        method: "DELETE",
+      }),
+
+    listMerchantRules: (): Promise<MerchantCategoryRule[]> =>
+      this.request<MerchantCategoryRule[]>("/api/v1/plan/merchant-rules", { method: "GET" }),
+
+    deleteMerchantRule: (ruleId: string): Promise<{ deleted: boolean; id: string }> =>
+      this.request<{ deleted: boolean; id: string }>(`/api/v1/plan/merchant-rules/${encodeURIComponent(ruleId)}`, {
+        method: "DELETE",
       }),
 
     getBudget: (month?: string): Promise<BudgetPlanOverviewResponse> =>
