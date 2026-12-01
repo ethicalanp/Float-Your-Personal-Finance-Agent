@@ -3,11 +3,16 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { CalendarPlus, ShieldAlert, Sparkles, Upload } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SHADOWS, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
-import type { BillRemindersResponse, HealthScoreResponse, NetWorthOverviewResponse } from "@float/api-client";
+import type {
+  BillRemindersResponse,
+  HealthScoreResponse,
+  NetWorthOverviewResponse,
+} from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { formatINR, formatISTDate, getGreetingKey } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
+import { autoSyncSmsInBackground, type AutoSmsSyncResult } from "@/lib/sms-sync";
 import { WaterlineHero } from "@/components/WaterlineHero";
 import { MoneyWeatherCard } from "@/components/MoneyWeatherCard";
 import { Card, EmptyState, Screen, ScreenHeader, SectionTitle, Sheet, Skeleton } from "@/components/ui";
@@ -21,6 +26,7 @@ export default function HomeScreen() {
   const [health, setHealth] = useState<HealthScoreResponse | null>(null);
   const [netWorth, setNetWorth] = useState<NetWorthOverviewResponse | null>(null);
   const [dueSoon, setDueSoon] = useState<BillRemindersResponse | null>(null);
+  const [smsAutoStatus, setSmsAutoStatus] = useState<AutoSmsSyncResult | null>(null);
   const [budgetPct, setBudgetPct] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState<"waterline" | "notifications" | null>(null);
 
@@ -32,6 +38,9 @@ export default function HomeScreen() {
     else setLoading(true);
     setErrorMsg(null);
     try {
+      const smsSync = await autoSyncSmsInBackground().catch(() => null);
+      if (smsSync) setSmsAutoStatus(smsSync);
+
       const api = getMobileApiClient();
       const errors: unknown[] = [];
       const catchErr = (err: unknown) => {
@@ -68,7 +77,9 @@ export default function HomeScreen() {
     const id = setTimeout(() => {
       void loadHome(false);
     }, 0);
-    return () => clearTimeout(id);
+    return () => {
+      clearTimeout(id);
+    };
   }, [loadHome]);
 
   const greeting = t.greetings[getGreetingKey()];
@@ -189,6 +200,28 @@ export default function HomeScreen() {
                 </View>
               ))
             )}
+          </Card>
+
+          <Card>
+            <View style={styles.dueRow}>
+              <SectionTitle>SMS Auto-Sync</SectionTitle>
+              <Pressable onPress={() => router.push("/sms-scan")} accessibilityRole="button">
+                <Text style={{ color: palette.accent, fontSize: 12, fontFamily: fontSemiBold }}>
+                  {smsAutoStatus?.status === "synced"
+                    ? "SMS Auto-Sync On"
+                    : smsAutoStatus?.status === "paused"
+                      ? "SMS Paused"
+                      : smsAutoStatus?.status === "no_permission"
+                        ? "Enable SMS"
+                        : "Scan SMS"}
+                </Text>
+              </Pressable>
+            </View>
+            <EmptyState
+              title="Bank SMS tracking"
+              body="Bank SMS alerts on Android are parsed on-device when you open or refresh Home."
+              mascotState="idle"
+            />
           </Card>
         </>
       )}
