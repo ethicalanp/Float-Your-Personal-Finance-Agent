@@ -1,7 +1,7 @@
 import base64
 import binascii
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -51,9 +51,13 @@ from app.services.calculators_service import (
     compare_tax_regimes,
 )
 from app.services.cash_flow import compute_financial_insights, compute_monthly_cash_flow
+from app.services.categorizer import categorize_transaction
+from app.services.data_sanitizer import mask_sensitive_data
+from app.services.deduplication import compute_transaction_fingerprint
 from app.services.entitlements_service import (
     consume_metered_quota,
     enforce_entity_limit,
+    get_effective_subscription,
     require_premium_feature,
 )
 from app.services.goals_service import (
@@ -479,6 +483,105 @@ async def list_transactions(
         }
         for t in txs
     ]
+
+
+class CreateManualTransactionRequest(BaseModel):
+    account_id: str
+    amount: float = Field(..., gt=0, le=10_000_000)
+    transaction_type: Literal["debit", "credit"] = "debit"
+    description: str = Field(..., min_length=1, max_length=300)
+    category: str | None = Field(None, max_length=64)
+    transaction_date: datetime | None = None
+    client_request_id: str | None = Field(None, max_length=64)
+
+
+def _serialize_tx(t: Transaction) -> dict[str, Any]:
+    return {
+        "id": str(t.id),
+        "account_id": str(t.account_id),
+        "user_id": str(t.user_id),
+        "date": t.transaction_date.isoformat(),
+        "amount": float(t.amount),
+        "transaction_type": t.transaction_type.value,
+        "category": t.category,
+        "description": t.description,
+        "description_cleaned": t.description_cleaned,
+        "merchant": t.merchant,
+        "is_recurring": t.is_recurring,
+        "source": t.source.value,
+    }
+
+
+@router.post("/transactions", status_code=201)
+async def create_manual_transaction(
+    req: CreateManualTransactionRequest,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Record a manual cash or in-hand transaction for an owned account."""
+    account = await _get_owned_account(db, req.account_id, current_user.id)
+
+    now_utc = datetime.now(UTC)
+    tx_dt = req.transaction_date or now_utc
+    if tx_dt.tzinfo is None:
+        tx_dt = tx_dt.replace(tzinfo=UTC)
+    if tx_dt > now_utc + timedelta(days=1):
+        raise BadRequestException("Transaction date cannot be more than 1 day in the future.")
+    if tx_dt < now_utc - timedelta(days=3650):
+        raise BadRequestException("Transaction date cannot be older than 10 years.")
+
+    # Entitlement hook: resolve active subscription tier without consuming statement upload quota
+    await get_effective_subscription(db, current_user.id)
+
+    inferred_cat, merchant = categorize_transaction(req.description, req.transaction_type)
+    category = (req.category or "").strip() or inferred_cat
+    cleaned_desc = mask_sensitive_data(req.description)
+    t_type = TransactionType.CREDIT if req.transaction_type == "credit" else TransactionType.DEBIT
+    amt_decimal = Decimal(str(round(req.amount, 2)))
+
+    req_key = (req.client_request_id or "").strip()
+    fp = compute_transaction_fingerprint(
+        str(account.id),
+        tx_dt,
+        float(amt_decimal),
+        req.transaction_type,
+        f"manual:{req_key}" if req_key else f"{req.description}:{uuid.uuid4().hex[:8]}",
+    )
+
+    if req_key:
+        existing_stmt = select(Transaction).where(
+            Transaction.user_id == current_user.id,
+            Transaction.normalized_fingerprint == fp,
+        )
+        existing_tx = (await db.execute(existing_stmt)).scalar_one_or_none()
+        if existing_tx is not None:
+            return _serialize_tx(existing_tx)
+
+    new_tx = Transaction(
+        id=uuid.uuid4(),
+        user_id=current_user.id,
+        account_id=account.id,
+        transaction_date=tx_dt,
+        amount=amt_decimal,
+        transaction_type=t_type,
+        category=category,
+        description=req.description.strip(),
+        description_cleaned=cleaned_desc,
+        merchant=merchant,
+        normalized_merchant=merchant.lower() if merchant else None,
+        normalized_fingerprint=fp,
+        source=TransactionSource.MANUAL,
+    )
+    db.add(new_tx)
+    if t_type == TransactionType.CREDIT:
+        account.reported_balance += amt_decimal
+    else:
+        account.reported_balance -= amt_decimal
+
+    await db.commit()
+    await db.refresh(new_tx)
+
+    return _serialize_tx(new_tx)
 
 
 @router.get("/cash-flow")
