@@ -29,6 +29,7 @@ from app.db.session import Base
 from app.models.borrow import BorrowAssessment
 from app.models.enums import ReadinessBand, TransactionSource, TransactionType
 from app.models.plan import Account, Transaction, TransactionImport
+from app.models.protect import RecoveryCase, RecoveryReminder, ScamCheckLog
 from app.models.recurring import RecurringCommitment
 from app.models.user import User
 
@@ -53,6 +54,9 @@ async def db_session():
                     Transaction.__table__,
                     RecurringCommitment.__table__,
                     BorrowAssessment.__table__,
+                    ScamCheckLog.__table__,
+                    RecoveryCase.__table__,
+                    RecoveryReminder.__table__,
                 ],
             )
         )
@@ -578,6 +582,56 @@ async def test_executor_enforces_budget_limits(
     with pytest.raises(ToolError) as exc_info:
         await executor.execute("get_borrow_readiness", {}, ctx, budget=budget)
     assert exc_info.value.code == "limit_exceeded"
+
+
+async def test_reminders_frozen_clock_and_recovery_next_steps_tool(
+    db_session: AsyncSession,
+    test_user_id: uuid.UUID,
+    other_user_id: uuid.UUID,
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.protect import RecoveryCase
+    from app.services.recovery_service import dispatch_due_recovery_reminders, schedule_recovery_reminders
+
+    t0 = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    case = RecoveryCase(
+        user_id=test_user_id,
+        scam_type="upi_fraud",
+        amount_lost=1000,
+        platform="UPI",
+        channel="UPI",
+        incident_summary_masked="Test incident",
+        reminders_enabled=True,
+        steps_completed=[{"step": "call_1930", "title": "Call 1930", "status": "pending", "completed_at": None}],
+    )
+    db_session.add(case)
+    await db_session.flush()
+    await schedule_recovery_reminders(db_session, case, now=t0)
+    await db_session.commit()
+
+    before = await dispatch_due_recovery_reminders(db_session, test_user_id, now=t0 + timedelta(hours=12))
+    assert all(r["sent_at"] is None for r in before)
+
+    at_25h = await dispatch_due_recovery_reminders(db_session, test_user_id, now=t0 + timedelta(hours=25))
+    sent_keys = [r["milestone_key"] for r in at_25h if r["sent_at"] is not None]
+    assert sent_keys == ["24h"]
+
+    executor = ToolExecutor()
+    res_owner = await executor.execute(
+        "get_recovery_next_steps", {}, ToolContext(user_id=test_user_id, request_id="r1", session=db_session)
+    )
+    assert res_owner.ok
+    assert res_owner.data["has_active_case"] is True
+    assert res_owner.data["next_step_id"] == "call_1930"
+
+    res_other = await executor.execute(
+        "get_recovery_next_steps",
+        {"case_id": str(case.id)},
+        ToolContext(user_id=other_user_id, request_id="r2", session=db_session),
+    )
+    assert res_other.ok
+    assert res_other.data["has_active_case"] is False
 
 
 async def test_search_transactions_isolates_user_and_filters(

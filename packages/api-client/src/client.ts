@@ -22,6 +22,7 @@ import type {
   DeclareCommitmentRequest,
   EmergencyFundResponse,
   EntitlementsResponse,
+  GenerateCaseDraftRequest,
   GoalsOverviewResponse,
   HealthInsuranceFlagRequest,
   HealthScoreResponse,
@@ -35,6 +36,8 @@ import type {
   RecoveryCaseCreateRequest,
   RecoveryCaseResponse,
   RecoveryCaseUpdateRequest,
+  RecoveryDraftResponse,
+  RecoveryReminderItem,
   RecurringCommitmentItem,
   RecurringSuggestionItem,
   RegisterRequest,
@@ -491,6 +494,11 @@ export class FloatApiClient {
         method: "GET",
       }),
 
+    getRecoveryCase: (id: string): Promise<RecoveryCaseResponse> =>
+      this.request<RecoveryCaseResponse>(`/api/v1/protect/recovery-cases/${id}`, {
+        method: "GET",
+      }),
+
     createRecoveryCase: (data: RecoveryCaseCreateRequest): Promise<RecoveryCaseResponse> =>
       this.request<RecoveryCaseResponse>("/api/v1/protect/recovery-cases", {
         method: "POST",
@@ -503,13 +511,29 @@ export class FloatApiClient {
         body: JSON.stringify(data),
       }),
 
+    generateRecoveryDraft: (id: string, data: GenerateCaseDraftRequest): Promise<RecoveryDraftResponse> =>
+      this.request<RecoveryDraftResponse>(`/api/v1/protect/recovery-cases/${id}/drafts`, {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+
+    listRecoveryReminders: (): Promise<RecoveryReminderItem[]> =>
+      this.request<RecoveryReminderItem[]>("/api/v1/protect/recovery-reminders", {
+        method: "GET",
+      }),
+
+    markRecoveryReminderRead: (reminderId: string): Promise<{ id: string; is_read: boolean }> =>
+      this.request<{ id: string; is_read: boolean }>(`/api/v1/protect/recovery-reminders/${reminderId}/read`, {
+        method: "POST",
+      }),
+
     getVerifiedContacts: (): Promise<VerifiedContact[]> =>
       this.request<VerifiedContact[]>("/api/v1/protect/verified-contacts", {
         method: "GET",
       }),
 
     searchVerifiedContacts: (query: string): Promise<VerifiedContact[]> =>
-      this.request<VerifiedContact[]>(`/api/v1/protect/verified-contacts/search?q=${encodeURIComponent(query)}`, {
+      this.request<VerifiedContact[]>(`/api/v1/protect/verified-contacts?query=${encodeURIComponent(query)}`, {
         method: "GET",
       }),
   };

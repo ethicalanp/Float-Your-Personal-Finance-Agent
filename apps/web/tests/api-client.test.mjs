@@ -92,6 +92,81 @@ test("FloatApiClient - protect scam check method", async () => {
   assert.ok(result.analysis.recommendations[0].includes("1930"));
 });
 
+test("FloatApiClient - recovery report pack create, draft, update, and reminders", async () => {
+  const mockFetch = async (url, init) => {
+    const u = String(url);
+    if (u.includes("/recovery-cases/case-1/drafts")) {
+      return new Response(
+        JSON.stringify({
+          draft_kind: "bank_email",
+          language: "en",
+          needs_review: false,
+          subject: "Fraud Report",
+          body: "Request investigation and reversal as per applicable RBI guidelines.",
+          recipient_email: "report.phishing@hdfcbank.com",
+          verified_contact: { institution: "HDFC Bank", matched: true },
+          portal_url: "https://cybercrime.gov.in",
+          helpline: "1930",
+          mailto_url: "mailto:report.phishing@hdfcbank.com?subject=Fraud%20Report&body=Test",
+          mailto_truncated: false,
+          missing_fields: [],
+          generated_at: "2026-12-01T10:00:00Z",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (u.includes("/recovery-reminders")) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: "rem-1",
+            case_id: "case-1",
+            milestone_key: "24h",
+            scheduled_for: "2026-12-02T10:00:00Z",
+            sent_at: null,
+            is_read: false,
+            title: "24h Follow-Up",
+            body: "Check NCRP ack.",
+          },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (u.includes("/recovery-cases") && init.method === "POST") {
+      return new Response(
+        JSON.stringify({
+          id: "case-1",
+          user_id: "u1",
+          scam_type: "upi_fraud",
+          amount_lost: 5000,
+          status: "reported",
+          next_step: { step: "call_1930", title: "Call 1930 National Cybercrime Helpline" },
+          progress: { completed: 0, total: 5 },
+          created_at: "2026-12-01T10:00:00Z",
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+
+  const client = new FloatApiClient({ baseUrl: "http://localhost:8000", fetch: mockFetch });
+  const created = await client.protect.createRecoveryCase({
+    scam_type: "upi_fraud",
+    amount_lost: 5000,
+    bank_name: "HDFC Bank",
+    incident_summary: "QR scam",
+  });
+  assert.equal(created.next_step?.step, "call_1930");
+
+  const draft = await client.protect.generateRecoveryDraft("case-1", { draft_kind: "bank_email", language: "en" });
+  assert.equal(draft.recipient_email, "report.phishing@hdfcbank.com");
+  assert.equal(draft.needs_review, false);
+
+  const rems = await client.protect.listRecoveryReminders();
+  assert.equal(rems.length, 1);
+});
+
 test("FloatApiClient - createTransaction and listTransactions", async () => {
   let capturedBody = null;
   const mockFetch = async (url, init) => {

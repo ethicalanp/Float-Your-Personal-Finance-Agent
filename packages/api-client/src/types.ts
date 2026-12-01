@@ -242,27 +242,50 @@ export interface ScamCheckRequest {
   language_hint?: "en" | "ml" | "manglish";
 }
 
+export interface ScamIndicator {
+  category: string;
+  weight: number;
+  matched_patterns: string[];
+  explanation: string;
+}
+
 export interface ScamAnalysis {
   is_scam: boolean;
-  risk_tier: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  risk_tier: "SAFE" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | string;
   risk_score: number;
-  reasons: string[];
-  recommendations: string[];
-  detected_patterns: string[];
+  summary?: string;
+  reasons?: string[];
+  detected_indicators?: ScamIndicator[];
+  recommendations?: string[];
+  detected_patterns?: string[];
   helpline_contact?: string;
 }
 
 export interface ScamCheckResponse {
-  status: string;
+  status?: string;
+  check_id?: string;
   analysis: ScamAnalysis;
 }
 
+export interface RecoveryChecklistStep {
+  step: string;
+  title: string;
+  status: "pending" | "completed" | string;
+  completed_at?: string | null;
+}
+
 export interface RecoveryCaseCreateRequest {
-  scam_type: string;
+  scam_type: "phishing" | "upi_fraud" | "card_fraud" | "loan_app" | "other" | string;
   amount_lost?: number;
+  incident_date?: string;
   platform?: string;
-  incident_summary: string;
+  channel?: string;
   bank_name?: string;
+  transaction_reference?: string;
+  beneficiary_vpa_or_account?: string;
+  notes?: string;
+  reminders_enabled?: boolean;
+  incident_summary: string;
 }
 
 export interface RecoveryCaseResponse {
@@ -270,22 +293,80 @@ export interface RecoveryCaseResponse {
   user_id: string;
   scam_type: string;
   amount_lost?: number;
+  incident_date?: string;
   platform?: string;
+  channel?: string;
+  bank_name?: string | null;
+  transaction_reference?: string | null;
+  beneficiary_masked?: string | null;
+  ncrp_ack_number?: string | null;
+  bank_complaint_ref?: string | null;
+  fir_number?: string | null;
+  notes_masked?: string | null;
+  reminders_enabled?: boolean;
   status: "reported" | "in_progress" | "resolved" | string;
-  incident_summary: string;
+  incident_summary?: string;
+  incident_summary_masked?: string;
   created_at: string;
-  checklist?: Array<{
-    step: number;
-    title: string;
-    description: string;
-    completed: boolean;
-    priority: "CRITICAL" | "HIGH" | "MEDIUM";
-  }>;
+  updated_at?: string;
+  checklist?: RecoveryChecklistStep[];
+  next_step?: { step: string; title: string } | null;
+  progress?: { completed: number; total: number };
+  verified_bank_contact?: {
+    institution: string;
+    toll_free_number?: string;
+    fraud_reporting_email?: string | null;
+    website?: string;
+    source_url?: string;
+    last_verified_at?: string;
+    fallback_notice?: string;
+    matched?: boolean;
+  };
 }
 
 export interface RecoveryCaseUpdateRequest {
   status?: "reported" | "in_progress" | "resolved";
+  completed_step?: string;
+  uncomplete_step?: string;
+  ncrp_ack_number?: string;
+  bank_complaint_ref?: string;
+  fir_number?: string;
   notes?: string;
+  reminders_enabled?: boolean;
+}
+
+export interface GenerateCaseDraftRequest {
+  draft_kind: "bank_email" | "portal_sheet" | "police_letter" | "beneficiary_freeze";
+  language?: "en" | "ml" | "manglish";
+  victim_name?: string;
+  account_number_mask?: string;
+}
+
+export interface RecoveryDraftResponse {
+  draft_kind: string;
+  language: string;
+  needs_review: boolean;
+  subject: string;
+  body: string;
+  recipient_email: string | null;
+  verified_contact: Record<string, unknown>;
+  portal_url: string;
+  helpline: string;
+  mailto_url: string;
+  mailto_truncated: boolean;
+  missing_fields: string[];
+  generated_at: string;
+}
+
+export interface RecoveryReminderItem {
+  id: string;
+  case_id: string;
+  milestone_key: "24h" | "3d" | "7d" | string;
+  scheduled_for: string;
+  sent_at: string | null;
+  is_read: boolean;
+  title: string;
+  body: string;
 }
 
 export interface VerifiedContact {

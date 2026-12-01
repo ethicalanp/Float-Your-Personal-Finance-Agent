@@ -1579,6 +1579,95 @@ async def handle_get_recovery_cases(ctx: ToolContext, _args: RecoveryCasesToolIn
     )
 
 
+class RecoveryNextStepsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: str | None = Field(default=None, max_length=64, description="Optional recovery case UUID")
+
+
+class RecoveryNextStepsData(BaseModel):
+    has_active_case: bool
+    case_status: str | None = None
+    next_step_id: str | None = None
+    next_step_title: str | None = None
+    completed_steps: int = 0
+    total_steps: int = 0
+    helpline: str = "1930"
+    portal_url: str = "https://cybercrime.gov.in"
+    user_action_note: str = (
+        "Float prepares checklists and drafts only; you must call 1930, submit on cybercrime.gov.in, "
+        "or send the email from your own email app."
+    )
+
+
+async def handle_get_recovery_next_steps(ctx: ToolContext, args: RecoveryNextStepsInput) -> ToolResult:
+    import uuid as _uuid
+
+    from app.models.protect import RecoveryCase
+    from app.services.recovery_service import compute_next_step
+
+    stmt = (
+        select(RecoveryCase)
+        .where(RecoveryCase.user_id == ctx.user_id)
+        .order_by(RecoveryCase.created_at.desc())
+        .limit(1)
+    )
+    if args.case_id:
+        try:
+            c_uuid = _uuid.UUID(args.case_id)
+        except (ValueError, TypeError):
+            return ToolResult(
+                ok=True,
+                tool="get_recovery_next_steps",
+                data=RecoveryNextStepsData(has_active_case=False).model_dump(),
+                facts=[Fact(id="recovery_case_found", label="Recovery Case Found", value="false", unit="bool")],
+                row_count=0,
+            )
+        stmt = select(RecoveryCase).where(RecoveryCase.id == c_uuid, RecoveryCase.user_id == ctx.user_id)
+
+    case = (await _execute(ctx.session, stmt)).scalar_one_or_none()
+    if case is None:
+        return ToolResult(
+            ok=True,
+            tool="get_recovery_next_steps",
+            data=RecoveryNextStepsData(has_active_case=False).model_dump(),
+            facts=[
+                Fact(id="recovery_case_found", label="Recovery Case Found", value="false", unit="bool"),
+                Fact(id="emergency_helpline", label="Cybercrime Helpline", value="1930", unit="phone"),
+            ],
+            row_count=0,
+        )
+
+    checklist = case.steps_completed or []
+    completed = sum(1 for item in checklist if item.get("status") == "completed")
+    nxt = compute_next_step(checklist)
+    data = RecoveryNextStepsData(
+        has_active_case=True,
+        case_status=case.status.value,
+        next_step_id=nxt["step"] if nxt else None,
+        next_step_title=nxt["title"] if nxt else None,
+        completed_steps=completed,
+        total_steps=len(checklist),
+    )
+    facts = [
+        Fact(id="recovery_case_status", label="Recovery Case Status", value=case.status.value, unit="status"),
+        Fact(id="recovery_steps_completed", label="Completed Steps", value=str(completed), unit="count"),
+        Fact(id="recovery_steps_total", label="Total Steps", value=str(len(checklist)), unit="count"),
+        Fact(
+            id="recovery_next_step",
+            label="Next Step",
+            value=nxt["title"] if nxt else "All checklist steps completed",
+            unit="step",
+        ),
+    ]
+    return ToolResult(
+        ok=True,
+        tool="get_recovery_next_steps",
+        data=data.model_dump(),
+        facts=facts,
+        row_count=1,
+    )
+
+
 class EmiAffordabilityToolInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     monthly_income_inr: Decimal = Field(
@@ -2017,6 +2106,16 @@ def register_financial_tools() -> None:
             input_model=RecoveryCasesToolInput,
             output_model=RecoveryCasesToolData,
             handler=handle_get_recovery_cases,
+        ),
+        Tool(
+            name="get_recovery_next_steps",
+            description=(
+                "Read-only next-step guidance for the user's fraud recovery checklist. "
+                "Float never sends reports on the user's behalf."
+            ),
+            input_model=RecoveryNextStepsInput,
+            output_model=RecoveryNextStepsData,
+            handler=handle_get_recovery_next_steps,
         ),
         Tool(
             name="calculate_emi_affordability",

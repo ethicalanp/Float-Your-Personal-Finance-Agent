@@ -11,11 +11,20 @@ import {
   PlusCircle,
   ExternalLink,
   LifeBuoy,
+  Copy,
+  Mail,
+  Download,
+  FileText,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { getApiClient } from "@/lib/api";
+import { formatINR } from "@/lib/i18n";
 import type {
   RecoveryCaseResponse,
+  RecoveryDraftResponse,
+  RecoveryReminderItem,
   ScamCheckResponse,
   VerifiedContact,
 } from "@float/api-client";
@@ -29,15 +38,35 @@ export default function ProtectPage() {
   const [scamResult, setScamResult] = useState<ScamCheckResponse | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
 
-  // Recovery Cases state
+  // Recovery Cases & Report Pack state
   const [cases, setCases] = useState<RecoveryCaseResponse[]>([]);
+  const [reminders, setReminders] = useState<RecoveryReminderItem[]>([]);
   const [loadingCases, setLoadingCases] = useState(false);
+  const [casesLoadError, setCasesLoadError] = useState<string | null>(null);
   const [showNewCaseForm, setShowNewCaseForm] = useState(false);
-  const [newScamType, setNewScamType] = useState("phishing");
+  const [newScamType, setNewScamType] = useState("upi_fraud");
   const [newAmount, setNewAmount] = useState("");
+  const [newIncidentDate, setNewIncidentDate] = useState(() => new Date().toISOString().slice(0, 16));
+  const [newChannel, setNewChannel] = useState("UPI");
+  const [newBankName, setNewBankName] = useState("");
+  const [newTxnRef, setNewTxnRef] = useState("");
+  const [newBeneficiary, setNewBeneficiary] = useState("");
+  const [newNotes, setNewNotes] = useState("");
+  const [newRemindersEnabled, setNewRemindersEnabled] = useState(true);
   const [newSummary, setNewSummary] = useState("");
   const [caseError, setCaseError] = useState<string | null>(null);
   const [submittingCase, setSubmittingCase] = useState(false);
+  const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+  const [updatingCase, setUpdatingCase] = useState(false);
+  const [ackNcrp, setAckNcrp] = useState("");
+  const [ackBankRef, setAckBankRef] = useState("");
+  const [ackFir, setAckFir] = useState("");
+  const [draftLang, setDraftLang] = useState<"en" | "ml" | "manglish">("en");
+  const [draftAccMask, setDraftAccMask] = useState("");
+  const [activeDraft, setActiveDraft] = useState<RecoveryDraftResponse | null>(null);
+  const [generatingDraft, setGeneratingDraft] = useState(false);
+  const [copySuccess, setCopySuccess] = useState(false);
+  const [hideAmounts, setHideAmounts] = useState(false);
 
   // Contacts state
   const [contacts, setContacts] = useState<VerifiedContact[]>([]);
@@ -64,35 +93,146 @@ export default function ProtectPage() {
 
   async function loadRecoveryCases() {
     setLoadingCases(true);
+    setCasesLoadError(null);
     try {
-      const res = await api.protect.getRecoveryCases();
+      const [res, rems] = await Promise.all([
+        api.protect.getRecoveryCases(),
+        api.protect.listRecoveryReminders().catch(() => [] as RecoveryReminderItem[]),
+      ]);
       setCases(res);
-    } catch {
-      // fallback
+      setReminders(rems);
+      if (res.length > 0 && !selectedCaseId) {
+        selectCaseForDetail(res[0]);
+      }
+    } catch (err: any) {
+      setCasesLoadError(err?.message || "Could not load recovery cases. Check your connection and retry.");
     } finally {
       setLoadingCases(false);
     }
   }
 
+  function selectCaseForDetail(c: RecoveryCaseResponse) {
+    setSelectedCaseId(c.id);
+    setAckNcrp(c.ncrp_ack_number || "");
+    setAckBankRef(c.bank_complaint_ref || "");
+    setAckFir(c.fir_number || "");
+    setActiveDraft(null);
+  }
+
   async function handleCreateCase(e: React.FormEvent) {
     e.preventDefault();
+    if (submittingCase) return;
     setCaseError(null);
     setSubmittingCase(true);
     try {
       const created = await api.protect.createRecoveryCase({
         scam_type: newScamType,
-        amount_lost: newAmount ? parseFloat(newAmount) : undefined,
+        amount_lost: newAmount ? parseFloat(newAmount) : 0,
+        incident_date: newIncidentDate ? new Date(newIncidentDate).toISOString() : undefined,
+        channel: newChannel,
+        bank_name: newBankName.trim() || undefined,
+        transaction_reference: newTxnRef.trim() || undefined,
+        beneficiary_vpa_or_account: newBeneficiary.trim() || undefined,
+        notes: newNotes.trim() || undefined,
+        reminders_enabled: newRemindersEnabled,
         incident_summary: newSummary,
       });
       setCases([created, ...cases]);
+      selectCaseForDetail(created);
       setShowNewCaseForm(false);
       setNewAmount("");
+      setNewBankName("");
+      setNewTxnRef("");
+      setNewBeneficiary("");
+      setNewNotes("");
       setNewSummary("");
     } catch (err: any) {
       setCaseError(err.message || "Failed to report recovery case");
     } finally {
       setSubmittingCase(false);
     }
+  }
+
+  async function handleToggleStep(c: RecoveryCaseResponse, stepId: string, currentlyCompleted: boolean) {
+    if (updatingCase) return;
+    setUpdatingCase(true);
+    try {
+      const updated = await api.protect.updateRecoveryCase(
+        c.id,
+        currentlyCompleted ? { uncomplete_step: stepId } : { completed_step: stepId }
+      );
+      setCases((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (err: any) {
+      setCaseError(err?.message || "Failed to update step");
+    } finally {
+      setUpdatingCase(false);
+    }
+  }
+
+  async function handleSaveRefsAndReminders(c: RecoveryCaseResponse, nextRemindersEnabled?: boolean) {
+    if (updatingCase) return;
+    setUpdatingCase(true);
+    try {
+      const updated = await api.protect.updateRecoveryCase(c.id, {
+        ncrp_ack_number: ackNcrp,
+        bank_complaint_ref: ackBankRef,
+        fir_number: ackFir,
+        reminders_enabled: nextRemindersEnabled,
+      });
+      setCases((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (err: any) {
+      setCaseError(err?.message || "Failed to save case references");
+    } finally {
+      setUpdatingCase(false);
+    }
+  }
+
+  async function handleGenerateDraft(
+    c: RecoveryCaseResponse,
+    kind: "bank_email" | "portal_sheet" | "police_letter" | "beneficiary_freeze"
+  ) {
+    if (generatingDraft) return;
+    setGeneratingDraft(true);
+    setCaseError(null);
+    try {
+      const draft = await api.protect.generateRecoveryDraft(c.id, {
+        draft_kind: kind,
+        language: draftLang,
+        account_number_mask: draftAccMask.trim() || undefined,
+      });
+      setActiveDraft(draft);
+    } catch (err: any) {
+      setCaseError(err?.message || "Failed to generate draft");
+    } finally {
+      setGeneratingDraft(false);
+    }
+  }
+
+  async function handleCopyDraft() {
+    if (!activeDraft) return;
+    try {
+      await navigator.clipboard.writeText(`${activeDraft.subject}\n\n${activeDraft.body}`);
+      setCopySuccess(true);
+      setTimeout(() => setCopySuccess(false), 2000);
+    } catch {
+      setCaseError("Clipboard copy failed. Please select and copy the text manually.");
+    }
+  }
+
+  function handleExportDraftText() {
+    if (!activeDraft) return;
+    const blob = new Blob([`${activeDraft.subject}\n\n${activeDraft.body}`], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `float-${activeDraft.draft_kind}-${activeDraft.language}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function handleExportDraftPdf() {
+    if (!activeDraft) return;
+    window.print();
   }
 
   async function loadContacts(query: string = "") {
@@ -290,27 +430,40 @@ export default function ProtectPage() {
                   <span className="text-xs text-faint">Score: {scamResult.analysis.risk_score}/100</span>
                 </div>
 
-                {/* Reasons */}
-                {scamResult.analysis.reasons.length > 0 && (
-                  <div className="space-y-1.5">
-                    <h4 className="text-xs font-semibold text-ink uppercase tracking-wider">Identified Red Flags:</h4>
-                    <ul className="space-y-1 text-xs text-mute">
-                      {scamResult.analysis.reasons.map((r, i) => (
-                        <li key={i} className="flex items-start gap-2">
-                          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
-                          <span>{r}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                {scamResult.analysis.summary && (
+                  <p className="text-xs text-mute leading-relaxed">{scamResult.analysis.summary}</p>
                 )}
 
+                {/* Reasons / Detected Indicators */}
+                {(() => {
+                  const redFlags =
+                    (scamResult.analysis.reasons ?? []).length > 0
+                      ? (scamResult.analysis.reasons ?? [])
+                      : (scamResult.analysis.detected_indicators ?? []).map(
+                          (ind) => ind.explanation || ind.category
+                        );
+                  if (redFlags.length === 0) return null;
+                  return (
+                    <div className="space-y-1.5">
+                      <h4 className="text-xs font-semibold text-ink uppercase tracking-wider">Identified Red Flags:</h4>
+                      <ul className="space-y-1 text-xs text-mute">
+                        {redFlags.map((r, i) => (
+                          <li key={i} className="flex items-start gap-2">
+                            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                            <span>{r}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })()}
+
                 {/* Recommendations */}
-                {scamResult.analysis.recommendations.length > 0 && (
+                {(scamResult.analysis.recommendations ?? []).length > 0 && (
                   <div className="space-y-1.5 border-t border-line pt-3">
                     <h4 className="text-xs font-semibold text-ink uppercase tracking-wider">Recommended Actions:</h4>
                     <ul className="space-y-1 text-xs text-mute">
-                      {scamResult.analysis.recommendations.map((rec, i) => (
+                      {(scamResult.analysis.recommendations ?? []).map((rec, i) => (
                         <li key={i} className="flex items-start gap-2">
                           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
                           <span>{rec}</span>
@@ -386,52 +539,158 @@ export default function ProtectPage() {
           </div>
         )}
 
-        {/* TAB 3: Recovery Cases */}
+        {/* TAB 3: Recovery Cases & Report Pack */}
         {activeTab === "recovery" && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-serif font-medium text-ink">Your Reported Incidents</h2>
-                <p className="text-xs text-mute">Track progress and required steps for reported fraud events.</p>
+                <h2 className="text-base font-serif font-medium text-ink">Recovery Report Pack</h2>
+                <p className="text-xs text-mute">
+                  Float prepares checklists and drafts only — you send reports yourself via 1930, cybercrime.gov.in, or your email app.
+                </p>
               </div>
-              <button
-                onClick={() => setShowNewCaseForm(!showNewCaseForm)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-ink px-3.5 py-2 text-xs font-semibold text-bg hover:opacity-90 transition-all"
-              >
-                <PlusCircle className="h-3.5 w-3.5" />
-                <span>Report Incident</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setHideAmounts((v) => !v)}
+                  aria-label={hideAmounts ? "Show amounts" : "Hide amounts"}
+                  className="inline-flex items-center gap-1 rounded-xl border border-line bg-card px-3 py-2 text-xs text-mute hover:text-ink"
+                >
+                  {hideAmounts ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                  <span>{hideAmounts ? "Show ₹" : "Mask ₹"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNewCaseForm(!showNewCaseForm)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-ink px-3.5 py-2 text-xs font-semibold text-bg hover:opacity-90 transition-all"
+                >
+                  <PlusCircle className="h-3.5 w-3.5" />
+                  <span>Report Incident</span>
+                </button>
+              </div>
             </div>
+
+            {reminders.length > 0 && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/50 dark:border-amber-900/50 dark:bg-amber-950/20 p-4 space-y-2">
+                <h3 className="text-xs font-semibold text-ink uppercase tracking-wider">Follow-Up Reminders</h3>
+                {reminders.slice(0, 3).map((rem) => (
+                  <div key={rem.id} className="flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="font-semibold text-ink">{rem.title}:</span>{" "}
+                      <span className="text-mute">{rem.body}</span>
+                    </div>
+                    {!rem.is_read && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await api.protect.markRecoveryReminderRead(rem.id);
+                          setReminders((prev) => prev.map((r) => (r.id === rem.id ? { ...r, is_read: true } : r)));
+                        }}
+                        className="shrink-0 rounded-lg border border-line bg-card px-2.5 py-1 text-[11px] font-medium text-ink"
+                      >
+                        Mark Read
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* New Case Form */}
             {showNewCaseForm && (
               <form onSubmit={handleCreateCase} className="rounded-2xl border border-line bg-card p-5 space-y-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-ink">Log Incident Details</h3>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
-                    <label className="text-[11px] font-semibold text-mute uppercase">Scam Type</label>
+                    <label className="text-[11px] font-semibold text-mute uppercase">Incident Type</label>
                     <select
                       value={newScamType}
                       onChange={(e) => setNewScamType(e.target.value)}
                       className="mt-1 w-full rounded-lg border border-line bg-soft px-3 py-2 text-xs text-ink"
                     >
+                      <option value="upi_fraud">UPI Fraud</option>
                       <option value="phishing">Phishing / Fake Link</option>
-                      <option value="task_scam">Task / Part-Time Job Scam</option>
-                      <option value="electricity_bill">Electricity / Utility Threat</option>
-                      <option value="digital_arrest">Digital Arrest Threat</option>
-                      <option value="fake_loan">Illegal Loan App</option>
-                      <option value="unauthorized_upi">Unauthorized UPI Debit</option>
+                      <option value="card_fraud">Card Fraud</option>
+                      <option value="loan_app">Loan App Harassment</option>
+                      <option value="other">Other</option>
                     </select>
                   </div>
-
                   <div>
                     <label className="text-[11px] font-semibold text-mute uppercase">Amount Lost (INR)</label>
                     <input
                       type="number"
+                      min="0"
+                      step="0.01"
                       value={newAmount}
                       onChange={(e) => setNewAmount(e.target.value)}
                       placeholder="e.g. 25000"
+                      className="mt-1 w-full rounded-lg border border-line bg-soft px-3 py-2 text-xs text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-mute uppercase">Date &amp; Time</label>
+                    <input
+                      type="datetime-local"
+                      value={newIncidentDate}
+                      onChange={(e) => setNewIncidentDate(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-line bg-soft px-3 py-2 text-xs text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-mute uppercase">Channel</label>
+                    <select
+                      value={newChannel}
+                      onChange={(e) => setNewChannel(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-line bg-soft px-3 py-2 text-xs text-ink"
+                    >
+                      <option value="UPI">UPI</option>
+                      <option value="Card">Debit / Credit Card</option>
+                      <option value="NetBanking">NetBanking</option>
+                      <option value="SMS">SMS / WhatsApp Link</option>
+                      <option value="Loan App">Loan App</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-mute uppercase">Bank Name</label>
+                    <input
+                      type="text"
+                      value={newBankName}
+                      onChange={(e) => setNewBankName(e.target.value)}
+                      placeholder="e.g. HDFC Bank, SBI, Federal Bank"
+                      className="mt-1 w-full rounded-lg border border-line bg-soft px-3 py-2 text-xs text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-mute uppercase">Transaction ID / UTR</label>
+                    <input
+                      type="text"
+                      value={newTxnRef}
+                      onChange={(e) => setNewTxnRef(e.target.value)}
+                      placeholder="UTR or Ref No."
+                      className="mt-1 w-full rounded-lg border border-line bg-soft px-3 py-2 text-xs text-ink"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="text-[11px] font-semibold text-mute uppercase">Beneficiary VPA or Account</label>
+                    <input
+                      type="text"
+                      value={newBeneficiary}
+                      onChange={(e) => setNewBeneficiary(e.target.value)}
+                      placeholder="Suspect VPA or masked A/C"
+                      className="mt-1 w-full rounded-lg border border-line bg-soft px-3 py-2 text-xs text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-mute uppercase">Notes (optional)</label>
+                    <input
+                      type="text"
+                      value={newNotes}
+                      onChange={(e) => setNewNotes(e.target.value)}
+                      placeholder="Additional context..."
                       className="mt-1 w-full rounded-lg border border-line bg-soft px-3 py-2 text-xs text-ink"
                     />
                   </div>
@@ -449,6 +708,15 @@ export default function ProtectPage() {
                   />
                 </div>
 
+                <label className="flex items-center gap-2 text-xs text-mute">
+                  <input
+                    type="checkbox"
+                    checked={newRemindersEnabled}
+                    onChange={(e) => setNewRemindersEnabled(e.target.checked)}
+                  />
+                  <span>Schedule follow-up reminders (24h, 3d, 7d)</span>
+                </label>
+
                 {caseError && <p className="text-xs text-red-600">{caseError}</p>}
 
                 <div className="flex justify-end gap-2 pt-1">
@@ -462,7 +730,7 @@ export default function ProtectPage() {
                   <button
                     type="submit"
                     disabled={submittingCase}
-                    className="rounded-lg bg-accent px-4 py-1.5 text-xs font-semibold text-white hover:bg-accent/90"
+                    className="rounded-lg bg-accent px-4 py-1.5 text-xs font-semibold text-white hover:bg-accent/90 disabled:opacity-50"
                   >
                     {submittingCase ? "Saving..." : "Save Case"}
                   </button>
@@ -470,33 +738,300 @@ export default function ProtectPage() {
               </form>
             )}
 
-            {/* Cases List */}
+            {casesLoadError && (
+              <div className="rounded-2xl border border-red-200 bg-red-50/40 p-4 flex items-center justify-between text-xs text-red-700">
+                <span>{casesLoadError}</span>
+                <button
+                  type="button"
+                  onClick={loadRecoveryCases}
+                  className="rounded-lg border border-red-300 bg-card px-3 py-1 font-medium text-ink"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {/* Cases List + Detail View */}
             {loadingCases ? (
-              <p className="text-xs text-mute py-8 text-center">Loading recovery cases...</p>
+              <div className="space-y-3" aria-busy="true">
+                <div className="h-24 rounded-2xl bg-soft/60 animate-pulse" />
+                <div className="h-24 rounded-2xl bg-soft/60 animate-pulse" />
+              </div>
             ) : cases.length === 0 ? (
               <div className="rounded-2xl border border-line bg-card p-8 text-center">
                 <LifeBuoy className="mx-auto h-8 w-8 text-mute/50 mb-2" />
                 <p className="text-xs text-mute">No recovery cases reported yet.</p>
               </div>
             ) : (
-              <div className="space-y-3">
-                {cases.map((c) => (
-                  <div key={c.id} className="rounded-2xl border border-line bg-card p-5 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-ink capitalize">{c.scam_type.replace(/_/g, " ")}</span>
-                        {c.amount_lost && (
-                          <span className="text-xs text-mute">₹{c.amount_lost.toLocaleString("en-IN")} lost</span>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                <div className="space-y-3 lg:col-span-5">
+                  {cases.map((c) => {
+                    const isSelected = c.id === selectedCaseId;
+                    const doneCount = c.progress?.completed ?? 0;
+                    const totalCount = c.progress?.total ?? c.checklist?.length ?? 5;
+                    return (
+                      <button
+                        type="button"
+                        key={c.id}
+                        onClick={() => selectCaseForDetail(c)}
+                        className={`w-full text-left rounded-2xl border p-4 space-y-2 transition-colors ${
+                          isSelected ? "border-accent bg-soft/40" : "border-line bg-card hover:bg-soft/20"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-ink capitalize">
+                            {c.scam_type.replace(/_/g, " ")}
+                          </span>
+                          <span className="rounded-full bg-soft px-2.5 py-0.5 text-[11px] font-medium capitalize text-mute">
+                            {c.status.replace(/_/g, " ")} ({doneCount}/{totalCount})
+                          </span>
+                        </div>
+                        <div className="text-xs text-ink font-medium">
+                          {c.next_step ? `Next: ${c.next_step.title}` : "All recovery steps completed"}
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-mute">
+                          <span>{formatINR(c.amount_lost ?? 0, { hideAmount: hideAmounts })}</span>
+                          <span>{c.bank_name || c.channel || "UPI"}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {(() => {
+                  const selected = cases.find((c) => c.id === selectedCaseId) ?? cases[0];
+                  if (!selected) return null;
+                  return (
+                    <div className="rounded-2xl border border-line bg-card p-5 space-y-5 lg:col-span-7">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+                        <div>
+                          <h3 className="text-base font-serif font-medium text-ink capitalize">
+                            {selected.scam_type.replace(/_/g, " ")} —{" "}
+                            {formatINR(selected.amount_lost ?? 0, { hideAmount: hideAmounts })}
+                          </h3>
+                          <p className="text-xs text-mute">
+                            {selected.next_step
+                              ? `Next Step: ${selected.next_step.title}`
+                              : "All steps completed"}
+                          </p>
+                        </div>
+                        <a
+                          href="https://cybercrime.gov.in"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-xl border border-line bg-soft px-3 py-1.5 text-xs font-medium text-ink hover:bg-soft/80"
+                        >
+                          <span>cybercrime.gov.in</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+
+                      {/* 5-step Checklist */}
+                      <div className="space-y-2">
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-mute">
+                          Recovery Checklist
+                        </h4>
+                        {(selected.checklist ?? []).map((step) => {
+                          const done = step.status === "completed";
+                          return (
+                            <label
+                              key={step.step}
+                              className="flex items-start gap-2.5 rounded-xl border border-line bg-soft/20 p-3 text-xs cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={done}
+                                disabled={updatingCase}
+                                onChange={() => handleToggleStep(selected, step.step, done)}
+                                className="mt-0.5"
+                              />
+                              <div className="flex-1">
+                                <div className={done ? "line-through text-mute" : "font-medium text-ink"}>
+                                  {step.title}
+                                </div>
+                                {step.completed_at && (
+                                  <div className="text-[10px] text-faint">
+                                    Completed {new Date(step.completed_at).toLocaleString()}
+                                  </div>
+                                )}
+                              </div>
+                            </label>
+                          );
+                        })}
+                      </div>
+
+                      {/* Reference Numbers & Reminders Toggle */}
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <div>
+                          <label className="text-[10px] font-semibold uppercase text-mute">NCRP Ack No.</label>
+                          <input
+                            type="text"
+                            value={ackNcrp}
+                            onChange={(e) => setAckNcrp(e.target.value)}
+                            placeholder="Ack number"
+                            className="mt-1 w-full rounded-lg border border-line bg-soft px-2.5 py-1.5 text-xs text-ink"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-semibold uppercase text-mute">Bank Complaint Ref</label>
+                          <input
+                            type="text"
+                            value={ackBankRef}
+                            onChange={(e) => setAckBankRef(e.target.value)}
+                            placeholder="Bank ticket/ref"
+                            className="mt-1 w-full rounded-lg border border-line bg-soft px-2.5 py-1.5 text-xs text-ink"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-semibold uppercase text-mute">FIR Number</label>
+                          <input
+                            type="text"
+                            value={ackFir}
+                            onChange={(e) => setAckFir(e.target.value)}
+                            placeholder="FIR ref (if filed)"
+                            className="mt-1 w-full rounded-lg border border-line bg-soft px-2.5 py-1.5 text-xs text-ink"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 text-xs text-mute">
+                          <input
+                            type="checkbox"
+                            checked={selected.reminders_enabled ?? true}
+                            onChange={(e) => handleSaveRefsAndReminders(selected, e.target.checked)}
+                          />
+                          <span>Follow-up reminders (24h, 3d, 7d)</span>
+                        </label>
+                        <button
+                          type="button"
+                          disabled={updatingCase}
+                          onClick={() => handleSaveRefsAndReminders(selected)}
+                          className="rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50"
+                        >
+                          Save References
+                        </button>
+                      </div>
+
+                      {/* Deterministic Report Drafts */}
+                      <div className="space-y-3 border-t border-line pt-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-mute">
+                            Prepare Drafts (You Send Yourself)
+                          </h4>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={draftAccMask}
+                              onChange={(e) => setDraftAccMask(e.target.value)}
+                              placeholder="A/C mask (e.g. XXXX1234)"
+                              className="rounded-lg border border-line bg-soft px-2.5 py-1 text-xs text-ink w-36"
+                            />
+                            <select
+                              value={draftLang}
+                              onChange={(e) => setDraftLang(e.target.value as "en" | "ml" | "manglish")}
+                              aria-label="Draft language"
+                              className="rounded-lg border border-line bg-soft px-2.5 py-1 text-xs text-ink"
+                            >
+                              <option value="en">English</option>
+                              <option value="ml">Malayalam (needsReview)</option>
+                              <option value="manglish">Manglish (needsReview)</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {(
+                            [
+                              ["bank_email", "Bank Complaint Email"],
+                              ["portal_sheet", "Portal Details Sheet"],
+                              ["police_letter", "Police Letter"],
+                              ["beneficiary_freeze", "Beneficiary Freeze"],
+                            ] as const
+                          ).map(([kind, label]) => (
+                            <button
+                              key={kind}
+                              type="button"
+                              disabled={generatingDraft}
+                              onClick={() => handleGenerateDraft(selected, kind)}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-soft px-3 py-1.5 text-xs font-medium text-ink hover:bg-soft/80 disabled:opacity-50"
+                            >
+                              <FileText className="h-3.5 w-3.5" />
+                              <span>{label}</span>
+                            </button>
+                          ))}
+                        </div>
+
+                        {activeDraft && (
+                          <div className="rounded-xl border border-line bg-soft/30 p-4 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-ink">{activeDraft.subject}</span>
+                              {activeDraft.needs_review && (
+                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                                  needsReview
+                                </span>
+                              )}
+                            </div>
+                            {activeDraft.missing_fields.length > 0 && (
+                              <p className="text-[11px] text-amber-700">
+                                Missing fields flagged (fill before sending): {activeDraft.missing_fields.join(", ")}
+                              </p>
+                            )}
+                            <pre className="whitespace-pre-wrap text-xs text-mute font-sans bg-card rounded-lg border border-line p-3 max-h-60 overflow-y-auto">
+                              {activeDraft.body}
+                            </pre>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={handleCopyDraft}
+                                className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-medium text-ink"
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                                <span>{copySuccess ? "Copied" : "Copy"}</span>
+                              </button>
+                              <a
+                                href={activeDraft.mailto_url}
+                                className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white"
+                              >
+                                <Mail className="h-3.5 w-3.5" />
+                                <span>Send from my email app</span>
+                              </a>
+                              <button
+                                type="button"
+                                onClick={handleExportDraftText}
+                                className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-medium text-ink"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                <span>Export .txt</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleExportDraftPdf}
+                                className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-medium text-ink"
+                              >
+                                <FileText className="h-3.5 w-3.5" />
+                                <span>Print / PDF</span>
+                              </button>
+                            </div>
+                            {activeDraft.mailto_truncated && (
+                              <p className="text-[11px] text-amber-700">
+                                Draft exceeds mailto length; use Copy or Export .txt to paste the full text into your email.
+                              </p>
+                            )}
+                          </div>
                         )}
                       </div>
-                      <span className="rounded-full bg-soft px-2.5 py-0.5 text-[11px] font-medium capitalize text-mute">
-                        {c.status.replace(/_/g, " ")}
-                      </span>
+
+                      {/* Evidence Checklist (never uploaded) */}
+                      <div className="rounded-xl border border-line bg-soft/20 p-3 text-xs space-y-1">
+                        <div className="font-semibold text-ink">Evidence Checklist (Keep these safe — nothing is uploaded)</div>
+                        <ul className="list-disc pl-4 text-mute space-y-0.5">
+                          <li>Screenshots of chat, phishing link, or fake app</li>
+                          <li>Bank / UPI transaction SMS &amp; UTR reference</li>
+                          <li>Call logs &amp; suspect phone numbers</li>
+                        </ul>
+                      </div>
                     </div>
-                    <p className="text-xs text-mute">{c.incident_summary}</p>
-                    <div className="text-[10px] text-faint">Reported on {new Date(c.created_at).toLocaleDateString()}</div>
-                  </div>
-                ))}
+                  );
+                })()}
               </div>
             )}
           </div>

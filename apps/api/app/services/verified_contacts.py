@@ -7,6 +7,8 @@ VERIFIED_DIRECTORY: list[dict[str, Any]] = [
         "toll_free_number": "1930",
         "alternate_number": "112",
         "website": "https://cybercrime.gov.in",
+        "source_url": "https://cybercrime.gov.in",
+        "last_verified_at": "2026-12-01",
         "reporting_channel": "Citizen Financial Cyber Fraud Reporting and Management System (CFCFRMS)",
         "priority_notice": (
             "Call 1930 within the golden first hour to trigger immediate inter-bank freeze of stolen funds."
@@ -18,6 +20,8 @@ VERIFIED_DIRECTORY: list[dict[str, Any]] = [
         "toll_free_number": "1800 1234 / 1800 2100",
         "fraud_reporting_email": "report.phishing@sbi.co.in",
         "website": "https://bank.sbi",
+        "source_url": "https://sbi.co.in/web/customer-care/contact-us",
+        "last_verified_at": "2026-12-01",
         "sms_block_code": "SMS 'BLOCK <last 4 digits of card>' to 567676",
         "priority_notice": "Call customer support to block netbanking & debit cards immediately.",
     },
@@ -27,6 +31,8 @@ VERIFIED_DIRECTORY: list[dict[str, Any]] = [
         "toll_free_number": "1800 1600 / 1800 2600",
         "fraud_reporting_email": "report.phishing@hdfcbank.com",
         "website": "https://www.hdfcbank.com",
+        "source_url": "https://www.hdfcbank.com/personal/need-help/contact-us",
+        "last_verified_at": "2026-12-01",
         "sms_block_code": "SMS 'BLOCK <card last 4>' to 5676712",
         "priority_notice": "Use MobileBanking App > Cards > Block Card for instant block.",
     },
@@ -36,6 +42,8 @@ VERIFIED_DIRECTORY: list[dict[str, Any]] = [
         "toll_free_number": "1800 1080",
         "fraud_reporting_email": "antiphishing@icicibank.com",
         "website": "https://www.icicibank.com",
+        "source_url": "https://www.icicibank.com/personal-banking/insta-banking/internet-banking/report-fraud",
+        "last_verified_at": "2026-12-01",
         "sms_block_code": "SMS 'BLOCK <last 4 digits>' to 5676766",
         "priority_notice": "Lock NetBanking ID via iMobile App instantly under security settings.",
     },
@@ -45,6 +53,8 @@ VERIFIED_DIRECTORY: list[dict[str, Any]] = [
         "toll_free_number": "1860 419 5555 / 1860 500 5555",
         "fraud_reporting_email": "suspicious.email@axisbank.com",
         "website": "https://www.axisbank.com",
+        "source_url": "https://www.axisbank.com/contact-us",
+        "last_verified_at": "2026-12-01",
         "sms_block_code": "SMS 'BLOCKCARD' to 5676782",
         "priority_notice": "Open Axis Mobile App > Services > Debit Card > Block.",
     },
@@ -54,6 +64,8 @@ VERIFIED_DIRECTORY: list[dict[str, Any]] = [
         "toll_free_number": "1860 266 2666",
         "fraud_reporting_email": "phishing@kotak.com",
         "website": "https://www.kotak.com",
+        "source_url": "https://www.kotak.com/en/customer-service/contact-us.html",
+        "last_verified_at": "2026-12-01",
         "sms_block_code": "SMS 'DCBLOCK <last 4 digits>' to 9971056767",
         "priority_notice": "Block card instantly via Kotak 811 App under Card Control.",
     },
@@ -63,8 +75,32 @@ VERIFIED_DIRECTORY: list[dict[str, Any]] = [
         "toll_free_number": "1800 180 2222 / 1800 103 2222",
         "fraud_reporting_email": "care@pnb.co.in",
         "website": "https://pnbindia.in",
+        "source_url": "https://www.pnbindia.in/contact-us.html",
+        "last_verified_at": "2026-12-01",
         "sms_block_code": "SMS 'HOT <Card No>' to 5607040",
         "priority_notice": "Contact customer care hotline immediately to block account access.",
+    },
+    {
+        "institution": "Federal Bank",
+        "category": "Private Sector Bank",
+        "toll_free_number": "1800 425 1199 / 1800 420 1199",
+        "fraud_reporting_email": "contact@federalbank.co.in",
+        "website": "https://www.federalbank.co.in",
+        "source_url": "https://www.federalbank.co.in/contact-us",
+        "last_verified_at": "2026-12-01",
+        "sms_block_code": "Use FedMobile app > Debit Card > Block",
+        "priority_notice": "Call 24x7 toll-free support to freeze UPI/card channels immediately.",
+    },
+    {
+        "institution": "South Indian Bank (SIB)",
+        "category": "Private Sector Bank",
+        "toll_free_number": "1800 425 1809 / 1800 102 9408",
+        "fraud_reporting_email": "customercare@sib.co.in",
+        "website": "https://www.southindianbank.com",
+        "source_url": "https://www.southindianbank.com/content/contact-us/14",
+        "last_verified_at": "2026-12-01",
+        "sms_block_code": "Use SIB Mirror+ app > Card Controls to freeze",
+        "priority_notice": "Call 24x7 customer care immediately to block unauthorized debits.",
     },
 ]
 
@@ -79,11 +115,38 @@ def search_verified_contacts(query: str) -> list[dict[str, Any]]:
     if not query or not query.strip():
         return VERIFIED_DIRECTORY
 
-    q_lower = query.strip().lower()
-    results = []
-    for entry in VERIFIED_DIRECTORY:
-        inst = entry["institution"].lower()
-        cat = entry["category"].lower()
-        if q_lower in inst or q_lower in cat:
-            results.append(entry)
-    return results or VERIFIED_DIRECTORY
+    q = query.strip().lower()
+    return [
+        entry
+        for entry in VERIFIED_DIRECTORY
+        if q in entry["institution"].lower()
+        or q in entry.get("category", "").lower()
+        or q in entry.get("toll_free_number", "").lower()
+        or q in entry.get("website", "").lower()
+    ]
+
+
+def resolve_bank_contact(bank_name: str | None) -> tuple[dict[str, Any], bool]:
+    """Resolve a verified bank fraud contact, or return a safe official-channel fallback."""
+    if bank_name and bank_name.strip():
+        matches = search_verified_contacts(bank_name.strip())
+        bank_matches = [m for m in matches if m.get("category") != "Government & Law Enforcement"]
+        if bank_matches:
+            return ({**bank_matches[0], "matched": True}, True)
+
+    portal = VERIFIED_DIRECTORY[0]
+    fallback = {
+        "institution": (bank_name or "Your Bank").strip() or "Your Bank",
+        "category": "Unlisted Bank Fallback",
+        "toll_free_number": portal["toll_free_number"],
+        "fraud_reporting_email": None,
+        "website": portal["website"],
+        "source_url": portal["source_url"],
+        "last_verified_at": portal["last_verified_at"],
+        "fallback_notice": (
+            "Find your bank's official fraud/nodal contact on your bank's official website or passbook. "
+            "You can also call 1930 and file on https://cybercrime.gov.in immediately."
+        ),
+        "matched": False,
+    }
+    return (fallback, False)

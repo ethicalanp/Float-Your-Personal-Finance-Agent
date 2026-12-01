@@ -37,6 +37,7 @@ from app.models.plan import Account, Transaction, TransactionImport
 from app.models.protect import (
     AuditTrail,
     RecoveryCase,
+    RecoveryReminder,
     ScamCheckLog,
     ScamSample,
     VerifiedContact,
@@ -75,6 +76,7 @@ APP_TABLES = [
     VerifiedContact.__table__,
     ScamSample.__table__,
     AuditTrail.__table__,
+    RecoveryReminder.__table__,
     RecurringCommitment.__table__,
     RecurringOccurrence.__table__,
     RecurringNotification.__table__,
