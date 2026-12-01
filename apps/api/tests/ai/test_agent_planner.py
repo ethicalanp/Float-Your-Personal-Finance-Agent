@@ -30,8 +30,8 @@ def planner(fake_gateway: LLMGateway) -> AgentPlanner:
 
 
 def test_allowed_tool_catalogue_contains_11_tools() -> None:
-    """Verify all 24 registered tools in the planning catalogue."""
-    assert len(ALLOWED_TOOL_CATALOGUE) == 24
+    """Verify all 25 registered tools in the planning catalogue."""
+    assert len(ALLOWED_TOOL_CATALOGUE) == 25
     expected = [
         "get_spending_summary",
         "get_category_breakdown",
