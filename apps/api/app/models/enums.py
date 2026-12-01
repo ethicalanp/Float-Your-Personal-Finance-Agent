@@ -8,6 +8,7 @@ class ConsentType(str, Enum):
     PRIVACY = "privacy"
     AI_DATA_PROCESSING = "ai_data_processing"
     AGE_18_PLUS = "age_18_plus"
+    SMS_TRACKING = "sms_tracking"
 
 
 class AuthProvider(str, Enum):

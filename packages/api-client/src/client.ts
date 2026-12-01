@@ -40,6 +40,11 @@ import type {
   SavedSipScenarioItem,
   ScamCheckRequest,
   ScamCheckResponse,
+  SmsBatchIngestResponse,
+  SmsConfigResponse,
+  SmsConsentResponse,
+  SmsPurgeResponse,
+  SmsTransactionIn,
   SipCalculatorRequest,
   SipProjectionResponse,
   StatementUploadSummary,
@@ -419,6 +424,27 @@ export class FloatApiClient {
         method: "POST",
         body: JSON.stringify(snapshotDate ? { snapshot_date: snapshotDate } : {}),
       }),
+
+    getSmsConfig: (): Promise<SmsConfigResponse> =>
+      this.request<SmsConfigResponse>("/api/v1/plan/sms/config", { method: "GET" }),
+
+    grantSmsConsent: (consentVersion = "v1"): Promise<SmsConsentResponse> =>
+      this.request<SmsConsentResponse>("/api/v1/plan/sms-consent", {
+        method: "POST",
+        body: JSON.stringify({ consent_version: consentVersion }),
+      }),
+
+    withdrawSmsConsent: (): Promise<SmsConsentResponse> =>
+      this.request<SmsConsentResponse>("/api/v1/plan/sms-consent", { method: "DELETE" }),
+
+    ingestSmsTransactions: (transactions: SmsTransactionIn[]): Promise<SmsBatchIngestResponse> =>
+      this.request<SmsBatchIngestResponse>("/api/v1/plan/sms-transactions", {
+        method: "POST",
+        body: JSON.stringify({ transactions }),
+      }),
+
+    purgeSmsTransactions: (): Promise<SmsPurgeResponse> =>
+      this.request<SmsPurgeResponse>("/api/v1/plan/sms-transactions", { method: "DELETE" }),
   };
 
   // --- Recurring ---

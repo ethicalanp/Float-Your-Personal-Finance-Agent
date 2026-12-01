@@ -70,6 +70,10 @@ from app.services.subscriptions_networth_service import (
 
 router = APIRouter(prefix="/plan", tags=["Plan — Personal Finance Management"])
 
+from app.api.v1.sms import router as sms_router  # noqa: E402
+
+router.include_router(sms_router)
+
 
 class CreateAccountRequest(BaseModel):
     name: str = Field(..., json_schema_extra={"example": "Primary HDFC Savings"})
