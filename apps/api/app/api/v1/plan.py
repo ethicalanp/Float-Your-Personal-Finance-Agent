@@ -1,15 +1,23 @@
+import base64
+import binascii
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_db, require_consent
-from app.core.errors import BadRequestException, ConflictException, NotFoundException, PayloadTooLargeException
+from app.core.errors import (
+    BadRequestException,
+    ConflictException,
+    NotFoundException,
+    PayloadTooLargeException,
+    UnsupportedMediaTypeException,
+)
 from app.models.billing import SavedSipScenario
 from app.models.budget import DEFAULT_CATEGORY_MAPPINGS, BudgetPlan
 from app.models.enums import (
@@ -62,7 +70,9 @@ from app.services.health_score_service import FORMULA_VERSION, HealthScoreRespon
 from app.services.recurring_service import match_transactions_bulk
 from app.services.statement_parser import (
     StatementParseError,
+    decode_statement_bytes,
     parse_csv_statement,
+    parse_pdf_statement,
     parse_sms_statement,
 )
 from app.services.subscriptions_networth_service import (
@@ -98,8 +108,8 @@ class AccountResponse(BaseModel):
 
 class UploadStatementRequest(BaseModel):
     account_id: str
-    format: str = Field("csv", json_schema_extra={"example": "csv"})  # csv or sms
-    content: str = Field(..., description="Raw text of the CSV or bank SMS alert")
+    format: str = Field("csv", json_schema_extra={"example": "csv"})  # csv, sms, or pdf
+    content: str = Field(..., description="Raw text of the CSV/SMS, or base64-encoded PDF bytes")
 
 
 class StatementUploadSummary(BaseModel):
@@ -179,52 +189,35 @@ async def list_accounts(
     ]
 
 
-@router.post(
-    "/upload-statement",
-    response_model=StatementUploadSummary,
-    responses={413: {"description": "Statement content exceeds maximum allowed size of 10 MB."}},
-)
-async def upload_statement(
-    req: UploadStatementRequest,
-    current_user: User = Depends(require_consent(ConsentType.TERMS)),
-    db: AsyncSession = Depends(get_db),
-) -> StatementUploadSummary:
-    """Upload a bank statement (CSV or SMS text) with automatic deduplication, sanitization, and categorization."""
+async def _get_owned_account(db: AsyncSession, account_id: str, user_id: uuid.UUID) -> Account:
     try:
-        acc_uuid = uuid.UUID(req.account_id)
+        acc_uuid = uuid.UUID(account_id)
     except (ValueError, TypeError) as err:
         raise NotFoundException("Specified account does not exist or does not belong to you.") from err
 
-    stmt = select(Account).where(Account.id == acc_uuid, Account.user_id == current_user.id)
-    result = await db.execute(stmt)
-    account = result.scalar_one_or_none()
-
+    stmt = select(Account).where(Account.id == acc_uuid, Account.user_id == user_id)
+    account = (await db.execute(stmt)).scalar_one_or_none()
     if not account:
         raise NotFoundException("Specified account does not exist or does not belong to you.")
+    return account
 
-    if len(req.content.encode("utf-8")) > 10 * 1024 * 1024:
-        raise PayloadTooLargeException("Statement content exceeds maximum allowed size of 10 MB.")
 
-    is_sms = req.format.lower() == "sms"
-    try:
-        if is_sms:
-            parsed_single = parse_sms_statement(req.content, str(account.id))
-            parsed_txs = [parsed_single] if parsed_single else []
-        else:
-            parsed_txs = parse_csv_statement(req.content, str(account.id))
-    except StatementParseError as err:
-        raise BadRequestException(str(err)) from err
-
+async def _ingest_parsed_transactions(
+    db: AsyncSession,
+    current_user: User,
+    account: Account,
+    parsed_txs: list[dict[str, Any]],
+    source: TransactionSource,
+) -> StatementUploadSummary:
     if not parsed_txs:
         raise BadRequestException("Could not extract any valid transactions from the provided content.")
 
     await consume_metered_quota(db, current_user.id, "uploads_per_month")
 
-    # Create transaction import record
     tx_import = TransactionImport(
         user_id=current_user.id,
         account_id=account.id,
-        source=TransactionSource.SMS if is_sms else TransactionSource.CSV_UPLOAD,
+        source=source,
         status=ImportStatus.PROCESSING,
         total_parsed=len(parsed_txs),
         imported_count=0,
@@ -235,14 +228,12 @@ async def upload_statement(
     db.add(tx_import)
     await db.flush()
 
-    # Query existing fingerprints for this user to prevent duplicates
     fingerprints = [t["fingerprint"] for t in parsed_txs]
     existing_fp_stmt = select(Transaction.normalized_fingerprint).where(
         Transaction.user_id == current_user.id,
         Transaction.normalized_fingerprint.in_(fingerprints),
     )
-    existing_fp_res = await db.execute(existing_fp_stmt)
-    seen_fps = set(existing_fp_res.scalars().all())
+    seen_fps = set((await db.execute(existing_fp_stmt)).scalars().all())
 
     imported: list[dict[str, Any]] = []
     new_tx_objects: list[Transaction] = []
@@ -274,7 +265,7 @@ async def upload_statement(
             merchant=tx.get("merchant"),
             normalized_merchant=tx.get("merchant", "").lower() if tx.get("merchant") else None,
             normalized_fingerprint=fp,
-            source=TransactionSource.SMS if is_sms else TransactionSource.CSV_UPLOAD,
+            source=source,
         )
         new_tx_objects.append(new_tx)
 
@@ -283,19 +274,20 @@ async def upload_statement(
         else:
             balance_delta -= amt_decimal
 
-        tx_record = {
-            "id": str(new_tx.id),
-            "account_id": str(account.id),
-            "user_id": str(current_user.id),
-            "date": tx["date"].isoformat() if isinstance(tx["date"], datetime) else str(tx["date"]),
-            "amount": float(amt_decimal),
-            "transaction_type": t_type.value,
-            "category": new_tx.category,
-            "description": new_tx.description,
-            "description_cleaned": new_tx.description_cleaned,
-            "merchant": new_tx.merchant,
-        }
-        imported.append(tx_record)
+        imported.append(
+            {
+                "id": str(new_tx.id),
+                "account_id": str(account.id),
+                "user_id": str(current_user.id),
+                "date": tx["date"].isoformat() if isinstance(tx["date"], datetime) else str(tx["date"]),
+                "amount": float(amt_decimal),
+                "transaction_type": t_type.value,
+                "category": new_tx.category,
+                "description": new_tx.description,
+                "description_cleaned": new_tx.description_cleaned,
+                "merchant": new_tx.merchant,
+            }
+        )
 
     if new_tx_objects:
         db.add_all(new_tx_objects)
@@ -307,7 +299,6 @@ async def upload_statement(
     tx_import.duplicates_skipped = skipped_count
     tx_import.status = ImportStatus.COMPLETED
     tx_import.completed_at = datetime.now(UTC)
-
     await db.commit()
 
     return StatementUploadSummary(
@@ -316,6 +307,137 @@ async def upload_statement(
         imported_count=len(imported),
         duplicates_skipped=skipped_count,
         sample_imported=imported[:5],
+    )
+
+
+@router.post(
+    "/upload-statement",
+    response_model=StatementUploadSummary,
+    responses={
+        413: {"description": "Statement content exceeds maximum allowed size of 10 MB."},
+        415: {"description": "Unsupported statement format (e.g. XLSX)."},
+    },
+)
+async def upload_statement(
+    req: UploadStatementRequest,
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> StatementUploadSummary:
+    """Upload a bank statement (CSV, SMS text, or base64 PDF) with deduplication and sanitization."""
+    account = await _get_owned_account(db, req.account_id, current_user.id)
+
+    fmt = req.format.lower()
+    if fmt == "xlsx":
+        raise UnsupportedMediaTypeException(
+            "XLSX uploads are not supported yet. Please export your statement as CSV or an unlocked text-based PDF."
+        )
+    if fmt not in ("csv", "sms", "pdf"):
+        raise UnsupportedMediaTypeException("Unsupported statement format. Use 'csv', 'pdf', or 'sms'.")
+
+    is_sms = fmt == "sms"
+    is_pdf = fmt == "pdf"
+
+    if is_pdf:
+        raw_b64 = req.content.strip()
+        if raw_b64.startswith("data:"):
+            _, _, raw_b64 = raw_b64.partition(",")
+        if len(raw_b64) > 14 * 1024 * 1024:
+            raise PayloadTooLargeException("Statement content exceeds maximum allowed size of 10 MB.")
+        try:
+            pdf_bytes = base64.b64decode(raw_b64, validate=True)
+        except (binascii.Error, ValueError) as err:
+            raise BadRequestException("Invalid base64-encoded PDF content.") from err
+        if len(pdf_bytes) > 10 * 1024 * 1024:
+            raise PayloadTooLargeException("Statement content exceeds maximum allowed size of 10 MB.")
+    elif len(req.content.encode("utf-8")) > 10 * 1024 * 1024:
+        raise PayloadTooLargeException("Statement content exceeds maximum allowed size of 10 MB.")
+
+    try:
+        if is_sms:
+            parsed_single = parse_sms_statement(req.content, str(account.id))
+            parsed_txs = [parsed_single] if parsed_single else []
+        elif is_pdf:
+            parsed_txs = parse_pdf_statement(pdf_bytes, str(account.id)).transactions
+        else:
+            parsed_txs = parse_csv_statement(req.content, str(account.id))
+    except StatementParseError as err:
+        raise BadRequestException(str(err)) from err
+
+    return await _ingest_parsed_transactions(
+        db=db,
+        current_user=current_user,
+        account=account,
+        parsed_txs=parsed_txs,
+        source=TransactionSource.SMS if is_sms else TransactionSource.CSV_UPLOAD,
+    )
+
+
+@router.post(
+    "/upload-statement/file",
+    response_model=StatementUploadSummary,
+    responses={
+        413: {"description": "Uploaded file exceeds maximum allowed size of 10 MB."},
+        415: {"description": "Unsupported media type (e.g. XLSX or binary executable)."},
+    },
+)
+async def upload_statement_file(
+    account_id: str = Form(...),
+    format: str | None = Form(None),
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_consent(ConsentType.TERMS)),
+    db: AsyncSession = Depends(get_db),
+) -> StatementUploadSummary:
+    """Multipart streamed bank statement upload (CSV or text-based PDF, 10 MB max)."""
+    account = await _get_owned_account(db, account_id, current_user.id)
+
+    max_bytes = 10 * 1024 * 1024
+    chunks: list[bytes] = []
+    total_bytes = 0
+    while True:
+        chunk = await file.read(64 * 1024)
+        if not chunk:
+            break
+        total_bytes += len(chunk)
+        if total_bytes > max_bytes:
+            raise PayloadTooLargeException("Uploaded statement exceeds maximum allowed size of 10 MB.")
+        chunks.append(chunk)
+
+    raw_bytes = b"".join(chunks)
+    if not raw_bytes:
+        raise BadRequestException("Empty statement file.")
+
+    filename_lower = (file.filename or "").lower()
+    fmt_lower = (format or "").lower()
+
+    if raw_bytes.startswith((b"MZ", b"\x7fELF", b"\xca\xfe\xba\xbe")):
+        raise UnsupportedMediaTypeException("Executable files are strictly forbidden.")
+    if raw_bytes.startswith(b"PK\x03\x04") or filename_lower.endswith(".xlsx") or fmt_lower == "xlsx":
+        raise UnsupportedMediaTypeException(
+            "XLSX uploads are not supported yet. Please export your statement as CSV or an unlocked text-based PDF."
+        )
+
+    is_pdf = raw_bytes.startswith(b"%PDF-") or filename_lower.endswith(".pdf") or fmt_lower == "pdf"
+    if is_pdf:
+        if not raw_bytes.startswith(b"%PDF-"):
+            raise UnsupportedMediaTypeException("Invalid PDF file: missing %PDF- header.")
+        try:
+            parsed_txs = parse_pdf_statement(raw_bytes, str(account.id)).transactions
+        except StatementParseError as err:
+            raise BadRequestException(str(err)) from err
+    else:
+        if b"\x00" in raw_bytes[:2048]:
+            raise UnsupportedMediaTypeException("Binary content detected; only CSV and text-based PDF are supported.")
+        try:
+            parsed_txs = parse_csv_statement(decode_statement_bytes(raw_bytes), str(account.id))
+        except StatementParseError as err:
+            raise BadRequestException(str(err)) from err
+
+    return await _ingest_parsed_transactions(
+        db=db,
+        current_user=current_user,
+        account=account,
+        parsed_txs=parsed_txs,
+        source=TransactionSource.CSV_UPLOAD,
     )
 
 
