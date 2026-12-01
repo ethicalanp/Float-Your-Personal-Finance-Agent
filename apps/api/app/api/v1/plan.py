@@ -485,19 +485,6 @@ async def list_transactions(
     ]
 
 
-async def _get_owned_account(db: AsyncSession, account_id: str, user_id: uuid.UUID) -> Account:
-    try:
-        acc_uuid = uuid.UUID(account_id)
-    except ValueError as err:
-        raise NotFoundException("Account not found.") from err
-
-    acc_stmt = select(Account).where(Account.id == acc_uuid, Account.user_id == user_id)
-    account = (await db.execute(acc_stmt)).scalar_one_or_none()
-    if not account:
-        raise NotFoundException("Account not found.")
-    return account
-
-
 class CreateManualTransactionRequest(BaseModel):
     account_id: str
     amount: float = Field(..., gt=0, le=10_000_000)
