@@ -1,4 +1,4 @@
-package `in`.floatfinance.sms
+package floatfinance.sms
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

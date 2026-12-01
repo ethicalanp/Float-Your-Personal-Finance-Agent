@@ -1,6 +1,6 @@
 {
   "platforms": ["android"],
   "android": {
-    "modules": ["in.floatfinance.sms.FloatSmsModule"]
+    "modules": ["floatfinance.sms.FloatSmsModule"]
   }
 }

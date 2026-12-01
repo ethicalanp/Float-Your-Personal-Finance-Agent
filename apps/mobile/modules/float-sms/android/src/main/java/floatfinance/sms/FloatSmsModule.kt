@@ -1,4 +1,4 @@
-package `in`.floatfinance.sms
+package floatfinance.sms
 
 import android.Manifest
 import android.content.Intent
