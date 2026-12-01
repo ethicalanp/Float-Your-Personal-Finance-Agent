@@ -91,3 +91,159 @@ test("FloatApiClient - protect scam check method", async () => {
   assert.equal(result.analysis.risk_tier, "HIGH");
   assert.ok(result.analysis.recommendations[0].includes("1930"));
 });
+
+test("FloatApiClient - recovery report pack create, draft, update, and reminders", async () => {
+  const mockFetch = async (url, init) => {
+    const u = String(url);
+    if (u.includes("/recovery-cases/case-1/drafts")) {
+      return new Response(
+        JSON.stringify({
+          draft_kind: "bank_email",
+          language: "en",
+          needs_review: false,
+          subject: "Fraud Report",
+          body: "Request investigation and reversal as per applicable RBI guidelines.",
+          recipient_email: "report.phishing@hdfcbank.com",
+          verified_contact: { institution: "HDFC Bank", matched: true },
+          portal_url: "https://cybercrime.gov.in",
+          helpline: "1930",
+          mailto_url: "mailto:report.phishing@hdfcbank.com?subject=Fraud%20Report&body=Test",
+          mailto_truncated: false,
+          missing_fields: [],
+          generated_at: "2026-12-01T10:00:00Z",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (u.includes("/recovery-reminders")) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: "rem-1",
+            case_id: "case-1",
+            milestone_key: "24h",
+            scheduled_for: "2026-12-02T10:00:00Z",
+            sent_at: null,
+            is_read: false,
+            title: "24h Follow-Up",
+            body: "Check NCRP ack.",
+          },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    if (u.includes("/recovery-cases") && init.method === "POST") {
+      return new Response(
+        JSON.stringify({
+          id: "case-1",
+          user_id: "u1",
+          scam_type: "upi_fraud",
+          amount_lost: 5000,
+          status: "reported",
+          next_step: { step: "call_1930", title: "Call 1930 National Cybercrime Helpline" },
+          progress: { completed: 0, total: 5 },
+          created_at: "2026-12-01T10:00:00Z",
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+
+  const client = new FloatApiClient({ baseUrl: "http://localhost:8000", fetch: mockFetch });
+  const created = await client.protect.createRecoveryCase({
+    scam_type: "upi_fraud",
+    amount_lost: 5000,
+    bank_name: "HDFC Bank",
+    incident_summary: "QR scam",
+  });
+  assert.equal(created.next_step?.step, "call_1930");
+
+  const draft = await client.protect.generateRecoveryDraft("case-1", { draft_kind: "bank_email", language: "en" });
+  assert.equal(draft.recipient_email, "report.phishing@hdfcbank.com");
+  assert.equal(draft.needs_review, false);
+
+  const rems = await client.protect.listRecoveryReminders();
+  assert.equal(rems.length, 1);
+});
+
+test("FloatApiClient - createTransaction and listTransactions", async () => {
+  let capturedBody = null;
+  const mockFetch = async (url, init) => {
+    if (String(url).includes("/api/v1/plan/transactions") && init.method === "POST") {
+      capturedBody = JSON.parse(init.body);
+      return new Response(
+        JSON.stringify({
+          id: "tx-cash-1",
+          account_id: capturedBody.account_id,
+          date: "2026-12-01T10:00:00Z",
+          amount: capturedBody.amount,
+          transaction_type: capturedBody.transaction_type,
+          category: capturedBody.category || "Cash",
+          description: capturedBody.description,
+          source: "manual",
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    return new Response(JSON.stringify([{ id: "tx-cash-1", amount: 150, transaction_type: "debit" }]), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  const client = new FloatApiClient({ baseUrl: "http://localhost:8000", fetch: mockFetch });
+  const created = await client.plan.createTransaction({
+    account_id: "acc-1",
+    amount: 150,
+    transaction_type: "debit",
+    description: "Chai and snacks",
+    category: "Food",
+    client_request_id: "req-123",
+  });
+  assert.equal(created.id, "tx-cash-1");
+  assert.equal(capturedBody.client_request_id, "req-123");
+
+  const list = await client.plan.listTransactions();
+  assert.equal(list.length, 1);
+});
+
+test("FloatApiClient - borrow assess handles rules-v1.0.0 FactorItem shape", async () => {
+  const mockFetch = async () =>
+    new Response(
+      JSON.stringify({
+        id: "borrow-1",
+        user_id: "user-1",
+        mode: "rules",
+        model_version: "rules-v1.0.0",
+        feature_version: "v1.0.0",
+        default_probability: 0.22,
+        readiness_band: "Tier 2 - Moderate",
+        top_factors: [],
+        positive_factors: [
+          {
+            feature: "savings_rate",
+            label: "Healthy Savings Rate",
+            value: 0.28,
+            impact: -0.12,
+            direction: "positive",
+            description: "Your monthly savings rate is 28%.",
+          },
+        ],
+        negative_factors: [],
+        recommendations: [{ category: "savings", title: "Keep buffer", action: "Maintain 6m emergency fund." }],
+        input_features: {},
+        legal_disclaimer: "Indicative readiness only. Not a credit score or loan approval.",
+        created_at: "2026-12-01T10:00:00Z",
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+
+  const client = new FloatApiClient({ baseUrl: "http://localhost:8000", fetch: mockFetch });
+  const res = await client.borrow.assess();
+  assert.equal(res.mode, "rules");
+  assert.equal(res.model_version, "rules-v1.0.0");
+  assert.equal(typeof res.positive_factors[0], "object");
+  assert.equal(res.positive_factors[0].label, "Healthy Savings Rate");
+  assert.ok(res.legal_disclaimer.toLowerCase().includes("indicative readiness"));
+});

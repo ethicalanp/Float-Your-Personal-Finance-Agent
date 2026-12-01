@@ -208,4 +208,15 @@ describe("Mobile UI components", () => {
     expect(screen.getByText("Loan readiness")).toBeTruthy();
     expect(screen.getByText("SIP")).toBeTruthy();
   });
+
+  it("renders ProtectTabScreen with Call 1930, Report Incident, and official portal actions", async () => {
+    await render(
+      <AppProvider>
+        <ProtectTabScreen />
+      </AppProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("report-incident-btn")).toBeTruthy());
+    expect(screen.getByText("Call 1930")).toBeTruthy();
+    expect(screen.getByText("Open cybercrime.gov.in")).toBeTruthy();
+  });
 });

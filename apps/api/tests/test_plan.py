@@ -191,3 +191,99 @@ def test_account_creation_rejects_unknown_type_and_currency(
         json={**payload, "account_type": "savings", "currency": "USD"},
     )
     assert unsupported_currency.status_code == 422
+
+
+def test_create_manual_cash_transaction_and_cross_user_404(
+    client: TestClient,
+    auth_headers: dict[str, str],
+) -> None:
+    acc = client.post(
+        "/api/v1/plan/accounts",
+        headers=auth_headers,
+        json={
+            "name": "Cash Wallet",
+            "institution_name": "Cash",
+            "account_type": "savings",
+            "account_number_mask": "CASH",
+            "initial_balance": 2000.0,
+        },
+    ).json()
+
+    created = client.post(
+        "/api/v1/plan/transactions",
+        headers=auth_headers,
+        json={
+            "account_id": acc["id"],
+            "amount": 250.0,
+            "transaction_type": "debit",
+            "description": "Auto rickshaw and tea",
+            "category": "Transport",
+        },
+    )
+    assert created.status_code == 201
+    body = created.json()
+    assert body["amount"] == 250.0
+    assert body["source"] == "manual"
+    assert body["category"] == "Transport"
+
+    listed = client.get("/api/v1/plan/transactions", headers=auth_headers)
+    assert listed.status_code == 200
+    assert any(t["id"] == body["id"] for t in listed.json())
+
+    # Cross-user isolation -> 404
+    reg2 = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "other_cash@example.com",
+            "password": "StrongPassword123!",
+            "full_name": "Other",
+            "terms_accepted": True,
+        },
+    )
+    h2 = {"Authorization": f"Bearer {reg2.json()['access_token']}"}
+    cross = client.post(
+        "/api/v1/plan/transactions",
+        headers=h2,
+        json={
+            "account_id": acc["id"],
+            "amount": 100.0,
+            "transaction_type": "debit",
+            "description": "Unauthorized",
+        },
+    )
+    assert cross.status_code == 404
+
+    # Bounds & date checks
+    bad_amt = client.post(
+        "/api/v1/plan/transactions",
+        headers=auth_headers,
+        json={"account_id": acc["id"], "amount": 0, "transaction_type": "debit", "description": "Zero"},
+    )
+    assert bad_amt.status_code == 422
+
+    future_dt = client.post(
+        "/api/v1/plan/transactions",
+        headers=auth_headers,
+        json={
+            "account_id": acc["id"],
+            "amount": 50.0,
+            "transaction_type": "debit",
+            "description": "Future",
+            "transaction_date": "2099-01-01T12:00:00Z",
+        },
+    )
+    assert future_dt.status_code == 400
+
+    # Double-submit idempotency with client_request_id
+    idemp_payload = {
+        "account_id": acc["id"],
+        "amount": 120.0,
+        "transaction_type": "debit",
+        "description": "Bus ticket",
+        "transaction_date": "2026-11-15T12:00:00Z",
+        "client_request_id": "cash-req-1",
+    }
+    first = client.post("/api/v1/plan/transactions", headers=auth_headers, json=idemp_payload)
+    second = client.post("/api/v1/plan/transactions", headers=auth_headers, json=idemp_payload)
+    assert first.status_code == 201 and second.status_code == 201
+    assert first.json()["id"] == second.json()["id"]

@@ -17,6 +17,7 @@ from app.models.plan import Account, Transaction, TransactionImport
 from app.models.protect import (
     AuditTrail,
     RecoveryCase,
+    RecoveryReminder,
     ScamCheckLog,
     ScamSample,
     VerifiedContact,
@@ -66,6 +67,7 @@ __all__ = [
     "KnowledgeDocument",
     "Message",
     "RecoveryCase",
+    "RecoveryReminder",
     "RecurringCommitment",
     "RecurringNotification",
     "RecurringOccurrence",
