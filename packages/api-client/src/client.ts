@@ -17,6 +17,7 @@ import type {
   ConversationPurgeResponse,
   CreateAccountRequest,
   CreateGoalRequest,
+  CreateManualTransactionRequest,
   CreateNetWorthItemRequest,
   DeclareCommitmentRequest,
   EmergencyFundResponse,
@@ -47,6 +48,7 @@ import type {
   SubscriptionResponse,
   TaxCompareRequest,
   TaxComparisonResponse,
+  TransactionRecord,
   UpdateCommitmentRequest,
   UpdateEmergencyFundRequest,
   UpdateGoalRequest,
@@ -287,6 +289,18 @@ export class FloatApiClient {
     getCashFlow: (): Promise<CashFlowSummary> =>
       this.request<CashFlowSummary>("/api/v1/plan/cash-flow", {
         method: "GET",
+      }),
+
+    listTransactions: (accountId?: string): Promise<TransactionRecord[]> =>
+      this.request<TransactionRecord[]>(
+        `/api/v1/plan/transactions${accountId ? `?account_id=${encodeURIComponent(accountId)}` : ""}`,
+        { method: "GET" }
+      ),
+
+    createTransaction: (data: CreateManualTransactionRequest): Promise<TransactionRecord> =>
+      this.request<TransactionRecord>("/api/v1/plan/transactions", {
+        method: "POST",
+        body: JSON.stringify(data),
       }),
 
     getBudget: (month?: string): Promise<BudgetPlanOverviewResponse> =>

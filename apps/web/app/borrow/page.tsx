@@ -158,17 +158,31 @@ export default function BorrowPage() {
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-line pb-6">
                 <div>
                   <span className="text-xs font-semibold text-mute uppercase tracking-wider">
-                    Assessed Readiness Tier
+                    Indicative Readiness Tier
                   </span>
                   <h3 className="text-2xl font-serif font-medium text-ink capitalize mt-1">
                     {assessment.readiness_band}
                   </h3>
+                  {(assessment.mode || assessment.model_version) && (
+                    <span className="mt-1 inline-block rounded-full border border-line bg-soft px-2.5 py-0.5 text-[10px] font-mono text-mute">
+                      {assessment.mode || "rules"}
+                      {assessment.model_version ? ` • ${assessment.model_version}` : ""}
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="text-right">
-                    <span className="text-[10px] text-faint uppercase font-bold tracking-wider">Stability Score</span>
+                    <span className="text-[10px] text-faint uppercase font-bold tracking-wider">
+                      Indicative Readiness
+                    </span>
                     <div className="text-xl font-bold font-mono text-ink">
-                      {Math.round((assessment.readiness_score ?? 0) * 100)} / 100
+                      {Math.round(
+                        (assessment.readiness_score ??
+                          (typeof assessment.default_probability === "number"
+                            ? Math.max(0, Math.min(1, 1 - assessment.default_probability))
+                            : 0)) * 100
+                      )}{" "}
+                      / 100
                     </div>
                   </div>
                 </div>
@@ -177,20 +191,74 @@ export default function BorrowPage() {
               {/* Contributing Factors & Reasons */}
               <div className="space-y-3">
                 <h4 className="text-xs font-semibold text-mute uppercase tracking-wider">
-                  Key Evaluation Factors (Tree SHAP)
+                  Positive Readiness Factors
                 </h4>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {(assessment.positive_factors || []).map((reason: string, idx: number) => (
-                    <div
-                      key={idx}
-                      className="flex items-start gap-2.5 rounded-xl border border-line bg-soft/30 p-3 text-xs text-ink"
-                    >
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
-                      <span>{reason}</span>
-                    </div>
-                  ))}
+                  {(assessment.positive_factors || []).map((factor, idx) => {
+                    const isStr = typeof factor === "string";
+                    const title = isStr ? factor : factor.label;
+                    const desc = isStr ? null : factor.description;
+                    return (
+                      <div
+                        key={isStr ? idx : factor.feature || idx}
+                        className="flex items-start gap-2.5 rounded-xl border border-line bg-soft/30 p-3 text-xs text-ink"
+                      >
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
+                        <div className="space-y-0.5">
+                          <div className="font-medium text-ink">{title}</div>
+                          {desc && <p className="text-[11px] text-mute leading-relaxed">{desc}</p>}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
+
+              {(assessment.negative_factors || []).length > 0 && (
+                <div className="space-y-3">
+                  <h4 className="text-xs font-semibold text-mute uppercase tracking-wider">
+                    Areas to Strengthen
+                  </h4>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {(assessment.negative_factors || []).map((factor, idx) => {
+                      const isStr = typeof factor === "string";
+                      const title = isStr ? factor : factor.label;
+                      const desc = isStr ? null : factor.description;
+                      return (
+                        <div
+                          key={isStr ? idx : factor.feature || idx}
+                          className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/40 dark:border-amber-900/40 dark:bg-amber-950/20 p-3 text-xs text-ink"
+                        >
+                          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                          <div className="space-y-0.5">
+                            <div className="font-medium text-ink">{title}</div>
+                            {desc && <p className="text-[11px] text-mute leading-relaxed">{desc}</p>}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {(assessment.recommendations || []).length > 0 && (
+                <div className="space-y-2.5">
+                  <h4 className="text-xs font-semibold text-mute uppercase tracking-wider">
+                    Recommended Next Steps
+                  </h4>
+                  <div className="space-y-2">
+                    {(assessment.recommendations || []).map((rec, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-xl border border-line bg-soft/20 p-3 text-xs text-ink space-y-0.5"
+                      >
+                        <div className="font-medium text-ink">{rec.title}</div>
+                        <p className="text-[11px] text-mute leading-relaxed">{rec.action}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Statutory Indicative Disclaimer */}
               <div className="rounded-2xl border border-line bg-soft/40 p-4 text-xs text-mute space-y-1">
