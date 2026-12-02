@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Calculator, Gauge, Landmark } from "lucide-react-native";
 import { FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
+import type { BorrowAssessResponse, BorrowFactorItem } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { mapApiError } from "@/lib/errors";
@@ -29,17 +30,19 @@ const BORROW_MODULES = [
 ];
 
 export default function BorrowTabScreen() {
-  const { palette } = useApp();
+  const { palette, language } = useApp();
+  const fontBody = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamRegular : FLOAT_TYPOGRAPHY.bodyFamily;
+  const fontSemi = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamSemiBold : FLOAT_TYPOGRAPHY.headingFamily;
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [band, setBand] = useState<string | null>(null);
+  const [assessment, setAssessment] = useState<BorrowAssessResponse | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
     (async () => {
       try {
         const res = await getMobileApiClient().borrow.assess();
-        setBand(res?.readiness_band ?? null);
+        setAssessment(res ?? null);
       } catch (err) {
         setErrorMsg(mapApiError(err).message);
       } finally {
@@ -47,6 +50,25 @@ export default function BorrowTabScreen() {
       }
     })();
   }, []);
+
+  const band = assessment?.readiness_band ?? null;
+  const renderFactor = (f: BorrowFactorItem | string, idx: number, positive: boolean) => {
+    if (typeof f === "string") {
+      return (
+        <Text key={`${positive ? "p" : "n"}-${idx}`} style={{ color: palette.ink, fontSize: 12, fontFamily: fontBody }}>
+          • {f}
+        </Text>
+      );
+    }
+    return (
+      <View key={f.feature || `${idx}`} style={styles.factorRow}>
+        <Text style={{ color: positive ? palette.ok : palette.bad, fontSize: 12, fontFamily: fontSemi }}>
+          {positive ? "↑" : "↓"} {f.label}
+        </Text>
+        <Text style={{ color: palette.cardMute, fontSize: 12, fontFamily: fontBody }}>{f.description}</Text>
+      </View>
+    );
+  };
 
   return (
     <Screen>
@@ -73,16 +95,40 @@ export default function BorrowTabScreen() {
 
       {!loading && !errorMsg && (
         <Card testID="borrow-empty">
-          {band && (
-            <View style={styles.badgeRow}>
-              <Badge label={`Band: ${band}`} tone="ocean" />
+          {band ? (
+            <View style={styles.stack}>
+              <View style={styles.badgeRow}>
+                <Badge label={`Band: ${band}`} tone="ocean" />
+                {assessment?.mode && <Badge label={`Mode: ${assessment.mode}`} tone="neutral" />}
+                {assessment?.model_version && <Badge label={assessment.model_version} tone="neutral" />}
+              </View>
+              <Text style={{ color: palette.ink, fontSize: 14, fontFamily: fontSemi }}>
+                Indicative readiness: {band}
+              </Text>
+              {(assessment?.positive_factors?.length ?? 0) > 0 && (
+                <View style={styles.stack}>
+                  <Text style={{ color: palette.ok, fontSize: 12, fontFamily: fontSemi }}>Positive Factors</Text>
+                  {assessment?.positive_factors.map((f, idx) => renderFactor(f, idx, true))}
+                </View>
+              )}
+              {(assessment?.negative_factors?.length ?? 0) > 0 && (
+                <View style={styles.stack}>
+                  <Text style={{ color: palette.bad, fontSize: 12, fontFamily: fontSemi }}>Areas to Improve</Text>
+                  {(assessment?.negative_factors ?? []).map((f, idx) => renderFactor(f, idx, false))}
+                </View>
+              )}
+              <Text style={{ color: palette.cardMute, fontSize: 11, fontFamily: fontBody }}>
+                {assessment?.legal_disclaimer ||
+                  "Indicative readiness only — not a credit score, bureau pull, or loan approval."}
+              </Text>
             </View>
+          ) : (
+            <EmptyState
+              title="No indicative assessment yet"
+              body="Borrow readiness is an educational indicator only — never a credit score or loan offer."
+              mascotState="idle"
+            />
           )}
-          <EmptyState
-            title={band ? `Latest indicative band: ${band}` : "No indicative assessment yet"}
-            body="Borrow readiness is an educational indicator only — never a credit score or loan offer."
-            mascotState="idle"
-          />
         </Card>
       )}
 
@@ -110,5 +156,6 @@ export default function BorrowTabScreen() {
 
 const styles = StyleSheet.create({
   stack: { gap: FLOAT_SPACING.sm },
-  badgeRow: { flexDirection: "row" },
+  badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  factorRow: { gap: 2 },
 });

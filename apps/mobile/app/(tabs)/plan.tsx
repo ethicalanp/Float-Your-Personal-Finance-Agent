@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Calculator, CalendarClock, PiggyBank, Target, TrendingUp } from "lucide-react-native";
 import { FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
+import type { CashFlowSummary } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { formatINR } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
+import { CashFlowBarsChart, CategoryBreakdownBars } from "@/components/CompactCharts";
+import { StatementUploadCard } from "@/components/StatementUploadCard";
 import { Card, EmptyState, ListRow, Screen, ScreenHeader, SectionTitle, Sheet, Skeleton } from "@/components/ui";
 
 const PLAN_MODULES = [
@@ -46,20 +49,44 @@ export default function PlanTabScreen() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [incomePaise, setIncomePaise] = useState<number | null>(null);
+  const [cashFlow, setCashFlow] = useState<CashFlowSummary | null>(null);
+  const [bucketCats, setBucketCats] = useState<{ category: string; total_amount: number; count: number }[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await getMobileApiClient().plan.getBudget();
-        setIncomePaise(res?.plan?.monthly_income_paise ?? null);
-      } catch (err) {
-        setErrorMsg(mapApiError(err).message);
-      } finally {
-        setLoading(false);
+  const loadPlan = useCallback(async () => {
+    try {
+      const api = getMobileApiClient();
+      const [res, flow] = await Promise.all([
+        api.plan.getBudget(),
+        api.plan.getCashFlow().catch(() => null),
+      ]);
+      setIncomePaise(res?.plan?.monthly_income_paise ?? null);
+      setCashFlow(flow);
+      if (res?.actuals) {
+        const needs = (res.actuals.actual_needs_paise ?? 0) / 100;
+        const wants = (res.actuals.actual_wants_paise ?? 0) / 100;
+        const savings = (res.actuals.actual_savings_paise ?? 0) / 100;
+        setBucketCats(
+          [
+            { category: "Needs", total_amount: needs, count: 1 },
+            { category: "Wants", total_amount: wants, count: 1 },
+            { category: "Savings", total_amount: savings, count: 1 },
+          ].filter((b) => b.total_amount > 0)
+        );
       }
-    })();
+    } catch (err) {
+      setErrorMsg(mapApiError(err).message);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      void loadPlan();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [loadPlan]);
 
   return (
     <Screen>
@@ -102,6 +129,18 @@ export default function PlanTabScreen() {
             {formatINR(incomePaise / 100, { hideAmount: hideAmounts })}
           </Text>
         </Card>
+      )}
+
+      {!loading && (
+        <StatementUploadCard onUploaded={loadPlan} />
+      )}
+
+      {!loading && cashFlow && (
+        <CashFlowBarsChart series={cashFlow.monthly_breakdown ?? []} hideAmounts={hideAmounts} />
+      )}
+
+      {!loading && bucketCats.length > 0 && (
+        <CategoryBreakdownBars categories={bucketCats} hideAmounts={hideAmounts} title="50/30/20 Bucket Actuals" />
       )}
 
       <View style={styles.stack}>

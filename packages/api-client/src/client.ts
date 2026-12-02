@@ -11,11 +11,14 @@ import type {
   BudgetPlanOverviewResponse,
   BudgetPlanUpsertRequest,
   CashFlowSummary,
+  CategoriesListResponse,
+  CategoryTaxonomyItem,
   CheckoutResponse,
   ConsentResponse,
   ConsentUpdateRequest,
   ConversationPurgeResponse,
   CreateAccountRequest,
+  CreateCategoryRequest,
   CreateGoalRequest,
   CreateManualTransactionRequest,
   CreateNetWorthItemRequest,
@@ -32,6 +35,7 @@ import type {
   KnowledgeAnswerResponse,
   KnowledgeQuestionRequest,
   LoginRequest,
+  MerchantCategoryRule,
   NetWorthOverviewResponse,
   RecoveryCaseCreateRequest,
   RecoveryCaseResponse,
@@ -57,10 +61,12 @@ import type {
   TaxCompareRequest,
   TaxComparisonResponse,
   TransactionRecord,
+  UpdateCategoryRequest,
   UpdateCommitmentRequest,
   UpdateEmergencyFundRequest,
   UpdateGoalRequest,
   UpdateNetWorthItemRequest,
+  UpdateTransactionRequest,
   UploadStatementRequest,
   UserProfileResponse,
   VerifiedContact,
@@ -294,6 +300,69 @@ export class FloatApiClient {
         body: JSON.stringify(data),
       }),
 
+    uploadStatementFile: async (
+      formData: FormData,
+      opts?: { onProgress?: (pct: number) => void; signal?: AbortSignal }
+    ): Promise<StatementUploadSummary> => {
+      const url = `${this.baseUrl}/api/v1/plan/upload-statement/file`;
+      if (typeof XMLHttpRequest !== "undefined" && opts?.onProgress) {
+        return new Promise<StatementUploadSummary>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", url);
+          if (this.token) xhr.setRequestHeader("Authorization", `Bearer ${this.token}`);
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable && ev.total > 0) {
+              opts.onProgress?.(Math.min(99, Math.round((ev.loaded / ev.total) * 100)));
+            }
+          };
+          const onAbort = () => xhr.abort();
+          opts.signal?.addEventListener("abort", onAbort);
+          xhr.onload = () => {
+            opts.signal?.removeEventListener("abort", onAbort);
+            let parsed: unknown = null;
+            try {
+              parsed = JSON.parse(xhr.responseText || "{}");
+            } catch {
+              parsed = xhr.responseText;
+            }
+            if (xhr.status >= 200 && xhr.status < 300) {
+              opts.onProgress?.(100);
+              resolve(parsed as StatementUploadSummary);
+            } else {
+              reject(new ApiError(xhr.status, parsed as any));
+            }
+          };
+          xhr.onerror = () => {
+            opts.signal?.removeEventListener("abort", onAbort);
+            reject(new ApiError(0, { detail: "Network error during upload" } as any));
+          };
+          xhr.onabort = () => {
+            opts.signal?.removeEventListener("abort", onAbort);
+            reject(new Error("Upload cancelled"));
+          };
+          xhr.send(formData);
+        });
+      }
+      const headers = new Headers();
+      if (this.token) headers.set("Authorization", `Bearer ${this.token}`);
+      const res = await this.fetchFn(url, {
+        method: "POST",
+        headers,
+        body: formData as any,
+        signal: opts?.signal,
+      });
+      if (!res.ok) {
+        let payload: unknown;
+        try {
+          payload = await res.json();
+        } catch {
+          payload = await res.text();
+        }
+        throw new ApiError(res.status, payload as any);
+      }
+      return res.json() as Promise<StatementUploadSummary>;
+    },
+
     getCashFlow: (): Promise<CashFlowSummary> =>
       this.request<CashFlowSummary>("/api/v1/plan/cash-flow", {
         method: "GET",
@@ -309,6 +378,48 @@ export class FloatApiClient {
       this.request<TransactionRecord>("/api/v1/plan/transactions", {
         method: "POST",
         body: JSON.stringify(data),
+      }),
+
+    updateTransaction: (txId: string, data: UpdateTransactionRequest): Promise<TransactionRecord> =>
+      this.request<TransactionRecord>(`/api/v1/plan/transactions/${encodeURIComponent(txId)}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+
+    deleteTransaction: (txId: string): Promise<{ deleted: boolean; id: string }> =>
+      this.request<{ deleted: boolean; id: string }>(`/api/v1/plan/transactions/${encodeURIComponent(txId)}`, {
+        method: "DELETE",
+      }),
+
+    listCategories: (includeArchived = false): Promise<CategoriesListResponse> =>
+      this.request<CategoriesListResponse>(
+        `/api/v1/plan/categories${includeArchived ? "?include_archived=true" : ""}`,
+        { method: "GET" }
+      ),
+
+    createCategory: (data: CreateCategoryRequest): Promise<CategoryTaxonomyItem> =>
+      this.request<CategoryTaxonomyItem>("/api/v1/plan/categories", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+
+    updateCategory: (categoryId: string, data: UpdateCategoryRequest): Promise<CategoryTaxonomyItem> =>
+      this.request<CategoryTaxonomyItem>(`/api/v1/plan/categories/${encodeURIComponent(categoryId)}`, {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+
+    archiveCategory: (categoryId: string): Promise<{ archived: boolean; id: string }> =>
+      this.request<{ archived: boolean; id: string }>(`/api/v1/plan/categories/${encodeURIComponent(categoryId)}`, {
+        method: "DELETE",
+      }),
+
+    listMerchantRules: (): Promise<MerchantCategoryRule[]> =>
+      this.request<MerchantCategoryRule[]>("/api/v1/plan/merchant-rules", { method: "GET" }),
+
+    deleteMerchantRule: (ruleId: string): Promise<{ deleted: boolean; id: string }> =>
+      this.request<{ deleted: boolean; id: string }>(`/api/v1/plan/merchant-rules/${encodeURIComponent(ruleId)}`, {
+        method: "DELETE",
       }),
 
     getBudget: (month?: string): Promise<BudgetPlanOverviewResponse> =>
