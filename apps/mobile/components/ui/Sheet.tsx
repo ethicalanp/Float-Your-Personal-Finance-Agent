@@ -1,5 +1,5 @@
 import React from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { X } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import { useApp } from "@/context/AppContext";
@@ -17,7 +17,10 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
         <View style={[styles.sheet, { backgroundColor: palette.card, borderColor: palette.cardLine }]}>
           <View style={styles.header}>
             <Text style={[styles.title, { color: palette.cardInk, fontFamily: titleFont }]}>{title}</Text>
@@ -30,9 +33,11 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
               <X size={20} color={palette.cardMute} strokeWidth={2.2} />
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={styles.body}>{children}</ScrollView>
+          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

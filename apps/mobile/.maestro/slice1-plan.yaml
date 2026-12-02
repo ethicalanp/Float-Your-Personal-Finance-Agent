@@ -1,0 +1,20 @@
+appId: in.floatfinance.app
+name: "Slice 1 - Plan Hub, Budget, Recurring, Goals, Net Worth & Calculators"
+---
+- launchApp
+- assertVisible: "Plan"
+- tapOn: "Plan"
+- assertVisible: "Monthly Budget"
+- tapOn: "Monthly Budget"
+- assertVisible: "50 / 30 / 20 Allocation"
+- tapOn:
+    id: "budget-income-input"
+- inputText: "100000"
+- tapOn:
+    id: "save-budget-btn"
+- back
+- tapOn: "SIP, Insurance & Tax Calculators"
+- tapOn:
+    id: "run-sip-btn"
+- assertVisible:
+    id: "sip-result"

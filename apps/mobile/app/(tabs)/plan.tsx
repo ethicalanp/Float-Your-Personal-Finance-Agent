@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
 import { Calculator, CalendarClock, PiggyBank, Target, TrendingUp } from "lucide-react-native";
 import { FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type { CashFlowSummary } from "@float/api-client";
@@ -9,51 +11,61 @@ import { formatINR } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
 import { CashFlowBarsChart, CategoryBreakdownBars } from "@/components/CompactCharts";
 import { StatementUploadCard } from "@/components/StatementUploadCard";
-import { Card, EmptyState, ListRow, Screen, ScreenHeader, SectionTitle, Sheet, Skeleton } from "@/components/ui";
+import { Button, Card, EmptyState, ListRow, Screen, ScreenHeader, SectionTitle, Sheet, Skeleton } from "@/components/ui";
 
 const PLAN_MODULES = [
   {
     key: "budget",
+    route: "/plan/budget",
     title: "Monthly Budget",
-    description: "50/30/20 allocation and category spend tracking.",
+    description: "50/30/20 allocation, category buckets & merchant rules.",
     Icon: PiggyBank,
   },
   {
     key: "recurring",
+    route: "/plan/recurring",
     title: "Recurring & Bills",
-    description: "Upcoming EMIs, rent, utilities, and due reminders.",
+    description: "Commitments, upcoming reminders & statement matching.",
     Icon: CalendarClock,
   },
   {
     key: "goals",
+    route: "/plan/goals",
     title: "Goals & Emergency",
     description: "Target milestones and 6-month runway progress.",
     Icon: Target,
   },
   {
     key: "networth",
+    route: "/plan/networth",
     title: "Subscriptions & Net Worth",
-    description: "Assets, liabilities, and recurring subscription audit.",
+    description: "Assets, liabilities, snapshots & subscription leak audit.",
     Icon: TrendingUp,
   },
   {
-    key: "sip",
-    title: "SIP Calculators",
-    description: "Deterministic wealth projection and step-up planners.",
+    key: "calculators",
+    route: "/plan/calculators",
+    title: "SIP, Insurance & Tax Calculators",
+    description: "Step-up/reverse SIP chart, insurance gap & tax regime compare.",
     Icon: Calculator,
   },
-];
+] as const;
 
 export default function PlanTabScreen() {
-  const { palette, hideAmounts } = useApp();
+  const router = useRouter();
+  const { palette, hideAmounts, t } = useApp();
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [incomePaise, setIncomePaise] = useState<number | null>(null);
   const [cashFlow, setCashFlow] = useState<CashFlowSummary | null>(null);
   const [bucketCats, setBucketCats] = useState<{ category: string; total_amount: number; count: number }[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
 
-  const loadPlan = useCallback(async () => {
+  const loadPlan = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setErrorMsg(null);
     try {
       const api = getMobileApiClient();
       const [res, flow] = await Promise.all([
@@ -78,21 +90,22 @@ export default function PlanTabScreen() {
       setErrorMsg(mapApiError(err).message);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
     const id = setTimeout(() => {
-      void loadPlan();
+      void loadPlan(false);
     }, 0);
     return () => clearTimeout(id);
   }, [loadPlan]);
 
   return (
-    <Screen>
+    <Screen refreshing={refreshing} onRefresh={() => void loadPlan(true)}>
       <ScreenHeader
-        title="Plan Hub"
-        subtitle="Budget, bills, goals, net worth & SIP"
+        title={t.plan.title}
+        subtitle={t.plan.subtitle}
         onPressBell={() => setNotifOpen(true)}
       />
 
@@ -109,6 +122,9 @@ export default function PlanTabScreen() {
           <Text accessibilityRole="alert" style={{ color: palette.bad, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily }}>
             {errorMsg}
           </Text>
+          <View style={{ marginTop: 8 }}>
+            <Button label="Retry" variant="ghost" onPress={() => void loadPlan(true)} />
+          </View>
         </Card>
       )}
 
@@ -116,7 +132,7 @@ export default function PlanTabScreen() {
         <Card testID="plan-empty">
           <EmptyState
             title="No budget plan saved yet"
-            body="Create a monthly budget on Float Web or via Float.ai chat to track your 50/30/20 waterline."
+            body="Tap Monthly Budget below to set your 50/30/20 allocation."
             mascotState="thinking"
           />
         </Card>
@@ -131,9 +147,7 @@ export default function PlanTabScreen() {
         </Card>
       )}
 
-      {!loading && (
-        <StatementUploadCard onUploaded={loadPlan} />
-      )}
+      {!loading && <StatementUploadCard onUploaded={() => void loadPlan(true)} />}
 
       {!loading && cashFlow && (
         <CashFlowBarsChart series={cashFlow.monthly_breakdown ?? []} hideAmounts={hideAmounts} />
@@ -145,20 +159,23 @@ export default function PlanTabScreen() {
 
       <View style={styles.stack}>
         <SectionTitle>Planning tools</SectionTitle>
-        {PLAN_MODULES.map(({ key, title, description, Icon }) => (
+        {PLAN_MODULES.map(({ key, route, title, description, Icon }) => (
           <ListRow
             key={key}
             title={title}
             description={description}
             icon={<Icon size={20} color={palette.ocean} strokeWidth={2} />}
-            badgeLabel="Soon"
+            onPress={() => {
+              void Haptics.selectionAsync().catch(() => undefined);
+              router.push(route as never);
+            }}
           />
         ))}
       </View>
 
       <Sheet visible={notifOpen} title="Notifications" onClose={() => setNotifOpen(false)}>
         <Text style={{ color: palette.cardMute, fontSize: 13, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily }}>
-          No unread planning alerts right now.
+          Open Recurring &amp; Bills to view due-soon and overdue reminders.
         </Text>
       </Sheet>
     </Screen>

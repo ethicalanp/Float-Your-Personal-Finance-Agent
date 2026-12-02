@@ -99,6 +99,32 @@ const EN = {
     about: "About Float (v1.0.0)",
     logout: "Log out",
   },
+  plan: {
+    title: "Plan Hub",
+    subtitle: "Budget, bills, goals, net worth & calculators",
+    budgetTitle: "Monthly Budget",
+    recurringTitle: "Recurring & Bills",
+    goalsTitle: "Goals & Emergency",
+    netWorthTitle: "Subscriptions & Net Worth",
+    calculatorsTitle: "SIP, Insurance & Tax Calculators",
+    saveBudget: "Save budget",
+    disclaimer: "Educational planning only — not investment advice.",
+  },
+  protect: {
+    title: "Protect & 1930",
+    subtitle: "Scam check, verified contacts & 1930 recovery",
+    call1930: "Call 1930",
+    checkScam: "Check message or link",
+    disclaimer: "Float prepares drafts & checklists only — you submit via 1930, cybercrime.gov.in, or your email app.",
+  },
+  borrow: {
+    title: "Borrow Readiness",
+    subtitle: "Indicative readiness only — not a credit score",
+    emiTitle: "EMI Affordability",
+    planTitle: "Improvement Plan",
+    lendersTitle: "RBI Lender Checklist",
+    disclaimer: "Indicative readiness only — not a credit score, bureau pull, or loan approval.",
+  },
 } as const;
 
 // needsReview
@@ -134,6 +160,25 @@ const ML = {
     theme: "തീം", // needsReview
     logout: "ലോഗ് ഔട്ട്", // needsReview
   },
+  plan: {
+    ...EN.plan,
+    title: "പ്ലാൻ ഹബ്", // needsReview
+    budgetTitle: "മാസിക ബജറ്റ്", // needsReview
+    recurringTitle: "റിക്കറിംഗ് & ബില്ലുകൾ", // needsReview
+    goalsTitle: "ലക്ഷ്യങ്ങളും എമർജൻസി ഫണ്ടും", // needsReview
+    disclaimer: "പഠന ആവശ്യങ്ങൾക്ക് മാത്രം — നിക്ഷേപ ഉപദേശമല്ല.", // needsReview
+  },
+  protect: {
+    ...EN.protect,
+    title: "സുരക്ഷ & 1930", // needsReview
+    call1930: "1930 വിളിക്കുക", // needsReview
+    checkScam: "സന്ദേശം / ലിങ്ക് പരിശോധിക്കുക", // needsReview
+  },
+  borrow: {
+    ...EN.borrow,
+    title: "വായ്പാ സന്നദ്ധത", // needsReview
+    disclaimer: "സൂചക സന്നദ്ധത മാത്രം — ക്രെഡിറ്റ് സ്കോർ അല്ല.", // needsReview
+  },
 } as const;
 
 // needsReview
@@ -165,6 +210,23 @@ const MANGLISH = {
     ...EN.profile,
     title: "Profile & Settings", // needsReview
     logout: "Log out", // needsReview
+  },
+  plan: {
+    ...EN.plan,
+    title: "Plan Hub", // needsReview
+    budgetTitle: "Monthly Budget", // needsReview
+    disclaimer: "Educational planning mathram — investment advice alla.", // needsReview
+  },
+  protect: {
+    ...EN.protect,
+    title: "Protect & 1930", // needsReview
+    call1930: "1930 vilikkuka", // needsReview
+    checkScam: "Message allengil link check cheyyuka", // needsReview
+  },
+  borrow: {
+    ...EN.borrow,
+    title: "Borrow Readiness", // needsReview
+    disclaimer: "Indicative readiness mathram — credit score alla.", // needsReview
   },
 } as const;
 

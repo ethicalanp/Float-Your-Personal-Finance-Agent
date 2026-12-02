@@ -26,7 +26,8 @@
       "expo-secure-store",
       "expo-font",
       "expo-dev-client",
-      "./plugins/withFloatSmsPermissions"
+      "./plugins/withFloatSmsPermissions",
+      "./plugins/withFloatShareIntent"
     ],
     "extra": {
       "deepLinkAllowlist": [
