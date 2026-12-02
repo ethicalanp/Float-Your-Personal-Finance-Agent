@@ -1,0 +1,15 @@
+appId: in.floatfinance.app
+name: "Slice 5 - Profile, Entitlements, Upgrade Sheet & Sessions"
+---
+- launchApp
+- tapOn:
+    id: "header-avatar-btn"
+- assertVisible:
+    id: "entitlements-card"
+- tapOn:
+    id: "open-upgrade-btn"
+- assertVisible: "Float Premium"
+- back
+- tapOn:
+    id: "manage-sessions-btn"
+- assertVisible: "Log out all other devices"

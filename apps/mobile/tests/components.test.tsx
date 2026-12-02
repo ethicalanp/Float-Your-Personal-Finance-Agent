@@ -14,6 +14,7 @@ import ChatTabScreen, { deriveSuggestedPrompts } from "@/app/(tabs)/chat";
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ replace: jest.fn(), push: jest.fn(), back: jest.fn() }),
+  useLocalSearchParams: () => ({}),
 }));
 
 describe("Mobile UI components", () => {
