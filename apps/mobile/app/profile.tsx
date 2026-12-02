@@ -33,6 +33,8 @@ export default function ProfileSettingsScreen() {
     toggleHideAmounts,
     screenCaptureProtected,
     setScreenCaptureProtected,
+    hapticsEnabled,
+    setHapticsEnabled,
     logout,
   } = useApp();
   const [loading, setLoading] = useState(true);
@@ -263,6 +265,15 @@ export default function ProfileSettingsScreen() {
             accessibilityLabel={t.profile.screenCapture}
             value={screenCaptureProtected}
             onValueChange={setScreenCaptureProtected}
+          />
+        </View>
+        <View style={styles.switchRow}>
+          <Text style={{ color: palette.ink, flex: 1, fontFamily: fontBody }}>Haptic feedback</Text>
+          <Switch
+            accessibilityLabel="Haptic feedback"
+            value={hapticsEnabled}
+            onValueChange={setHapticsEnabled}
+            testID="profile-haptics-switch"
           />
         </View>
         <View style={styles.switchRow}>

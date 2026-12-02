@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useEffect } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing,
   cancelAnimation,
@@ -13,6 +13,7 @@ import { Eye, EyeOff } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SHADOWS, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import { useApp } from "@/context/AppContext";
 import { formatINR } from "@/lib/format";
+import { AnimatedNumber } from "@/lib/motion";
 import { FloatMascot } from "@/components/FloatMascot";
 import { Button } from "@/components/ui";
 
@@ -59,20 +60,13 @@ export function WaterlineHero({
   onPressDetails,
   onPressFirstStep,
 }: WaterlineHeroProps) {
-  const { palette, t, hideAmounts, toggleHideAmounts, language } = useApp();
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const { palette, t, hideAmounts, toggleHideAmounts, language, reduceMotion, isAppActive } = useApp();
   const wave1X = useSharedValue(0);
   const wave2X = useSharedValue(0);
   const mascotBob = useSharedValue(0);
 
   useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
-    return () => sub.remove();
-  }, []);
-
-  useEffect(() => {
-    if (reduceMotion) {
+    if (reduceMotion || !isAppActive) {
       cancelAnimation(wave1X);
       cancelAnimation(wave2X);
       cancelAnimation(mascotBob);
@@ -93,7 +87,7 @@ export function WaterlineHero({
       cancelAnimation(wave2X);
       cancelAnimation(mascotBob);
     };
-  }, [reduceMotion, wave1X, wave2X, mascotBob]);
+  }, [reduceMotion, isAppActive, wave1X, wave2X, mascotBob]);
 
   const wave1Style = useAnimatedStyle(() => ({
     transform: [{ translateX: wave1X.value }],
@@ -214,17 +208,35 @@ export function WaterlineHero({
             <Text style={[styles.metricLabel, { color: palette.cardMute, fontFamily: bodyFont }]}>
               {t.home.netWorth}
             </Text>
-            <Text testID="hero-net-worth" style={[styles.nwVal, { color: palette.ocean, fontFamily: titleFont }]}>
-              {netWorthInr !== null ? formatINR(netWorthInr, { hideAmount: hideAmounts, compact: true }) : "—"}
-            </Text>
+            {netWorthInr !== null ? (
+              <AnimatedNumber
+                value={netWorthInr}
+                formatter={(n) => formatINR(n, { hideAmount: hideAmounts, compact: true })}
+                style={[styles.nwVal, { color: palette.ocean, fontFamily: titleFont }]}
+                testID="hero-net-worth"
+              />
+            ) : (
+              <Text testID="hero-net-worth" style={[styles.nwVal, { color: palette.ocean, fontFamily: titleFont }]}>
+                —
+              </Text>
+            )}
           </View>
           <View style={styles.metricBlock}>
             <Text style={[styles.metricLabel, { color: palette.cardMute, fontFamily: bodyFont }]}>
               {t.home.healthScore}
             </Text>
-            <Text testID="hero-health-score" style={[styles.scoreVal, { color: palette.ink, fontFamily: titleFont }]}>
-              {score !== null ? `${score} / 100` : "—"}
-            </Text>
+            {score !== null ? (
+              <AnimatedNumber
+                value={score}
+                formatter={(n) => `${Math.round(n)} / 100`}
+                style={[styles.scoreVal, { color: palette.ink, fontFamily: titleFont }]}
+                testID="hero-health-score"
+              />
+            ) : (
+              <Text testID="hero-health-score" style={[styles.scoreVal, { color: palette.ink, fontFamily: titleFont }]}>
+                —
+              </Text>
+            )}
             {milestoneLabel && (
               <Text style={[styles.milestoneText, { color: palette.cardMute, fontFamily: bodyFont }]}>
                 {milestoneLabel}

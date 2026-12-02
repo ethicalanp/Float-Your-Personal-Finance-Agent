@@ -55,8 +55,11 @@ jest.mock("expo-system-ui", () => ({
 }));
 
 jest.mock("expo-haptics", () => ({
+  selectionAsync: jest.fn(async () => {}),
   impactAsync: jest.fn(async () => {}),
+  notificationAsync: jest.fn(async () => {}),
   ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy" },
+  NotificationFeedbackType: { Success: "success", Warning: "warning", Error: "error" },
 }));
 
 jest.mock("react-native-reanimated", () => {
@@ -70,7 +73,15 @@ jest.mock("react-native-reanimated", () => {
       }),
       createAnimatedComponent: (Comp) => Comp,
     },
-    useSharedValue: (init) => ({ value: init }),
+    useSharedValue: (init) => {
+      const sv = {
+        value: init,
+        set(next) {
+          sv.value = next;
+        },
+      };
+      return sv;
+    },
     useAnimatedStyle: (fn) => {
       try {
         return fn();
@@ -80,10 +91,14 @@ jest.mock("react-native-reanimated", () => {
     },
     withRepeat: (val) => val,
     withTiming: (val) => val,
+    withSpring: (val) => val,
+    withDelay: (_d, val) => val,
     cancelAnimation: jest.fn(),
     Easing: {
       linear: (t) => t,
       inOut: () => (t) => t,
+      out: () => (t) => t,
+      cubic: (t) => t,
       ease: (t) => t,
     },
   };

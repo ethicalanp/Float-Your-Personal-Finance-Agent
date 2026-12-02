@@ -78,7 +78,7 @@ export default function SmsConsentScreen() {
   }
 
   return (
-    <Screen>
+    <Screen keyboardAvoiding>
       <ScreenHeader title="Automatic SMS Tracking" subtitle="On-device privacy-first filtering" />
 
       <Card>

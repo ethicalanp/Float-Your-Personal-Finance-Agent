@@ -80,14 +80,14 @@ Checklist: (1) Tap targets ≥48dp, (2) One clear primary action, (3) Loading sk
 | `index.tsx` | Redirect/boot gate only; no interactive UI to fail checklist. | Pass |
 | `_layout.tsx` / `(tabs)/_layout.tsx` | Tab bar enforces `minHeight: 48` + light `Haptics.impactAsync`; deep-link allowlist & ErrorBoundary present. | Pass |
 
-### Top 10 Worst Screens (Summary)
-1. `apps/mobile/app/profile.tsx` (and `settings.tsx`)
-2. `apps/mobile/app/(tabs)/plan.tsx`
-3. `apps/mobile/app/(tabs)/borrow.tsx`
-4. `apps/mobile/app/sms-scan.tsx`
-5. `apps/mobile/app/(tabs)/protect.tsx`
-6. `apps/mobile/app/(tabs)/home.tsx`
-7. `apps/mobile/app/(tabs)/chat.tsx`
-8. `apps/mobile/app/sms-consent.tsx`
-9. `apps/mobile/app/consent.tsx`
-10. `apps/mobile/app/login.tsx`
+### Top 10 Worst Screens (Summary — Polished in `feature/mobile-ux-polish`)
+1. `apps/mobile/app/profile.tsx` (and `settings.tsx`) — Added `Skeleton`, pull-to-refresh, `Haptics` toggle, ≥48dp buttons, DPDP export/delete & sessions.
+2. `apps/mobile/app/(tabs)/plan.tsx` — Added pull-to-refresh, `Retry` button, `hapticSelect()`, wired all 5 Plan sub-routes.
+3. `apps/mobile/app/(tabs)/borrow.tsx` — Added pull-to-refresh, `Retry` button, `hapticSelect()`, interactive Improvement/EMI/Lender sheets.
+4. `apps/mobile/app/sms-scan.tsx` — Added `keyboardAvoiding`, pull-to-refresh on scan.
+5. `apps/mobile/app/(tabs)/protect.tsx` — Added `KeyboardAvoidingView` in `Sheet`, ≥48dp `pillBtn`/`chip`, haptics, Scam/UPI checker & Verified Contacts.
+6. `apps/mobile/app/(tabs)/home.tsx` — Raised `addCashPill`, `undoBtn`, and `actionBtn` to ≥48dp `minTouchTarget`.
+7. `apps/mobile/app/(tabs)/chat.tsx` — Added SSE streaming, `open_screen`/`draft_card` actions, feedback & delete with ≥48dp targets.
+8. `apps/mobile/app/sms-consent.tsx` — Added `keyboardAvoiding`.
+9. `apps/mobile/app/consent.tsx` — Added `keyboardAvoiding`.
+10. `apps/mobile/app/login.tsx` — Verified `keyboardAvoiding`, single primary submit, `48dp` targets.

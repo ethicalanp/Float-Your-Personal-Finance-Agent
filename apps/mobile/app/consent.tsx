@@ -32,7 +32,7 @@ export default function ConsentScreen() {
   }
 
   return (
-    <Screen edges={["top", "bottom"]} contentStyle={styles.container}>
+    <Screen edges={["top", "bottom"]} keyboardAvoiding contentStyle={styles.container}>
       <Text style={[styles.title, { color: palette.ink }]}>AI Data Processing Consent</Text>
       <Text style={[styles.body, { color: palette.mute }]}>
         Under the DPDP Act 2023, Float asks your permission before analyzing questions with Float.ai. PII is masked before any external model call.

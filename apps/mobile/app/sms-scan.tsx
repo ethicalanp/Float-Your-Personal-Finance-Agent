@@ -158,7 +158,7 @@ export default function SmsScanScreen() {
   const visibleItems = previewItems.filter((item, idx) => !ignoredKeys.has(item.dedupe_key || String(idx)));
 
   return (
-    <Screen>
+    <Screen keyboardAvoiding refreshing={scanning} onRefresh={() => void runScan()}>
       <ScreenHeader title="New from SMS" subtitle="Preview & confirm before sync" />
 
       {!hasPerm && isSmsTrackingSupported() && (
