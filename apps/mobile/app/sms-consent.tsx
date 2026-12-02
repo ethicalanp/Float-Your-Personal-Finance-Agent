@@ -5,17 +5,18 @@ import { FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import {
   hasSmsPermission,
   isSmsTrackingSupported,
-  openAppSmsSettings,
-  requestSmsPermission,
 } from "@/modules/float-sms/src";
+import {
+  openAndroidAppSettingsForSms,
+  requestSmsConsentAndPermissions,
+} from "@/lib/sms-permissions";
 import { useApp } from "@/context/AppContext";
-import { getMobileApiClient } from "@/lib/api";
 import { mapApiError } from "@/lib/errors";
 import { Button, Card, Screen, ScreenHeader, SectionTitle } from "@/components/ui";
 
 export default function SmsConsentScreen() {
   const router = useRouter();
-  const { palette } = useApp();
+  const { palette, isAuthenticated } = useApp();
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
@@ -43,9 +44,8 @@ export default function SmsConsentScreen() {
     setBusy(true);
     setErrMsg(null);
     try {
-      await getMobileApiClient().plan.grantSmsConsent("v1");
-      const status = await requestSmsPermission();
-      if (status === "granted" || (await hasSmsPermission())) {
+      const nextState = await requestSmsConsentAndPermissions(isAuthenticated, "v1");
+      if (nextState.status === "granted" || (await hasSmsPermission())) {
         router.replace("/sms-scan");
       } else {
         setBlocked(true);
@@ -101,6 +101,16 @@ export default function SmsConsentScreen() {
         </Text>
       </Card>
 
+      <Card>
+        <SectionTitle>How to stop or delete</SectionTitle>
+        <Text style={[styles.body, { color: palette.ink }]}>
+          • Turn off Auto-tracking anytime in Profile → Settings to stop scanning and disable real-time capture immediately.
+        </Text>
+        <Text style={[styles.body, { color: palette.ink }]}>
+          • Tap &ldquo;Delete my SMS data&rdquo; or &ldquo;Withdraw SMS Consent&rdquo; in Settings to purge all SMS transactions and revoke consent.
+        </Text>
+      </Card>
+
       {errMsg && (
         <Card style={{ borderColor: palette.bad, backgroundColor: palette.soft }}>
           <Text accessibilityRole="alert" style={{ color: palette.bad }}>{errMsg}</Text>
@@ -111,10 +121,10 @@ export default function SmsConsentScreen() {
         <Card style={{ borderColor: palette.warn, backgroundColor: palette.soft }} testID="sms-restricted-guide">
           <SectionTitle>Permission Blocked or Restricted</SectionTitle>
           <Text style={[styles.body, { color: palette.ink }]}>
-            If Android Restricted Settings blocked SMS for a sideloaded APK: open App Info → ⋮ menu → Allow restricted settings, then enable SMS permission.
+            For sideloaded APKs on Android 13+: open App info → ⋮ → Allow restricted settings, then enable SMS permission.
           </Text>
           <View style={{ marginTop: 8 }}>
-            <Button label="Open Settings" variant="secondary" onPress={() => void openAppSmsSettings()} testID="sms-open-settings-btn" />
+            <Button label="Open app settings" variant="secondary" onPress={() => void openAndroidAppSettingsForSms()} testID="sms-open-settings-btn" />
           </View>
         </Card>
       )}

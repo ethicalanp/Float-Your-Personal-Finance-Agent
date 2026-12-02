@@ -118,3 +118,49 @@ def test_sms_config_consent_ingest_dedupe_and_purge(client: TestClient) -> None:
     assert withdraw.json()["granted"] is False
     after_withdraw = client.post("/api/v1/plan/sms-transactions", headers=h_a, json={"transactions": [sample_txn]})
     assert after_withdraw.status_code == 403
+
+
+def test_sms_ingest_accepts_gzip_content_encoding(client: TestClient) -> None:
+    """Verify GzipRequestMiddleware decompresses Content-Encoding: gzip payloads safely."""
+    import gzip
+    import json
+
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"email": "smsgzip@example.com", "password": "StrongPassword123!", "full_name": "SMS Gzip"},
+    )
+    assert reg.status_code == 201
+    headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+    client.post(
+        "/api/v1/auth/consent",
+        headers=headers,
+        json={"terms_accepted": True, "privacy_accepted": True, "ai_data_processing_consent": True},
+    )
+    client.post("/api/v1/plan/sms-consent", headers=headers, json={"consent_version": "v1"})
+
+    payload = json.dumps(
+        {
+            "transactions": [
+                {
+                    "bank_name": "HDFC Bank",
+                    "account_last4": "4321",
+                    "amount_paise": 25000,
+                    "direction": "debit",
+                    "transaction_at": "2026-12-01T10:00:00+05:30",
+                    "counterparty": "Swiggy",
+                    "channel": "UPI",
+                    "reference_id": "GZIP-UTR-1",
+                    "status": "posted",
+                }
+            ]
+        }
+    ).encode("utf-8")
+    compressed = gzip.compress(payload)
+    res = client.post(
+        "/api/v1/plan/sms-transactions",
+        headers={**headers, "Content-Encoding": "gzip", "Content-Type": "application/json"},
+        content=compressed,
+    )
+    assert res.status_code == 200
+    assert res.json()["imported_count"] == 1
+

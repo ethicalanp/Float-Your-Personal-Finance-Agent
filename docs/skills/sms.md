@@ -1,13 +1,15 @@
 # SMS Tracking Skill (Android Direct-APK, Privacy-First)
 
 ## Scope & Distribution Policy
-- **Android only** (`READ_SMS` permission only for v1; `RECEIVE_SMS` is NOT requested unless real-time background capture is explicitly built later).
-- **Direct-APK distribution**: Verify Google Play's `READ_SMS` restricted-permission policy and complete any required Play Console declaration before any Google Play release.
+- **Android only** (`READ_SMS` + `RECEIVE_SMS` declared via `apps/mobile/plugins/withFloatSmsPermissions.js` for direct-APK distribution).
+- **Direct-APK distribution & Play-Policy Reminder**: Direct-APK sideloaded builds on Android 13+ require the user to tap `App info → ⋮ → Allow restricted settings` if SMS is blocked. Before any Google Play release, verify Google Play's `READ_SMS` / `RECEIVE_SMS` restricted-permission policy and complete the Play Console Permissions Declaration (or remove `RECEIVE_SMS` if Play policy restricts it).
+- **Privacy Notice Reminder**: Show the in-app explanation screen (what Float reads, what it never reads/uploads, how to stop, how to delete) BEFORE requesting runtime SMS permissions, and record `sms_tracking` consent on the server (holding it locally if login isn't finished yet).
 - Hide all SMS auto-tracking UI on platforms/devices without SMS support (e.g. iOS, web).
 
 ## Native Filtering Boundary (Kotlin, Before JS)
 - Implemented in `apps/mobile/modules/float-sms` (local Expo module in Kotlin; **no** third-party/community SMS libraries).
-- `ContentResolver` queries `content://sms/inbox` in paged batches by date window with a hard message cap (handles 50k+ inboxes safely, joins multi-part SMS).
+- **Incremental Scan**: `ContentResolver` queries `content://sms/inbox` with projection `(_id, address, body, date, thread_id)`, cursor `(date > lastDateMs OR (date == lastDateMs AND _id > lastId))`, ordered `date ASC, _id ASC`, paged (`<= 500` per page) on a background `ExecutorService` (never the UI thread), emitting `onSmsScanProgress`.
+- **Real-Time Capture**: Manifest-registered `SmsBroadcastReceiver` (`goAsync()` + background executor) filters incoming SMS natively with precompiled patterns and `HashSet` sender headers, queues financial items only into Android Keystore AES-GCM `SmsEncryptedQueue`, and emits `onSmsTransactionReceived` when foregrounded or posts a privacy-safe `"New transaction detected"` notification (no amounts on lock screen). Zero auth tokens in native code; zero background network calls.
 - **Three-stage native filter BEFORE any data crosses to JS**:
   1. **Sender allowlist**: Match DLT-style headers (e.g. `XX-HDFCBK-S`, `VM-SBIINB`, `AX-FEDBNK`, `JD-SIBSMS`) from `GET /api/v1/plan/sms/config`.
   2. **Financial intent**: Body must contain financial indicators (`debited`, `credited`, `spent`, `upi`, `a/c`, `rs`, `inr`, `₹`, `emi`, `atm`, etc.).

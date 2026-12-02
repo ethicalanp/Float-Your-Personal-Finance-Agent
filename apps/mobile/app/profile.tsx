@@ -119,6 +119,14 @@ export default function ProfileSettingsScreen() {
             Counts only — Financial read: {smsMeta.counts.financialRead} • Parsed: {smsMeta.counts.parsed} • Unparsed:{" "}
             {smsMeta.counts.unparsed}
           </Text>
+          {smsMeta.counts.unparsedBySender && Object.keys(smsMeta.counts.unparsedBySender).length > 0 && (
+            <Text style={{ color: palette.mute, fontFamily: fontBody, fontSize: 11, marginTop: 2 }}>
+              Unparsed by sender:{" "}
+              {Object.entries(smsMeta.counts.unparsedBySender)
+                .map(([sender, count]) => `${sender}: ${count}`)
+                .join(" • ")}
+            </Text>
+          )}
           <View style={styles.switchRow}>
             <Text style={{ color: palette.ink, flex: 1, fontFamily: fontBody }}>Pause SMS auto-tracking</Text>
             <Switch
@@ -126,6 +134,18 @@ export default function ProfileSettingsScreen() {
               value={smsMeta.paused}
               onValueChange={async (paused) => {
                 setSmsMeta(await saveSmsSyncMeta({ paused }));
+              }}
+            />
+          </View>
+          <View style={styles.switchRow}>
+            <Text style={{ color: palette.ink, flex: 1, fontFamily: fontBody }}>
+              New transaction notification (no amounts shown)
+            </Text>
+            <Switch
+              accessibilityLabel="New transaction notification"
+              value={smsMeta.notificationsEnabled}
+              onValueChange={async (notificationsEnabled) => {
+                setSmsMeta(await saveSmsSyncMeta({ notificationsEnabled }));
               }}
             />
           </View>

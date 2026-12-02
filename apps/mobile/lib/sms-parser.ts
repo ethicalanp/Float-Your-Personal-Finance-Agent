@@ -12,6 +12,7 @@ export interface RawFilteredSms {
 export interface ParsedSmsResult {
   parsed: SmsTransactionIn[];
   unparsedCount: number;
+  unparsedBySender: Record<string, number>;
 }
 
 const SECRET_RE = /\b(otp|one[- ]time password|cvv|pin)\b|do not share|don't share|never share/i;
@@ -30,10 +31,11 @@ const BANK_HEADERS: [RegExp, string][] = [
   [/AXIS/i, "Axis Bank"],
   [/KOTAK/i, "Kotak Bank"],
   [/FEDBNK|FEDERAL/i, "Federal Bank"],
-  [/SIBSMS|SOUTH\s*INDIAN/i, "South Indian Bank"],
+  [/SIBSMS|SIBL|SOUTH\s*INDIAN/i, "South Indian Bank"],
   [/GPAY/i, "Google Pay"],
   [/PHONEPE/i, "PhonePe"],
   [/PAYTM/i, "Paytm"],
+  [/AMZPAY|AMAZON/i, "Amazon Pay"],
 ];
 
 export function sanitizeCounterpartyText(raw: string | null | undefined, maxLen = 80): string {
@@ -54,7 +56,7 @@ function parseAmountToPaise(numStr: string | undefined): number | null {
   return Math.round(val * 100);
 }
 
-function detectBank(sender: string, body: string): string {
+export function detectBank(sender: string, body: string = ""): string {
   for (const [re, label] of BANK_HEADERS) {
     if (re.test(sender)) return label;
   }
@@ -158,6 +160,7 @@ export function parseSingleFinancialSms(msg: RawFilteredSms): SmsTransactionIn |
 export function parseFilteredSmsBatch(messages: RawFilteredSms[]): ParsedSmsResult {
   const parsed: SmsTransactionIn[] = [];
   let unparsedCount = 0;
+  const unparsedBySender: Record<string, number> = {};
 
   for (const msg of messages) {
     if (SECRET_RE.test(msg.body || "")) {
@@ -169,8 +172,10 @@ export function parseFilteredSmsBatch(messages: RawFilteredSms[]): ParsedSmsResu
       parsed.push(item);
     } else if (FINANCIAL_RE.test(msg.body || "")) {
       unparsedCount += 1;
+      const key = detectBank(msg.sender, msg.body || "") || msg.sender.slice(0, 24) || "Unknown";
+      unparsedBySender[key] = (unparsedBySender[key] || 0) + 1;
     }
   }
 
-  return { parsed, unparsedCount };
+  return { parsed, unparsedCount, unparsedBySender };
 }

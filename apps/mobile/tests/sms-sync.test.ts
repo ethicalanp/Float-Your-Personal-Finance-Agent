@@ -20,6 +20,9 @@ jest.mock("@/modules/float-sms/src", () => ({
   isSmsTrackingSupported: jest.fn(() => true),
   hasSmsPermission: jest.fn(async () => true),
   scanSmsInbox: jest.fn(async () => ({ messages: [], totalScanned: 0 })),
+  setNativeAutoTrackingEnabled: jest.fn(async () => true),
+  setNativeSmsNotificationEnabled: jest.fn(async () => true),
+  drainRealtimeSmsQueue: jest.fn(async () => []),
 }));
 
 jest.mock("@/lib/api", () => ({
