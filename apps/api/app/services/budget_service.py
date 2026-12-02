@@ -12,6 +12,7 @@ from app.models.budget import DEFAULT_CATEGORY_MAPPINGS, BudgetPlan
 from app.models.enums import TransactionType
 from app.models.plan import Transaction
 from app.models.recurring import RecurringCommitment
+from app.services.category_service import get_user_bucket_map
 
 IST_TZ = ZoneInfo("Asia/Kolkata")
 MAX_INCOME_PAISE = 10_000_000_000  # ₹100 Crore (1e8 INR = 1e10 paise)
@@ -167,15 +168,16 @@ async def compute_plan_vs_actual(
     res = await db.execute(stmt)
     txns = list(res.scalars().all())
 
-    mappings = plan.category_mappings if plan else dict(DEFAULT_CATEGORY_MAPPINGS)
+    mappings = await get_user_bucket_map(db, user_id, plan.category_mappings if plan else None)
     actual_paise = {"needs": 0, "wants": 0, "savings": 0}
     has_transactions = len(txns) > 0
 
     for t in txns:
         if t.transaction_type != TransactionType.DEBIT or t.category == "Transfers":
             continue
-        bucket = resolve_bucket(t.category, mappings)
-        actual_paise[bucket] += to_paise(t.amount)
+        bucket = mappings.get((t.category or "").strip().lower(), resolve_bucket(t.category, mappings))
+        if bucket in actual_paise:
+            actual_paise[bucket] += to_paise(t.amount)
 
     # Active recurring commitments mapped to needs
     rec_stmt = select(RecurringCommitment).where(
