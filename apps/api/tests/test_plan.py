@@ -1,3 +1,4 @@
+import uuid
 from datetime import UTC, datetime
 
 import pytest
@@ -287,3 +288,197 @@ def test_create_manual_cash_transaction_and_cross_user_404(
     second = client.post("/api/v1/plan/transactions", headers=auth_headers, json=idemp_payload)
     assert first.status_code == 201 and second.status_code == 201
     assert first.json()["id"] == second.json()["id"]
+
+
+def _make_auth_headers(client: TestClient, email: str) -> dict[str, str]:
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": "StrongPassword123!", "full_name": "Second User"},
+    )
+    if reg.status_code in (200, 201):
+        token = reg.json()["access_token"]
+    else:
+        login = client.post("/api/v1/auth/login", json={"email": email, "password": "StrongPassword123!"})
+        token = login.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    consent_res = client.post(
+        "/api/v1/auth/consent",
+        headers=headers,
+        json={"terms_accepted": True, "privacy_accepted": True, "ai_data_processing_consent": True},
+    )
+    assert consent_res.status_code == 200
+    return headers
+
+
+def test_categories_crud_bucket_mapping_and_cross_user_isolation(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    """Custom categories support list/create/rename/archive, cross-user 404, and budget bucket actuals."""
+    second_auth_headers = _make_auth_headers(client, f"cat_other_{uuid.uuid4().hex[:6]}@example.com")
+    listed = client.get("/api/v1/plan/categories", headers=auth_headers)
+    assert listed.status_code == 200
+    names = {c["name"] for c in listed.json()["categories"]}
+    assert {"Rent", "Groceries", "Dining", "SIP", "Salary"}.issubset(names)
+
+    created = client.post(
+        "/api/v1/plan/categories",
+        headers=auth_headers,
+        json={"name": "Pet Care", "bucket": "needs"},
+    )
+    assert created.status_code == 201
+    cat_id = created.json()["id"]
+
+    # Duplicate rejected (case-insensitive)
+    dup = client.post(
+        "/api/v1/plan/categories",
+        headers=auth_headers,
+        json={"name": "pet care", "bucket": "wants"},
+    )
+    assert dup.status_code == 409
+
+    # Cross-user rename & archive return 404
+    assert (
+        client.patch(
+            f"/api/v1/plan/categories/{cat_id}",
+            headers=second_auth_headers,
+            json={"name": "Stolen"},
+        ).status_code
+        == 404
+    )
+    assert client.delete(f"/api/v1/plan/categories/{cat_id}", headers=second_auth_headers).status_code == 404
+
+    # Rename & verify budget actuals use custom bucket
+    renamed = client.patch(
+        f"/api/v1/plan/categories/{cat_id}",
+        headers=auth_headers,
+        json={"name": "Vet & Pets"},
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["name"] == "Vet & Pets"
+
+    acc = client.post(
+        "/api/v1/plan/accounts",
+        headers=auth_headers,
+        json={"name": "Cash Wallet", "account_type": "savings", "institution_name": "Cash", "initial_balance": 5000},
+    ).json()
+
+    tx = client.post(
+        "/api/v1/plan/transactions",
+        headers=auth_headers,
+        json={
+            "account_id": acc["id"],
+            "amount": 750.0,
+            "transaction_type": "debit",
+            "description": "Vet clinic",
+            "category": "Vet & Pets",
+            "payment_mode": "cash",
+        },
+    )
+    assert tx.status_code == 201
+    assert tx.json()["bucket"] == "needs"
+
+    budget = client.get("/api/v1/plan/budget", headers=auth_headers)
+    assert budget.status_code == 200
+    assert budget.json()["actuals"]["actual_needs_paise"] >= 75000
+
+    archived = client.delete(f"/api/v1/plan/categories/{cat_id}", headers=auth_headers)
+    assert archived.status_code == 200
+    assert archived.json()["archived"] is True
+
+
+def test_manual_tx_edit_delete_merchant_rules_and_export(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    """Manual tx supports PATCH/DELETE + balance reversal, merchant rules auto-apply, and DPDP export includes them."""
+    second_auth_headers = _make_auth_headers(client, f"tx_other_{uuid.uuid4().hex[:6]}@example.com")
+    acc = client.post(
+        "/api/v1/plan/accounts",
+        headers=auth_headers,
+        json={"name": "Main Bank", "account_type": "savings", "institution_name": "SBI", "initial_balance": 10000},
+    ).json()
+
+    created = client.post(
+        "/api/v1/plan/transactions",
+        headers=auth_headers,
+        json={
+            "account_id": acc["id"],
+            "amount": 500.0,
+            "transaction_type": "debit",
+            "description": "Kaveri Mart",
+            "category": "Groceries",
+            "payment_mode": "upi",
+            "merchant": "Kaveri Mart",
+            "always_for_merchant": True,
+        },
+    )
+    assert created.status_code == 201
+    tx_id = created.json()["id"]
+    assert created.json()["channel"] == "upi"
+
+    # Edit manual tx amount
+    edited = client.patch(
+        f"/api/v1/plan/transactions/{tx_id}",
+        headers=auth_headers,
+        json={"amount": 300.0, "category": "Health"},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["amount"] == 300.0
+
+    # Cross-user PATCH/DELETE return 404
+    assert (
+        client.patch(
+            f"/api/v1/plan/transactions/{tx_id}",
+            headers=second_auth_headers,
+            json={"category": "Dining"},
+        ).status_code
+        == 404
+    )
+    assert client.delete(f"/api/v1/plan/transactions/{tx_id}", headers=second_auth_headers).status_code == 404
+
+    # Merchant rules listed and applied to subsequent transaction without explicit category
+    rules = client.get("/api/v1/plan/merchant-rules", headers=auth_headers)
+    assert rules.status_code == 200
+    assert len(rules.json()) >= 1
+    rule_id = rules.json()[0]["id"]
+
+    # Import CSV transaction for same merchant -> rule applies
+    csv_body = "Date,Narration,Withdrawal,Deposit\n2026-11-20,Kaveri Mart,250.00,\n"
+    imp = client.post(
+        "/api/v1/plan/upload-statement",
+        headers=auth_headers,
+        json={"account_id": acc["id"], "format": "csv", "content": csv_body},
+    )
+    assert imp.status_code == 200
+    all_txs = client.get("/api/v1/plan/transactions", headers=auth_headers).json()
+    csv_tx = next(t for t in all_txs if t["source"] == "csv_upload")
+    assert csv_tx["category"] == "Groceries"
+
+    # Statement tx can be re-categorized, but cannot have amount edited or be deleted
+    assert (
+        client.patch(
+            f"/api/v1/plan/transactions/{csv_tx['id']}",
+            headers=auth_headers,
+            json={"amount": 999.0},
+        ).status_code
+        == 400
+    )
+    assert client.delete(f"/api/v1/plan/transactions/{csv_tx['id']}", headers=auth_headers).status_code == 400
+    recat = client.patch(
+        f"/api/v1/plan/transactions/{csv_tx['id']}",
+        headers=auth_headers,
+        json={"category": "Utilities", "always_for_merchant": True},
+    )
+    assert recat.status_code == 200
+    assert recat.json()["category"] == "Utilities"
+
+    # Export includes custom categories and merchant rules
+    exported = client.post("/api/v1/me/export", headers=auth_headers)
+    assert exported.status_code == 200
+    assert "user_categories" in exported.json()
+    assert len(exported.json()["merchant_category_rules"]) >= 1
+
+    # Delete manual tx & delete rule
+    assert client.delete(f"/api/v1/plan/transactions/{tx_id}", headers=auth_headers).status_code == 200
+    assert client.delete(f"/api/v1/plan/merchant-rules/{rule_id}", headers=second_auth_headers).status_code == 404
+    assert client.delete(f"/api/v1/plan/merchant-rules/{rule_id}", headers=auth_headers).status_code == 200
+
