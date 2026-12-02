@@ -25,7 +25,8 @@
       "expo-router",
       "expo-secure-store",
       "expo-font",
-      "expo-dev-client"
+      "expo-dev-client",
+      "./plugins/withFloatSmsPermissions"
     ],
     "extra": {
       "deepLinkAllowlist": [

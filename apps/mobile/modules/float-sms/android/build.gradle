@@ -6,11 +6,11 @@ version = '0.1.0'
 
 android {
   namespace "in.floatfinance.sms"
-  compileSdkVersion 35
+  compileSdkVersion 37
 
   defaultConfig {
     minSdkVersion 24
-    targetSdkVersion 35
+    targetSdkVersion 37
   }
 }
 

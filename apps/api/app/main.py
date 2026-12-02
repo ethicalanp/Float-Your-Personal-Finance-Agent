@@ -1,3 +1,4 @@
+import gzip
 import os
 import traceback
 from collections.abc import AsyncGenerator
@@ -10,6 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.types import ASGIApp
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app import __version__
@@ -45,6 +47,59 @@ async def app_lifespan(app_instance: FastAPI) -> AsyncGenerator[None, None]:
     yield
 
 
+class GzipRequestMiddleware:
+    """Safely decompress Content-Encoding: gzip request bodies (capped at 2 MB)."""
+
+    def __init__(self, app: ASGIApp, max_decompressed_bytes: int = 2 * 1024 * 1024) -> None:
+        self.app = app
+        self.max_decompressed_bytes = max_decompressed_bytes
+
+    async def __call__(self, scope: dict, receive: object, send: object) -> None:  # type: ignore[type-arg]
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)  # type: ignore[arg-type]
+            return
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        if headers.get(b"content-encoding", b"").lower() != b"gzip":
+            await self.app(scope, receive, send)  # type: ignore[arg-type]
+            return
+
+        chunks: list[bytes] = []
+        more_body = True
+        while more_body:
+            msg = await receive()  # type: ignore[operator]
+            chunks.append(msg.get("body", b""))
+            more_body = bool(msg.get("more_body", False))
+
+        raw = b"".join(chunks)
+        try:
+            decomp = gzip.decompress(raw)
+        except OSError:
+            resp = JSONResponse(status_code=400, content={"detail": "Invalid gzip payload."})
+            await resp(scope, receive, send)  # type: ignore[arg-type]
+            return
+
+        if len(decomp) > self.max_decompressed_bytes:
+            resp = JSONResponse(status_code=413, content={"detail": "Decompressed payload exceeds 2 MB limit."})
+            await resp(scope, receive, send)  # type: ignore[arg-type]
+            return
+
+        new_headers = [
+            (k, v) for k, v in scope.get("headers", []) if k.lower() not in (b"content-encoding", b"content-length")
+        ]
+        new_headers.append((b"content-length", str(len(decomp)).encode("ascii")))
+        scope["headers"] = new_headers
+        sent = False
+
+        async def _receive() -> dict[str, object]:
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": decomp, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        await self.app(scope, _receive, send)  # type: ignore[arg-type]
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the application. Tests pass their own settings; production uses the environment."""
     settings = settings or get_settings()
@@ -68,7 +123,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.settings = settings
 
-    # Mount Statement Upload Limit, Request Context, CORS, TrustedHost, and ProxyHeaders Middlewares
+    # Mount Gzip Request, Statement Upload Limit, Request Context, CORS, TrustedHost, and ProxyHeaders Middlewares
+    application.add_middleware(GzipRequestMiddleware)
     application.add_middleware(StatementUploadLimitMiddleware)
     application.add_middleware(RequestContextMiddleware)
     application.add_middleware(
@@ -76,7 +132,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=settings.cors_allowed_origins_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        allow_headers=["Authorization", "Content-Type", "Content-Encoding", "X-Request-ID"],
     )
     application.add_middleware(
         TrustedHostMiddleware,

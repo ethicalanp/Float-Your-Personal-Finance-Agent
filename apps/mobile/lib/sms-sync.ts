@@ -1,7 +1,15 @@
 import * as SecureStore from "expo-secure-store";
 import type { SmsTransactionIn } from "@float/api-client";
-import { hasSmsPermission, isSmsTrackingSupported, scanSmsInbox } from "@/modules/float-sms/src";
-import { parseFilteredSmsBatch } from "@/lib/sms-parser";
+import {
+  drainRealtimeSmsQueue,
+  hasSmsPermission,
+  isSmsTrackingSupported,
+  scanSmsInbox,
+  setNativeAutoTrackingEnabled,
+  setNativeSmsNotificationEnabled,
+  type FilteredSmsItem,
+} from "@/modules/float-sms/src";
+import { detectBank, parseFilteredSmsBatch } from "@/lib/sms-parser";
 import { getMobileApiClient } from "@/lib/api";
 
 const SMS_META_KEY = "float_sms_meta_v1";
@@ -9,8 +17,10 @@ const SMS_QUEUE_KEY = "float_sms_offline_queue_v1";
 
 export interface SmsSyncMeta {
   paused: boolean;
+  notificationsEnabled: boolean;
   windowDays: 30 | 90 | 180;
   lastScannedMs: number | null;
+  lastScannedId?: number;
   parserVersion: string | null;
   excludedSenders: string[];
   consecutiveFailures?: number;
@@ -19,18 +29,21 @@ export interface SmsSyncMeta {
     financialRead: number;
     parsed: number;
     unparsed: number;
+    unparsedBySender?: Record<string, number>;
   };
 }
 
 const DEFAULT_META: SmsSyncMeta = {
   paused: false,
+  notificationsEnabled: true,
   windowDays: 90,
   lastScannedMs: null,
+  lastScannedId: 0,
   parserVersion: null,
   excludedSenders: [],
   consecutiveFailures: 0,
   nextRetryAfterMs: null,
-  counts: { financialRead: 0, parsed: 0, unparsed: 0 },
+  counts: { financialRead: 0, parsed: 0, unparsed: 0, unparsedBySender: {} },
 };
 
 export async function getSmsSyncMeta(): Promise<SmsSyncMeta> {
@@ -47,6 +60,15 @@ export async function saveSmsSyncMeta(patch: Partial<SmsSyncMeta>): Promise<SmsS
   const current = await getSmsSyncMeta();
   const next = { ...current, ...patch };
   await SecureStore.setItemAsync(SMS_META_KEY, JSON.stringify(next)).catch(() => undefined);
+  if (typeof patch.paused === "boolean") {
+    await setNativeAutoTrackingEnabled(!patch.paused).catch(() => false);
+    if (patch.paused) {
+      await clearOfflineSmsQueue();
+    }
+  }
+  if (typeof patch.notificationsEnabled === "boolean") {
+    await setNativeSmsNotificationEnabled(patch.notificationsEnabled).catch(() => false);
+  }
   return next;
 }
 
@@ -89,6 +111,48 @@ export interface AutoSmsSyncResult {
   lastScannedMs: number | null;
 }
 
+async function uploadInBatches(items: SmsTransactionIn[]): Promise<number> {
+  const api = getMobileApiClient();
+  let total = 0;
+  for (let i = 0; i < items.length; i += 200) {
+    const chunk = items.slice(i, i + 200);
+    const res = await api.plan.ingestSmsTransactions(chunk);
+    total += res.imported_count;
+  }
+  return total;
+}
+
+export async function processRealtimeSmsItems(items: FilteredSmsItem[]): Promise<number> {
+  if (items.length === 0 || !isSmsTrackingSupported()) return 0;
+  const meta = await getSmsSyncMeta();
+  if (meta.paused) return 0;
+  const { parsed, unparsedCount, unparsedBySender } = parseFilteredSmsBatch(items);
+  let imported = 0;
+  if (parsed.length > 0) {
+    try {
+      imported = await uploadInBatches(parsed);
+    } catch {
+      await enqueueOfflineSmsBatch(parsed);
+    }
+  }
+  if (unparsedCount > 0) {
+    const mergedBySender = { ...(meta.counts.unparsedBySender || {}) };
+    for (const [k, v] of Object.entries(unparsedBySender)) {
+      mergedBySender[k] = (mergedBySender[k] || 0) + v;
+    }
+    await saveSmsSyncMeta({
+      counts: {
+        ...meta.counts,
+        financialRead: meta.counts.financialRead + items.length,
+        parsed: meta.counts.parsed + parsed.length,
+        unparsed: meta.counts.unparsed + unparsedCount,
+        unparsedBySender: mergedBySender,
+      },
+    });
+  }
+  return imported;
+}
+
 /** On-open / pull-to-sync Android SMS scan: stops on consent withdrawal or permission revoke, backs off on failures. */
 export async function autoSyncSmsInBackground(): Promise<AutoSmsSyncResult> {
   if (!isSmsTrackingSupported()) {
@@ -103,6 +167,7 @@ export async function autoSyncSmsInBackground(): Promise<AutoSmsSyncResult> {
   }
   const perm = await hasSmsPermission();
   if (!perm) {
+    await setNativeAutoTrackingEnabled(false).catch(() => false);
     return { status: "no_permission", imported: 0, lastScannedMs: meta.lastScannedMs };
   }
 
@@ -111,51 +176,74 @@ export async function autoSyncSmsInBackground(): Promise<AutoSmsSyncResult> {
     const consent = (await api.auth.getConsent()) as unknown as { sms_tracking?: boolean };
     if (consent && consent.sms_tracking === false) {
       await clearOfflineSmsQueue();
+      await setNativeAutoTrackingEnabled(false).catch(() => false);
       return { status: "consent_withdrawn", imported: 0, lastScannedMs: meta.lastScannedMs };
     }
 
     const queued = await getOfflineSmsQueue();
     let totalImported = 0;
     if (queued.length > 0) {
-      const qRes = await api.plan.ingestSmsTransactions(queued);
-      totalImported += qRes.imported_count;
+      totalImported += await uploadInBatches(queued);
       await clearOfflineSmsQueue();
+    }
+
+    // Drain any financial SMS captured by SmsBroadcastReceiver while backgrounded
+    const nativeRealtime = await drainRealtimeSmsQueue().catch(() => [] as FilteredSmsItem[]);
+    let realtimeParsedCount = 0;
+    let realtimeUnparsedCount = 0;
+    const mergedBySender = { ...(meta.counts.unparsedBySender || {}) };
+    if (nativeRealtime.length > 0) {
+      const rt = parseFilteredSmsBatch(nativeRealtime);
+      realtimeParsedCount = rt.parsed.length;
+      realtimeUnparsedCount = rt.unparsedCount;
+      for (const [k, v] of Object.entries(rt.unparsedBySender)) {
+        mergedBySender[k] = (mergedBySender[k] || 0) + v;
+      }
+      if (rt.parsed.length > 0) {
+        totalImported += await uploadInBatches(rt.parsed);
+      }
     }
 
     const cfg = await api.plan.getSmsConfig();
     const parserChanged = meta.parserVersion && meta.parserVersion !== cfg.parser_version;
     const sinceMs =
       meta.lastScannedMs && !parserChanged
-        ? meta.lastScannedMs - 300_000
+        ? meta.lastScannedMs
         : Date.now() - meta.windowDays * 86_400_000;
 
     const scanRes = await scanSmsInbox({
       sinceMs,
-      maxMessages: 200,
-      pageSize: 200,
+      lastId: parserChanged ? 0 : meta.lastScannedId || 0,
+      maxMessages: 2000,
+      pageSize: 500,
       senderAllowlist: cfg.sender_allowlist,
       excludedSenders: meta.excludedSenders,
     });
-    const { parsed, unparsedCount: unparsed } = parseFilteredSmsBatch(scanRes.messages);
-
-    if (parsed.length > 0) {
-      const ingestRes = await api.plan.ingestSmsTransactions(parsed);
-      totalImported += ingestRes.imported_count;
+    const { parsed, unparsedCount: unparsed, unparsedBySender } = parseFilteredSmsBatch(scanRes.messages);
+    for (const [k, v] of Object.entries(unparsedBySender)) {
+      mergedBySender[k] = (mergedBySender[k] || 0) + v;
     }
 
-    const nowMs = Date.now();
+    if (parsed.length > 0) {
+      totalImported += await uploadInBatches(parsed);
+    }
+
+    const nextDateMs = scanRes.lastDateMs || Date.now();
+    const nextLastId = scanRes.lastId ?? meta.lastScannedId ?? 0;
     await saveSmsSyncMeta({
-      lastScannedMs: nowMs,
+      lastScannedMs: nextDateMs,
+      lastScannedId: nextLastId,
       parserVersion: cfg.parser_version,
       consecutiveFailures: 0,
       nextRetryAfterMs: null,
       counts: {
-        financialRead: scanRes.messages.length,
-        parsed: parsed.length,
-        unparsed,
+        financialRead: scanRes.messages.length + nativeRealtime.length,
+        parsed: parsed.length + realtimeParsedCount,
+        unparsed: unparsed + realtimeUnparsedCount,
+        unparsedBySender: mergedBySender,
       },
     });
-    return { status: "synced", imported: totalImported, lastScannedMs: nowMs };
+    return { status: "synced", imported: totalImported, lastScannedMs: nextDateMs };
   } catch (err: unknown) {
     const status = (err as { status?: number })?.status;
     if (status === 403) {
@@ -171,3 +259,5 @@ export async function autoSyncSmsInBackground(): Promise<AutoSmsSyncResult> {
     return { status: "error", imported: 0, lastScannedMs: meta.lastScannedMs };
   }
 }
+
+export { detectBank };

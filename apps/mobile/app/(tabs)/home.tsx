@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { CalendarPlus, ShieldAlert, Sparkles, Upload } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SHADOWS, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
@@ -12,7 +12,17 @@ import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { formatINR, formatISTDate, getGreetingKey } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
-import { autoSyncSmsInBackground, type AutoSmsSyncResult } from "@/lib/sms-sync";
+import { addSmsReceivedListener } from "@/modules/float-sms/src";
+import {
+  flushPendingSmsConsent,
+  getSmsPermissionState,
+  openAndroidAppSettingsForSms,
+  recheckSmsPermissionOnResume,
+  saveSmsPermissionState,
+  shouldPromptSmsOnLaunch,
+  type SmsPermissionState,
+} from "@/lib/sms-permissions";
+import { autoSyncSmsInBackground, processRealtimeSmsItems, type AutoSmsSyncResult } from "@/lib/sms-sync";
 import { WaterlineHero } from "@/components/WaterlineHero";
 import { MoneyWeatherCard } from "@/components/MoneyWeatherCard";
 import { Card, EmptyState, Screen, ScreenHeader, SectionTitle, Sheet, Skeleton } from "@/components/ui";
@@ -27,6 +37,7 @@ export default function HomeScreen() {
   const [netWorth, setNetWorth] = useState<NetWorthOverviewResponse | null>(null);
   const [dueSoon, setDueSoon] = useState<BillRemindersResponse | null>(null);
   const [smsAutoStatus, setSmsAutoStatus] = useState<AutoSmsSyncResult | null>(null);
+  const [smsPermState, setSmsPermState] = useState<SmsPermissionState | null>(null);
   const [budgetPct, setBudgetPct] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState<"waterline" | "notifications" | null>(null);
 
@@ -76,11 +87,28 @@ export default function HomeScreen() {
   useEffect(() => {
     const id = setTimeout(() => {
       void loadHome(false);
+      void flushPendingSmsConsent();
+      void getSmsPermissionState().then((st) => {
+        setSmsPermState(st);
+        if (st.status === "unasked" && shouldPromptSmsOnLaunch(st)) {
+          router.push("/sms-consent");
+        }
+      });
     }, 0);
+    const appSub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void recheckSmsPermissionOnResume().then(setSmsPermState);
+      }
+    });
+    const smsSub = addSmsReceivedListener((items) => {
+      void processRealtimeSmsItems(items).then(() => loadHome(true));
+    });
     return () => {
       clearTimeout(id);
+      appSub.remove();
+      smsSub();
     };
-  }, [loadHome]);
+  }, [loadHome, router]);
 
   const greeting = t.greetings[getGreetingKey()];
   const hasData = Boolean(health?.overall_score !== null && health?.overall_score !== undefined) || Boolean(netWorth);
@@ -217,9 +245,50 @@ export default function HomeScreen() {
                 </Text>
               </Pressable>
             </View>
+            {smsPermState &&
+              !smsPermState.bannerDismissed &&
+              (smsPermState.status === "denied" ||
+                smsPermState.status === "revoked" ||
+                smsPermState.status === "blocked") && (
+                <View
+                  testID="sms-permission-banner"
+                  style={[styles.sheetItem, { backgroundColor: palette.cardSoft, marginBottom: 8 }]}
+                >
+                  <Text style={{ color: palette.ink, fontSize: 12, fontFamily: fontSemiBold }}>
+                    {smsPermState.status === "revoked"
+                      ? "SMS permission was revoked in system settings. Auto-tracking & real-time capture are stopped."
+                      : smsPermState.status === "blocked"
+                        ? "SMS permission blocked. For sideloaded APKs: App info → ⋮ → Allow restricted settings, then enable SMS."
+                        : "SMS permission was denied. Enable it anytime to auto-track bank alerts."}
+                  </Text>
+                  <View style={{ flexDirection: "row", gap: 12, marginTop: 6 }}>
+                    {smsPermState.status === "blocked" || smsPermState.status === "revoked" ? (
+                      <Pressable onPress={() => void openAndroidAppSettingsForSms()} accessibilityRole="button">
+                        <Text style={{ color: palette.accent, fontSize: 12, fontFamily: fontSemiBold }}>
+                          Open app settings
+                        </Text>
+                      </Pressable>
+                    ) : (
+                      shouldPromptSmsOnLaunch(smsPermState) && (
+                        <Pressable onPress={() => router.push("/sms-consent")} accessibilityRole="button">
+                          <Text style={{ color: palette.accent, fontSize: 12, fontFamily: fontSemiBold }}>
+                            Allow SMS
+                          </Text>
+                        </Pressable>
+                      )
+                    )}
+                    <Pressable
+                      onPress={() => void saveSmsPermissionState({ bannerDismissed: true }).then(setSmsPermState)}
+                      accessibilityRole="button"
+                    >
+                      <Text style={{ color: palette.cardMute, fontSize: 12, fontFamily: fontBody }}>Dismiss</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
             <EmptyState
               title="Bank SMS tracking"
-              body="Bank SMS alerts on Android are parsed on-device when you open or refresh Home."
+              body="Bank SMS alerts on Android are filtered on-device in real time or on open."
               mascotState="idle"
             />
           </Card>
