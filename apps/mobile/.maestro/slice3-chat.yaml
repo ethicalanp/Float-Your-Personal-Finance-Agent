@@ -1,0 +1,15 @@
+appId: in.floatfinance.app
+name: "Slice 3 - Float.ai Chat, Actions & History"
+---
+- launchApp
+- tapOn: "Float.ai"
+- assertVisible:
+    id: "chat-input"
+- tapOn:
+    id: "chat-input"
+- inputText: "Review my 50/30/20 monthly budget headroom"
+- tapOn:
+    id: "chat-send-btn"
+- tapOn:
+    id: "chat-drawer-btn"
+- assertVisible: "Conversations"
