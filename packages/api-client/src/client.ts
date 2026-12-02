@@ -300,6 +300,69 @@ export class FloatApiClient {
         body: JSON.stringify(data),
       }),
 
+    uploadStatementFile: async (
+      formData: FormData,
+      opts?: { onProgress?: (pct: number) => void; signal?: AbortSignal }
+    ): Promise<StatementUploadSummary> => {
+      const url = `${this.baseUrl}/api/v1/plan/upload-statement/file`;
+      if (typeof XMLHttpRequest !== "undefined" && opts?.onProgress) {
+        return new Promise<StatementUploadSummary>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", url);
+          if (this.token) xhr.setRequestHeader("Authorization", `Bearer ${this.token}`);
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable && ev.total > 0) {
+              opts.onProgress?.(Math.min(99, Math.round((ev.loaded / ev.total) * 100)));
+            }
+          };
+          const onAbort = () => xhr.abort();
+          opts.signal?.addEventListener("abort", onAbort);
+          xhr.onload = () => {
+            opts.signal?.removeEventListener("abort", onAbort);
+            let parsed: unknown = null;
+            try {
+              parsed = JSON.parse(xhr.responseText || "{}");
+            } catch {
+              parsed = xhr.responseText;
+            }
+            if (xhr.status >= 200 && xhr.status < 300) {
+              opts.onProgress?.(100);
+              resolve(parsed as StatementUploadSummary);
+            } else {
+              reject(new ApiError(xhr.status, parsed as any));
+            }
+          };
+          xhr.onerror = () => {
+            opts.signal?.removeEventListener("abort", onAbort);
+            reject(new ApiError(0, { detail: "Network error during upload" } as any));
+          };
+          xhr.onabort = () => {
+            opts.signal?.removeEventListener("abort", onAbort);
+            reject(new Error("Upload cancelled"));
+          };
+          xhr.send(formData);
+        });
+      }
+      const headers = new Headers();
+      if (this.token) headers.set("Authorization", `Bearer ${this.token}`);
+      const res = await this.fetchFn(url, {
+        method: "POST",
+        headers,
+        body: formData as any,
+        signal: opts?.signal,
+      });
+      if (!res.ok) {
+        let payload: unknown;
+        try {
+          payload = await res.json();
+        } catch {
+          payload = await res.text();
+        }
+        throw new ApiError(res.status, payload as any);
+      }
+      return res.json() as Promise<StatementUploadSummary>;
+    },
+
     getCashFlow: (): Promise<CashFlowSummary> =>
       this.request<CashFlowSummary>("/api/v1/plan/cash-flow", {
         method: "GET",
