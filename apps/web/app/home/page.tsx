@@ -19,6 +19,7 @@ import {
   Plus,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import AddTransactionModal from "@/components/AddTransactionModal";
 import VirtualizedTransactions, { TransactionItem } from "@/components/VirtualizedTransactions";
 import { getApiClient } from "@/lib/api";
 import { dispatchEntitlementsUpdated, handlePlanLimitError, useEntitlements } from "@/lib/entitlements";
@@ -27,6 +28,7 @@ import { formatINR } from "@/lib/i18n";
 import type {
   AccountResponse,
   CashFlowSummary,
+  CategoryTaxonomyItem,
   HealthScoreResponse,
   TransactionRecord,
 } from "@float/api-client";
@@ -39,13 +41,17 @@ export default function HomePage() {
   const [healthScore, setHealthScore] = useState<HealthScoreResponse | null>(null);
   const [updatingInsurance, setUpdatingInsurance] = useState(false);
   const [transactions, setTransactions] = useState<TransactionItem[]>([]);
-  const [showManualForm, setShowManualForm] = useState(false);
-  const [manualAmount, setManualAmount] = useState("");
-  const [manualType, setManualType] = useState<"debit" | "credit">("debit");
-  const [manualCategory, setManualCategory] = useState("Cash");
-  const [manualDescription, setManualDescription] = useState("");
-  const [manualDate, setManualDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [savingManual, setSavingManual] = useState(false);
+  const [rawTransactions, setRawTransactions] = useState<TransactionRecord[]>([]);
+  const [categories, setCategories] = useState<CategoryTaxonomyItem[]>([]);
+  const [recentCategories, setRecentCategories] = useState<string[]>([]);
+  const [txModalOpen, setTxModalOpen] = useState(false);
+  const [editingTx, setEditingTx] = useState<TransactionRecord | null>(null);
+  const [recatTarget, setRecatTarget] = useState<TransactionItem | null>(null);
+  const [recatCategory, setRecatCategory] = useState("Groceries");
+  const [recatAlways, setRecatAlways] = useState(false);
+  const [savingRecat, setSavingRecat] = useState(false);
+  const [undoToast, setUndoToast] = useState<{ id: string; message: string } | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -78,6 +84,10 @@ export default function HomePage() {
         direction: t.transaction_type === "credit" ? "inflow" : "outflow",
         category: t.category || "Other",
         description: t.description || t.description_cleaned || "Transaction",
+        source: t.source,
+        channel: t.channel,
+        merchant: t.merchant,
+        bucket: t.bucket,
       }));
     }
     const cats = flow?.top_categories ?? [];
@@ -93,14 +103,20 @@ export default function HomePage() {
 
   async function refreshOverviewData() {
     const api = getApiClient();
-    const [flow, hs, txRows] = await Promise.all([
+    const [flow, hs, txRows, catData] = await Promise.all([
       api.plan.getCashFlow(),
       api.plan.getHealthScore().catch(() => null),
       api.plan.listTransactions().catch(() => [] as TransactionRecord[]),
+      api.plan.listCategories().catch(() => null),
     ]);
     setCashFlow(flow);
     setHealthScore(hs);
+    setRawTransactions(txRows);
     setTransactions(mapTransactions(txRows, flow));
+    if (catData) {
+      setCategories(catData.categories);
+      setRecentCategories(catData.recent);
+    }
   }
 
   function formatMonthLabel(ym: string): string {
@@ -260,49 +276,54 @@ export default function HomePage() {
     }
   }
 
-  async function handleManualSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    const parsedAmt = Number(manualAmount);
-    if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
-      setError("Please enter a valid positive cash amount.");
-      return;
-    }
-    if (!selectedAccountId) {
-      setError("Please select or create an account before adding a cash entry.");
-      return;
-    }
-    if (!manualDescription.trim()) {
-      setError("Please enter a short description for the cash entry.");
-      return;
-    }
+  function showUndoBanner(id: string, message: string) {
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoToast({ id, message });
+    undoTimerRef.current = setTimeout(() => {
+      setUndoToast(null);
+    }, 10000);
+  }
 
-    setSavingManual(true);
+  async function handleUndoCreatedTx() {
+    if (!undoToast) return;
+    const targetId = undoToast.id;
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoToast(null);
     try {
-      const api = getApiClient();
-      const idempKey =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      await api.plan.createTransaction({
-        account_id: selectedAccountId,
-        amount: parsedAmt,
-        transaction_type: manualType,
-        description: manualDescription.trim(),
-        category: manualCategory.trim() || "Cash",
-        transaction_date: manualDate ? `${manualDate}T12:00:00Z` : undefined,
-        client_request_id: idempKey,
-      });
-      setManualAmount("");
-      setManualDescription("");
-      setShowManualForm(false);
-      setUploadSuccess(`Added ₹${parsedAmt.toLocaleString("en-IN")} cash ${manualType === "credit" ? "inflow" : "expense"}.`);
+      await api.plan.deleteTransaction(targetId);
       await refreshOverviewData();
       dispatchEntitlementsUpdated();
     } catch (err: any) {
-      setError(err?.message || "Failed to save manual cash transaction");
+      setError(err?.message || "Failed to undo transaction");
+    }
+  }
+
+  async function handleDeleteManualTx(item: TransactionItem) {
+    try {
+      await api.plan.deleteTransaction(item.id);
+      await refreshOverviewData();
+      dispatchEntitlementsUpdated();
+    } catch (err: any) {
+      setError(err?.message || "Failed to delete manual transaction");
+    }
+  }
+
+  async function handleSaveRecategorize(e: React.FormEvent) {
+    e.preventDefault();
+    if (!recatTarget || savingRecat) return;
+    setSavingRecat(true);
+    try {
+      await api.plan.updateTransaction(recatTarget.id, {
+        category: recatCategory,
+        always_for_merchant: recatAlways,
+      });
+      setRecatTarget(null);
+      setRecatAlways(false);
+      await refreshOverviewData();
+    } catch (err: any) {
+      setError(err?.message || "Failed to re-categorize transaction");
     } finally {
-      setSavingManual(false);
+      setSavingRecat(false);
     }
   }
 
@@ -322,7 +343,10 @@ export default function HomePage() {
           <div className="flex flex-wrap items-center gap-2 self-start">
             <button
               type="button"
-              onClick={() => setShowManualForm((prev) => !prev)}
+              onClick={() => {
+                setEditingTx(null);
+                setTxModalOpen(true);
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-ink px-3.5 py-2 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -340,97 +364,24 @@ export default function HomePage() {
           </div>
         </div>
 
-        {showManualForm && (
-          <form
-            onSubmit={handleManualSubmit}
-            className="rounded-3xl border border-line bg-card p-6 shadow-sm space-y-4"
+        {undoToast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
           >
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-serif font-medium text-ink">Add In-Hand Cash Entry</h2>
-                <p className="text-xs text-mute">Log cash you spent or received outside bank statements.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowManualForm(false)}
-                className="text-xs text-mute hover:text-ink"
-              >
-                Close
-              </button>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{undoToast.message}</span>
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-              <div>
-                <label className="block text-[11px] font-medium text-mute mb-1">Type</label>
-                <select
-                  value={manualType}
-                  onChange={(e) => setManualType(e.target.value as "debit" | "credit")}
-                  className="w-full rounded-xl border border-line bg-bg px-3 py-2 text-xs text-ink"
-                >
-                  <option value="debit">Cash Spent (Outflow)</option>
-                  <option value="credit">Cash Received (Inflow)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-mute mb-1">Amount (₹)</label>
-                <input
-                  type="number"
-                  min="1"
-                  step="0.01"
-                  required
-                  value={manualAmount}
-                  onChange={(e) => setManualAmount(e.target.value)}
-                  placeholder="e.g. 250"
-                  className="w-full rounded-xl border border-line bg-bg px-3 py-2 text-xs text-ink"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-mute mb-1">Category</label>
-                <select
-                  value={manualCategory}
-                  onChange={(e) => setManualCategory(e.target.value)}
-                  className="w-full rounded-xl border border-line bg-bg px-3 py-2 text-xs text-ink"
-                >
-                  <option value="Cash">Cash</option>
-                  <option value="Food">Food</option>
-                  <option value="Groceries">Groceries</option>
-                  <option value="Transport">Transport</option>
-                  <option value="Utilities">Utilities</option>
-                  <option value="Shopping">Shopping</option>
-                  <option value="Income">Income</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-mute mb-1">Date</label>
-                <input
-                  type="date"
-                  value={manualDate}
-                  onChange={(e) => setManualDate(e.target.value)}
-                  className="w-full rounded-xl border border-line bg-bg px-3 py-2 text-xs text-ink"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-mute mb-1">Description</label>
-                <input
-                  type="text"
-                  required
-                  value={manualDescription}
-                  onChange={(e) => setManualDescription(e.target.value)}
-                  placeholder="e.g. Auto rickshaw, groceries"
-                  className="w-full rounded-xl border border-line bg-bg px-3 py-2 text-xs text-ink"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={savingManual}
-                className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
-              >
-                {savingManual ? "Saving..." : "Save Cash Entry"}
-              </button>
-            </div>
-          </form>
+            <button
+              type="button"
+              onClick={handleUndoCreatedTx}
+              className="rounded-lg bg-emerald-700 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-800"
+            >
+              Undo
+            </button>
+          </div>
         )}
 
         {error && (
@@ -911,7 +862,10 @@ export default function HomePage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowManualForm(true)}
+                  onClick={() => {
+                    setEditingTx(null);
+                    setTxModalOpen(true);
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-soft/60 px-3 py-1.5 text-xs font-medium text-ink hover:bg-soft"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -924,9 +878,119 @@ export default function HomePage() {
                   hideAmounts={hideAmounts}
                   itemHeight={56}
                   viewportHeight={260}
+                  onRecategorize={(item) => {
+                    setRecatTarget(item);
+                    setRecatCategory(item.category || "Other");
+                    setRecatAlways(false);
+                  }}
+                  onEdit={(item) => {
+                    const match = rawTransactions.find((r) => r.id === item.id) || null;
+                    if (match) {
+                      setEditingTx(match);
+                      setTxModalOpen(true);
+                    }
+                  }}
+                  onDelete={handleDeleteManualTx}
                 />
               </div>
             </div>
+          </div>
+        )}
+
+        <AddTransactionModal
+          open={txModalOpen}
+          onClose={() => {
+            setTxModalOpen(false);
+            setEditingTx(null);
+          }}
+          accounts={accounts}
+          defaultAccountId={selectedAccountId}
+          categories={categories}
+          recentCategories={recentCategories}
+          editingTx={editingTx}
+          onCategoryCreated={(cat) => {
+            setCategories((prev) => [...prev, cat]);
+          }}
+          onSaved={async (saved, { addAnother, isEdit }) => {
+            if (!addAnother) {
+              setTxModalOpen(false);
+              setEditingTx(null);
+            }
+            if (!isEdit) {
+              showUndoBanner(
+                saved.id,
+                `Saved ${formatINR(saved.amount)} (${saved.category}).`
+              );
+            }
+            await refreshOverviewData();
+            dispatchEntitlementsUpdated();
+          }}
+        />
+
+        {recatTarget && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setRecatTarget(null);
+            }}
+          >
+            <form
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="recat-dialog-title"
+              onSubmit={handleSaveRecategorize}
+              className="w-full max-w-sm rounded-3xl border border-line bg-card p-5 shadow-xl space-y-4"
+            >
+              <div>
+                <h2 id="recat-dialog-title" className="text-base font-serif font-medium text-ink">
+                  Re-categorize Transaction
+                </h2>
+                <p className="text-xs text-mute truncate">{recatTarget.description}</p>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="recat-select" className="block text-xs font-medium text-ink">
+                  Category
+                </label>
+                <select
+                  id="recat-select"
+                  value={recatCategory}
+                  onChange={(e) => setRecatCategory(e.target.value)}
+                  className="w-full rounded-xl border border-line bg-bg px-3 py-2 text-xs text-ink"
+                >
+                  {categories
+                    .filter((c) => !c.is_archived)
+                    .map((c) => (
+                      <option key={c.id || c.name} value={c.name}>
+                        {c.name} ({c.bucket})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-mute cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={recatAlways}
+                  onChange={(e) => setRecatAlways(e.target.checked)}
+                />
+                <span>Always for this merchant</span>
+              </label>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRecatTarget(null)}
+                  className="rounded-xl border border-line px-3 py-1.5 text-xs text-mute hover:text-ink"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingRecat}
+                  className="rounded-xl bg-ink px-4 py-1.5 text-xs font-semibold text-bg disabled:opacity-50"
+                >
+                  {savingRecat ? "Saving..." : "Apply"}
+                </button>
+              </div>
+            </form>
           </div>
         )}
       </div>

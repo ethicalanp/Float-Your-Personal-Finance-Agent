@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import { formatINR, formatISTDate } from "@/lib/i18n";
-import { ArrowUpRight, ArrowDownLeft } from "lucide-react";
+import { ArrowUpRight, ArrowDownLeft, Pencil, Tag, Trash2 } from "lucide-react";
 
 export interface TransactionItem {
   id: string;
@@ -11,6 +11,10 @@ export interface TransactionItem {
   direction: "inflow" | "outflow";
   category: string;
   description: string;
+  source?: string;
+  channel?: string | null;
+  merchant?: string | null;
+  bucket?: string;
 }
 
 interface VirtualizedTransactionsProps {
@@ -18,6 +22,9 @@ interface VirtualizedTransactionsProps {
   hideAmounts?: boolean;
   itemHeight?: number;
   viewportHeight?: number;
+  onRecategorize?: (item: TransactionItem) => void;
+  onEdit?: (item: TransactionItem) => void;
+  onDelete?: (item: TransactionItem) => void;
 }
 
 /**
@@ -29,6 +36,9 @@ export default function VirtualizedTransactions({
   hideAmounts = false,
   itemHeight = 64,
   viewportHeight = 384, // 6 items visible
+  onRecategorize,
+  onEdit,
+  onDelete,
 }: VirtualizedTransactionsProps) {
   const [scrollTop, setScrollTop] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -115,17 +125,56 @@ export default function VirtualizedTransactions({
                 </div>
               </div>
 
-              <div className="text-right shrink-0">
-                <span
-                  className={`font-mono text-xs font-semibold ${
-                    isInflow
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-ink"
-                  }`}
-                >
-                  {isInflow ? "+" : "-"}
-                  {formatINR(item.amount, { hideAmount: hideAmounts })}
-                </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="text-right">
+                  <span
+                    className={`font-mono text-xs font-semibold ${
+                      isInflow
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-ink"
+                    }`}
+                  >
+                    {isInflow ? "+" : "-"}
+                    {formatINR(item.amount, { hideAmount: hideAmounts })}
+                  </span>
+                </div>
+                {(onRecategorize || onEdit || onDelete) && (
+                  <div className="flex items-center gap-1">
+                    {onRecategorize && (
+                      <button
+                        type="button"
+                        onClick={() => onRecategorize(item)}
+                        title="Re-categorize"
+                        aria-label={`Re-categorize ${item.description || item.category}`}
+                        className="rounded-lg p-1 text-mute hover:bg-soft hover:text-ink"
+                      >
+                        <Tag className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    {onEdit && item.source === "manual" && (
+                      <button
+                        type="button"
+                        onClick={() => onEdit(item)}
+                        title="Edit manual entry"
+                        aria-label={`Edit ${item.description || item.category}`}
+                        className="rounded-lg p-1 text-mute hover:bg-soft hover:text-ink"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    {onDelete && item.source === "manual" && (
+                      <button
+                        type="button"
+                        onClick={() => onDelete(item)}
+                        title="Delete manual entry"
+                        aria-label={`Delete ${item.description || item.category}`}
+                        className="rounded-lg p-1 text-mute hover:bg-bad/10 hover:text-bad"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           );

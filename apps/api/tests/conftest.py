@@ -33,7 +33,7 @@ from app.models.budget import BudgetPlan
 from app.models.conversations import Conversation, Message
 from app.models.goals import EmergencyFundConfig, Goal
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
-from app.models.plan import Account, Transaction, TransactionImport
+from app.models.plan import Account, MerchantCategoryRule, Transaction, TransactionImport, UserCategory
 from app.models.protect import (
     AuditTrail,
     RecoveryCase,
@@ -71,6 +71,8 @@ APP_TABLES = [
     Account.__table__,
     TransactionImport.__table__,
     Transaction.__table__,
+    UserCategory.__table__,
+    MerchantCategoryRule.__table__,
     ScamCheckLog.__table__,
     RecoveryCase.__table__,
     VerifiedContact.__table__,

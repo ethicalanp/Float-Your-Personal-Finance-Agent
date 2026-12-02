@@ -168,9 +168,13 @@ class CategoryBreakdownData(BaseModel):
     categories: list[CategoryItem]
     other_amount: Decimal
     other_percentage: Decimal
+    bucket_totals: dict[str, Decimal] = Field(default_factory=dict)
 
 
 async def handle_category_breakdown(ctx: ToolContext, args: CategoryBreakdownInput) -> ToolResult:
+    from app.models.plan import UserCategory
+    from app.services.category_service import build_bucket_map
+
     start_dt, end_dt = _to_utc_range(args.start_date, args.end_date)
     period_str = f"{args.start_date} to {args.end_date}"
 
@@ -182,9 +186,21 @@ async def handle_category_breakdown(ctx: ToolContext, args: CategoryBreakdownInp
     )
     result = await _execute(ctx.session, query)
     txns: list[Transaction] = list(result.scalars().all())
+    try:
+        uc_res = await _execute(ctx.session, select(UserCategory).where(UserCategory.user_id == ctx.user_id))
+        uc_rows = list(uc_res.scalars().all())
+    except Exception:
+        uc_rows = []
+    bucket_map = build_bucket_map(uc_rows)
 
     cat_totals: dict[str, Decimal] = {}
     cat_counts: dict[str, int] = {}
+    bucket_totals: dict[str, Decimal] = {
+        "needs": Decimal("0.00"),
+        "wants": Decimal("0.00"),
+        "savings": Decimal("0.00"),
+        "income": Decimal("0.00"),
+    }
     overall_spending = Decimal("0.00")
 
     for t in txns:
@@ -194,6 +210,8 @@ async def handle_category_breakdown(ctx: ToolContext, args: CategoryBreakdownInp
         cat = t.category or "Other"
         cat_totals[cat] = cat_totals.get(cat, Decimal("0.00")) + amt
         cat_counts[cat] = cat_counts.get(cat, 0) + 1
+        b = bucket_map.get(cat.strip().lower(), "wants")
+        bucket_totals[b] = bucket_totals.get(b, Decimal("0.00")) + amt
         overall_spending += amt
 
     overall_spending = quantize_currency(overall_spending)
@@ -250,6 +268,19 @@ async def handle_category_breakdown(ctx: ToolContext, args: CategoryBreakdownInp
         else Decimal("0.00")
     )
 
+    quantized_buckets = {k: quantize_currency(v) for k, v in bucket_totals.items()}
+    for b_name, b_amt in quantized_buckets.items():
+        if b_amt > Decimal("0.00"):
+            facts.append(
+                Fact(
+                    id=f"spending_bucket_{b_name}",
+                    label=f"Spending in {b_name} bucket",
+                    value=str(b_amt),
+                    unit="INR",
+                    period=period_str,
+                )
+            )
+
     data = CategoryBreakdownData(
         start_date=args.start_date,
         end_date=args.end_date,
@@ -258,6 +289,7 @@ async def handle_category_breakdown(ctx: ToolContext, args: CategoryBreakdownInp
         categories=categories_list,
         other_amount=other_amount,
         other_percentage=other_pct,
+        bucket_totals=quantized_buckets,
     )
 
     return ToolResult(

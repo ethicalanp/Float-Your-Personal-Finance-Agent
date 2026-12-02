@@ -211,6 +211,9 @@ export interface CashFlowSummary {
   top_categories?: CategorySpending[];
 }
 
+export type BucketType = "needs" | "wants" | "savings" | "income";
+export type PaymentMode = "cash" | "upi" | "card" | "other";
+
 export interface TransactionRecord {
   id: string;
   account_id: string;
@@ -219,9 +222,11 @@ export interface TransactionRecord {
   amount: number;
   transaction_type: "debit" | "credit" | string;
   category: string;
+  bucket?: BucketType | string;
   description: string;
   description_cleaned?: string;
   merchant?: string | null;
+  channel?: PaymentMode | string | null;
   is_recurring?: boolean;
   source?: string;
 }
@@ -233,7 +238,53 @@ export interface CreateManualTransactionRequest {
   description: string;
   category?: string;
   transaction_date?: string;
+  payment_mode?: PaymentMode;
+  merchant?: string;
+  always_for_merchant?: boolean;
   client_request_id?: string;
+}
+
+export interface UpdateTransactionRequest {
+  amount?: number;
+  transaction_type?: "debit" | "credit";
+  description?: string;
+  category?: string;
+  transaction_date?: string;
+  payment_mode?: PaymentMode;
+  merchant?: string;
+  always_for_merchant?: boolean;
+}
+
+export interface CategoryTaxonomyItem {
+  id: string | null;
+  name: string;
+  bucket: BucketType;
+  is_custom: boolean;
+  is_archived: boolean;
+}
+
+export interface CategoriesListResponse {
+  categories: CategoryTaxonomyItem[];
+  recent: string[];
+}
+
+export interface CreateCategoryRequest {
+  name: string;
+  bucket: BucketType;
+}
+
+export interface UpdateCategoryRequest {
+  name?: string;
+  bucket?: BucketType;
+  is_archived?: boolean;
+}
+
+export interface MerchantCategoryRule {
+  id: string;
+  merchant_key: string;
+  merchant_display: string;
+  category: string;
+  created_at: string;
 }
 
 // --- Protect Types ---
