@@ -1,0 +1,13 @@
+{
+  "dvc_hashes": {},
+  "git_sha": "8d5f6f3",
+  "langsmith_experiment": null,
+  "metrics": {
+    "n": 6,
+    "precision": 1.0,
+    "recall": 0.6667
+  },
+  "mlflow_run_id": null,
+  "stage": "scam_rules_eval",
+  "timestamp_utc": "2026-12-02T14:13:55.909215+00:00"
+}

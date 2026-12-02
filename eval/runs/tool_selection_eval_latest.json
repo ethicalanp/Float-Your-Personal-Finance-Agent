@@ -1,0 +1,12 @@
+{
+  "dvc_hashes": {},
+  "git_sha": "8d5f6f3",
+  "langsmith_experiment": null,
+  "metrics": {
+    "accuracy": 1.0,
+    "n": 4
+  },
+  "mlflow_run_id": null,
+  "stage": "tool_selection_eval",
+  "timestamp_utc": "2026-12-02T14:13:55.962598+00:00"
+}
