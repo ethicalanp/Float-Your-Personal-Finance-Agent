@@ -1,10 +1,11 @@
-import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import React, { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
-import { FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
+import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type { CategorySpending, MonthlyBreakdown } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { formatINR } from "@/lib/format";
+import { hapticTick } from "@/lib/haptics";
 import { Card, SectionTitle } from "@/components/ui";
 
 export function CashFlowBarsChart({
@@ -17,21 +18,57 @@ export function CashFlowBarsChart({
   const { palette, language } = useApp();
   const fontBody = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamRegular : FLOAT_TYPOGRAPHY.bodyFamily;
   const fontSemi = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamSemiBold : FLOAT_TYPOGRAPHY.headingFamily;
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
+  const [rowWidth, setRowWidth] = useState(280);
 
   const recent = series.slice(-4);
   if (recent.length === 0) return null;
   const maxVal = Math.max(1, ...recent.flatMap((m) => [m.inflow, m.outflow]));
+  const activeItem = activeIdx !== null ? recent[activeIdx] : null;
+
+  const updateScrub = (locationX: number) => {
+    const idx = Math.max(0, Math.min(recent.length - 1, Math.floor((locationX / Math.max(1, rowWidth)) * recent.length)));
+    if (idx !== activeIdx) {
+      setActiveIdx(idx);
+      hapticTick();
+    }
+  };
 
   return (
     <Card testID="mobile-cashflow-chart">
-      <SectionTitle>Cash Flow (Inflow vs Outflow)</SectionTitle>
-      <View style={styles.barsRow}>
-        {recent.map((m) => {
+      <View style={styles.catHeader}>
+        <SectionTitle>Cash Flow (Inflow vs Outflow)</SectionTitle>
+        {activeItem && (
+          <View style={[styles.scrubPill, { backgroundColor: palette.cardSoft }]} testID="cashflow-scrub-pill">
+            <Text style={{ color: palette.ink, fontSize: 11, fontFamily: fontSemi }}>
+              {activeItem.month}: +{formatINR(activeItem.inflow, { compact: true, hideAmount: hideAmounts })} / -
+              {formatINR(activeItem.outflow, { compact: true, hideAmount: hideAmounts })}
+            </Text>
+          </View>
+        )}
+      </View>
+      <View
+        style={styles.barsRow}
+        onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}
+        onStartShouldSetResponder={() => true}
+        onResponderGrant={(e) => updateScrub(e.nativeEvent.locationX)}
+        onResponderMove={(e) => updateScrub(e.nativeEvent.locationX)}
+      >
+        {recent.map((m, idx) => {
           const inH = Math.max(4, Math.round((m.inflow / maxVal) * 64));
           const outH = Math.max(4, Math.round((m.outflow / maxVal) * 64));
+          const selected = activeIdx === idx;
           return (
-            <View key={m.month} style={styles.barCol}>
-              <Svg width={40} height={70} accessibilityLabel={`${m.month} inflow and outflow bars`}>
+            <Pressable
+              key={m.month}
+              style={[styles.barCol, selected && { opacity: 1 }, activeIdx !== null && !selected && { opacity: 0.55 }]}
+              onPress={() => {
+                setActiveIdx(idx);
+                hapticTick();
+              }}
+              accessibilityLabel={`${m.month} net ${formatINR(m.net, { compact: true, hideAmount: hideAmounts })}`}
+            >
+              <Svg width={40} height={70}>
                 <Rect x={4} y={68 - inH} width={14} height={inH} rx={3} fill={palette.ok} />
                 <Rect x={22} y={68 - outH} width={14} height={outH} rx={3} fill={palette.bad} />
               </Svg>
@@ -39,7 +76,7 @@ export function CashFlowBarsChart({
               <Text style={{ color: palette.ink, fontSize: 10, fontFamily: fontBody }} numberOfLines={1}>
                 {formatINR(m.net, { compact: true, hideAmount: hideAmounts })}
               </Text>
-            </View>
+            </Pressable>
           );
         })}
       </View>
@@ -59,6 +96,7 @@ export function CategoryBreakdownBars({
   const { palette, language } = useApp();
   const fontBody = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamRegular : FLOAT_TYPOGRAPHY.bodyFamily;
   const fontSemi = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamSemiBold : FLOAT_TYPOGRAPHY.headingFamily;
+  const [selectedCat, setSelectedCat] = useState<string | null>(null);
 
   const top = categories.slice(0, 5);
   if (top.length === 0) return null;
@@ -72,19 +110,30 @@ export function CategoryBreakdownBars({
         {top.map((cat) => {
           const widthPct = Math.max(6, Math.round((cat.total_amount / maxAmt) * 100));
           const sharePct = Math.round((cat.total_amount / sumAmt) * 100);
+          const isSelected = selectedCat === cat.category;
           return (
-            <View key={cat.category} style={styles.catRow}>
+            <Pressable
+              key={cat.category}
+              style={styles.catRow}
+              onPress={() => {
+                setSelectedCat(isSelected ? null : cat.category);
+                hapticTick();
+              }}
+              accessibilityRole="button"
+            >
               <View style={styles.catHeader}>
-                <Text style={{ color: palette.ink, fontSize: 12, fontFamily: fontSemi }}>{cat.category}</Text>
+                <Text style={{ color: isSelected ? palette.accent : palette.ink, fontSize: 12, fontFamily: fontSemi }}>
+                  {cat.category}
+                </Text>
                 <Text style={{ color: palette.cardMute, fontSize: 12, fontFamily: fontBody }}>
                   {formatINR(cat.total_amount, { hideAmount: hideAmounts })} ({sharePct}%)
                 </Text>
               </View>
               <Svg width="100%" height={8} viewBox="0 0 100 8" preserveAspectRatio="none">
                 <Rect x={0} y={0} width={100} height={8} rx={4} fill={palette.cardLine} />
-                <Rect x={0} y={0} width={widthPct} height={8} rx={4} fill={palette.accent} />
+                <Rect x={0} y={0} width={widthPct} height={8} rx={4} fill={isSelected ? palette.ocean : palette.accent} />
               </Svg>
-            </View>
+            </Pressable>
           );
         })}
       </View>
@@ -93,9 +142,10 @@ export function CategoryBreakdownBars({
 }
 
 const styles = StyleSheet.create({
-  barsRow: { flexDirection: "row", justifyContent: "space-around", alignItems: "flex-end", paddingTop: 6 },
-  barCol: { alignItems: "center", gap: 4, flex: 1 },
+  barsRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingTop: FLOAT_SPACING.xs },
+  barCol: { alignItems: "center", gap: 4, flex: 1, minHeight: 48 },
+  scrubPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: FLOAT_RADII.pill },
   catList: { gap: FLOAT_SPACING.sm },
-  catRow: { gap: 4 },
+  catRow: { gap: 4, minHeight: 36, justifyContent: "center" },
   catHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
 });

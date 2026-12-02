@@ -7,12 +7,15 @@ import type { AuthCapabilitiesResponse } from "@float/api-client";
 import { clearTokens, getAccessToken, getMobileApiClient, getRefreshToken, setSessionExpiredHandler } from "@/lib/api";
 import { getTranslation, type Language } from "@/lib/i18n";
 import { applyScreenCaptureProtection } from "@/lib/security";
+import { setHapticsEnabled as setNativeHapticsEnabled } from "@/lib/haptics";
+import { useAppActive, useReduceMotion } from "@/lib/motion";
 
 const ONBOARDING_KEY = "float_onboarding_done";
 const THEME_KEY = "float_theme_mode";
 const LANG_KEY = "float_lang";
 const PRIVACY_KEY = "float_hide_amounts";
 const CAPTURE_KEY = "float_screen_capture_block";
+const HAPTICS_KEY = "float_haptics_enabled";
 
 interface AppContextValue {
   ready: boolean;
@@ -26,6 +29,9 @@ interface AppContextValue {
   t: ReturnType<typeof getTranslation>;
   hideAmounts: boolean;
   screenCaptureProtected: boolean;
+  hapticsEnabled: boolean;
+  reduceMotion: boolean;
+  isAppActive: boolean;
   capabilities: AuthCapabilitiesResponse;
   chatDraft: string;
   setChatDraft: (draft: string) => void;
@@ -33,6 +39,7 @@ interface AppContextValue {
   setLanguage: (lang: Language) => Promise<void>;
   toggleHideAmounts: () => Promise<void>;
   setScreenCaptureProtected: (enabled: boolean) => Promise<void>;
+  setHapticsEnabled: (enabled: boolean) => Promise<void>;
   completeOnboarding: () => Promise<void>;
   markAuthenticated: () => void;
   logout: () => Promise<void>;
@@ -52,6 +59,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<Language>("en");
   const [hideAmounts, setHideAmounts] = useState(false);
   const [screenCaptureProtected, setScreenCaptureState] = useState(false);
+  const [hapticsEnabled, setHapticsState] = useState(true);
+  const reduceMotion = useReduceMotion();
+  const isAppActive = useAppActive();
   const [chatDraft, setChatDraft] = useState("");
   const [capabilities, setCapabilities] = useState<AuthCapabilitiesResponse>({
     email: true,
@@ -71,13 +81,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     (async () => {
       try {
-        const [token, onboard, savedTheme, savedLang, savedHide, savedCapture] = await Promise.all([
+        const [token, onboard, savedTheme, savedLang, savedHide, savedCapture, savedHaptics] = await Promise.all([
           getAccessToken(),
           SecureStore.getItemAsync(ONBOARDING_KEY),
           SecureStore.getItemAsync(THEME_KEY),
           SecureStore.getItemAsync(LANG_KEY),
           SecureStore.getItemAsync(PRIVACY_KEY),
           SecureStore.getItemAsync(CAPTURE_KEY),
+          SecureStore.getItemAsync(HAPTICS_KEY),
         ]);
         setIsAuthenticated(Boolean(token));
         setOnboardingDone(onboard === "true");
@@ -91,6 +102,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const captureEnabled = savedCapture === "true";
         setScreenCaptureState(captureEnabled);
         if (captureEnabled) await applyScreenCaptureProtection(true);
+        const hapticsOn = savedHaptics !== "false";
+        setHapticsState(hapticsOn);
+        setNativeHapticsEnabled(hapticsOn);
 
         const caps = await getMobileApiClient().auth.getCapabilities().catch(() => null);
         if (caps) setCapabilities(caps);
@@ -131,6 +145,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await applyScreenCaptureProtection(enabled);
   }, []);
 
+  const setHapticsEnabled = useCallback(async (enabled: boolean) => {
+    setHapticsState(enabled);
+    setNativeHapticsEnabled(enabled);
+    await SecureStore.setItemAsync(HAPTICS_KEY, String(enabled));
+  }, []);
+
   const completeOnboarding = useCallback(async () => {
     setOnboardingDone(true);
     await SecureStore.setItemAsync(ONBOARDING_KEY, "true");
@@ -168,6 +188,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       t: getTranslation(language),
       hideAmounts,
       screenCaptureProtected,
+      hapticsEnabled,
+      reduceMotion,
+      isAppActive,
       capabilities,
       chatDraft,
       setChatDraft,
@@ -175,6 +198,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setLanguage,
       toggleHideAmounts,
       setScreenCaptureProtected,
+      setHapticsEnabled,
       completeOnboarding,
       markAuthenticated,
       logout,
@@ -191,12 +215,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       language,
       hideAmounts,
       screenCaptureProtected,
+      hapticsEnabled,
+      reduceMotion,
+      isAppActive,
       capabilities,
       chatDraft,
       setThemeMode,
       setLanguage,
       toggleHideAmounts,
       setScreenCaptureProtected,
+      setHapticsEnabled,
       completeOnboarding,
       markAuthenticated,
       logout,

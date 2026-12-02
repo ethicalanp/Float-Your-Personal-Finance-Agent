@@ -2,10 +2,10 @@ import React, { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Tabs, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import * as Haptics from "expo-haptics";
 import { Home, Landmark, PieChart, ShieldCheck } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SHADOWS, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import { useApp } from "@/context/AppContext";
+import { hapticTick } from "@/lib/haptics";
 import { FloatMascot } from "@/components/FloatMascot";
 
 export default function TabsLayout() {
@@ -26,11 +26,12 @@ export default function TabsLayout() {
     <Tabs
       screenListeners={{
         tabPress: () => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+          hapticTick();
         },
       }}
       screenOptions={{
         headerShown: false,
+        animation: "fade",
         tabBarActiveTintColor: palette.accent,
         tabBarInactiveTintColor: palette.mute,
         tabBarStyle: {
