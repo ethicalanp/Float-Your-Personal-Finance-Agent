@@ -1,11 +1,15 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Linking, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from "react-native";
-import { ExternalLink, FileText, Mail, PhoneCall, PlusCircle, Share2, ShieldAlert } from "lucide-react-native";
+import { useLocalSearchParams } from "expo-router";
+import * as Haptics from "expo-haptics";
+import { ExternalLink, FileText, Mail, PhoneCall, PlusCircle, Search, Share2, ShieldAlert, ShieldCheck } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type {
   RecoveryCaseResponse,
   RecoveryDraftResponse,
   RecoveryReminderItem,
+  ScamCheckResponse,
+  VerifiedContact,
 } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
@@ -15,6 +19,7 @@ import {
   Badge,
   Button,
   Card,
+  Chip,
   EmptyState,
   ListRow,
   Screen,
@@ -33,13 +38,26 @@ const INCIDENT_TYPES = [
 ] as const;
 
 export default function ProtectTabScreen() {
-  const { palette, hideAmounts } = useApp();
+  const { palette, hideAmounts, language, t } = useApp();
+  const params = useLocalSearchParams<{ sharedText?: string }>();
+  const [activeTab, setActiveTab] = useState<"check" | "recovery" | "contacts">("check");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [cases, setCases] = useState<RecoveryCaseResponse[]>([]);
   const [reminders, setReminders] = useState<RecoveryReminderItem[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
+
+  // Scam / UPI / Link Check state
+  const [checkText, setCheckText] = useState(typeof params.sharedText === "string" ? params.sharedText : "");
+  const [checkingScam, setCheckingScam] = useState(false);
+  const [scamResult, setScamResult] = useState<ScamCheckResponse | null>(null);
+  const [scamError, setScamError] = useState<string | null>(null);
+
+  // Verified Contacts state
+  const [contacts, setContacts] = useState<VerifiedContact[]>([]);
+  const [contactQuery, setContactQuery] = useState("");
+  const [searchingContacts, setSearchingContacts] = useState(false);
 
   // Create incident sheet
   const [createOpen, setCreateOpen] = useState(false);
@@ -70,12 +88,14 @@ export default function ProtectTabScreen() {
     setErrorMsg(null);
     try {
       const api = getMobileApiClient();
-      const [caseList, remList] = await Promise.all([
+      const [caseList, remList, contactList] = await Promise.all([
         api.protect.getRecoveryCases(),
         api.protect.listRecoveryReminders().catch(() => [] as RecoveryReminderItem[]),
+        api.protect.getVerifiedContacts().catch(() => [] as VerifiedContact[]),
       ]);
       setCases(Array.isArray(caseList) ? caseList : []);
       setReminders(Array.isArray(remList) ? remList : []);
+      setContacts(Array.isArray(contactList) ? contactList : []);
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
     } finally {
@@ -181,6 +201,7 @@ export default function ProtectTabScreen() {
         language: draftLang,
       });
       setActiveDraft(draft);
+      void Haptics.selectionAsync().catch(() => undefined);
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
     } finally {
@@ -188,16 +209,206 @@ export default function ProtectTabScreen() {
     }
   };
 
+  const handleCheckScam = async () => {
+    const clean = checkText.trim();
+    if (!clean || checkingScam) return;
+    setCheckingScam(true);
+    setScamError(null);
+    try {
+      const res = await getMobileApiClient().protect.checkScam(clean, language);
+      setScamResult(res);
+      const isRisk = res.analysis.risk_tier === "HIGH" || res.analysis.risk_tier === "CRITICAL";
+      void Haptics.notificationAsync(
+        isRisk ? Haptics.NotificationFeedbackType.Error : Haptics.NotificationFeedbackType.Success
+      ).catch(() => undefined);
+    } catch (err) {
+      setScamError(mapApiError(err).message);
+    } finally {
+      setCheckingScam(false);
+    }
+  };
+
+  const handleSearchContacts = async (q: string) => {
+    setContactQuery(q);
+    setSearchingContacts(true);
+    try {
+      const api = getMobileApiClient();
+      const out = q.trim()
+        ? await api.protect.searchVerifiedContacts(q.trim())
+        : await api.protect.getVerifiedContacts();
+      setContacts(Array.isArray(out) ? out : []);
+    } catch (err) {
+      setErrorMsg(mapApiError(err).message);
+    } finally {
+      setSearchingContacts(false);
+    }
+  };
+
+  useEffect(() => {
+    const sub = Linking.addEventListener("url", ({ url }) => {
+      try {
+        const parsed = new URL(url.replace("float://", "https://float.local/"));
+        const shared = parsed.searchParams.get("sharedText") || parsed.searchParams.get("text");
+        if (shared) {
+          setCheckText(shared);
+          setActiveTab("check");
+        }
+      } catch {
+        // Ignore malformed deep links
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
   const unreadReminders = reminders.filter((r) => !r.is_read).length;
 
   return (
-    <Screen refreshing={refreshing} onRefresh={() => loadProtect(true)}>
+    <Screen refreshing={refreshing} onRefresh={() => loadProtect(true)} keyboardAvoiding>
       <ScreenHeader
-        title="Protect & 1930"
-        subtitle="Recovery report pack & official channels (free)"
+        title={t.protect.title}
+        subtitle={t.protect.subtitle}
         unreadCount={unreadReminders}
         onPressBell={() => setNotifOpen(true)}
       />
+
+      <View style={styles.actionRow}>
+        <Chip label="Scam & UPI Check" active={activeTab === "check"} onPress={() => setActiveTab("check")} />
+        <Chip label="1930 & Recovery" active={activeTab === "recovery"} onPress={() => setActiveTab("recovery")} />
+        <Chip label="Verified Contacts" active={activeTab === "contacts"} onPress={() => setActiveTab("contacts")} />
+      </View>
+
+      {activeTab === "check" && (
+        <Card testID="scam-check-card">
+          <SectionTitle>Check Message, UPI ID, or Link</SectionTitle>
+          <Text style={[styles.caption, { color: palette.cardMute }]}>
+            Paste suspicious SMS/WhatsApp text, UPI ID, or use Android &quot;Share to Float&quot;. Free &amp; deterministic.
+          </Text>
+          <TextInput
+            value={checkText}
+            onChangeText={setCheckText}
+            multiline
+            placeholder="Paste SMS, WhatsApp forward, UPI ID, or link..."
+            placeholderTextColor={palette.cardMute}
+            accessibilityLabel="Suspicious message or link input"
+            testID="scam-check-input"
+            style={[styles.input, { borderColor: palette.cardLine, color: palette.ink, minHeight: 88, textAlignVertical: "top" }]}
+          />
+          <View style={styles.actionRow}>
+            <Button
+              label={checkingScam ? "Checking..." : t.protect.checkScam}
+              onPress={() => void handleCheckScam()}
+              disabled={checkingScam || !checkText.trim()}
+              testID="scam-check-btn"
+            />
+            {checkText.length > 0 && (
+              <Button label="Clear" variant="ghost" onPress={() => { setCheckText(""); setScamResult(null); }} />
+            )}
+          </View>
+          {scamError && (
+            <Text accessibilityRole="alert" style={{ color: palette.bad, fontSize: 12 }}>
+              {scamError}
+            </Text>
+          )}
+          {scamResult && (
+            <View style={styles.stack} testID="scam-check-result">
+              <View style={styles.rowBetween}>
+                <Badge
+                  label={`${scamResult.analysis.risk_tier} (${scamResult.analysis.risk_score}/100)`}
+                  tone={
+                    scamResult.analysis.risk_tier === "CRITICAL" || scamResult.analysis.risk_tier === "HIGH"
+                      ? "bad"
+                      : scamResult.analysis.risk_tier === "MEDIUM"
+                        ? "warn"
+                        : "ok"
+                  }
+                />
+                <ShieldCheck size={16} color={palette.accent} />
+              </View>
+              {scamResult.analysis.summary && (
+                <Text style={{ color: palette.ink, fontSize: 13 }}>{scamResult.analysis.summary}</Text>
+              )}
+              {(scamResult.analysis.reasons ?? []).map((r, i) => (
+                <Text key={i} style={{ color: palette.cardMute, fontSize: 12 }}>
+                  • {r}
+                </Text>
+              ))}
+              {(scamResult.analysis.recommendations ?? []).map((rec, i) => (
+                <Text key={i} style={{ color: palette.ink, fontSize: 12 }}>
+                  → {rec}
+                </Text>
+              ))}
+              {(scamResult.analysis.risk_tier === "HIGH" || scamResult.analysis.risk_tier === "CRITICAL") && (
+                <Button
+                  label="Open 1930 Recovery Case"
+                  onPress={() => {
+                    setSummaryText(checkText.slice(0, 240));
+                    setActiveTab("recovery");
+                    setCreateOpen(true);
+                  }}
+                />
+              )}
+            </View>
+          )}
+        </Card>
+      )}
+
+      {activeTab === "contacts" && (
+        <Card testID="verified-contacts-card">
+          <SectionTitle>Verified Official Contacts</SectionTitle>
+          <View style={styles.rowBetween}>
+            <Search size={16} color={palette.cardMute} />
+            <TextInput
+              value={contactQuery}
+              onChangeText={(q) => void handleSearchContacts(q)}
+              placeholder="Search bank, RBI, or 1930..."
+              placeholderTextColor={palette.cardMute}
+              accessibilityLabel="Search verified contacts"
+              testID="contacts-search-input"
+              style={[styles.input, { flex: 1, borderColor: palette.cardLine, color: palette.ink }]}
+            />
+          </View>
+          {searchingContacts ? (
+            <Skeleton height={64} />
+          ) : contacts.length === 0 ? (
+            <EmptyState
+              title="No matching verified contacts"
+              body="For urgent fraud, dial 1930 or visit https://cybercrime.gov.in."
+              mascotState="idle"
+            />
+          ) : (
+            contacts.map((ct) => (
+              <Card key={ct.id}>
+                <Text style={{ color: palette.ink, fontSize: 14, fontWeight: "600" }}>{ct.institution_name}</Text>
+                <Text style={{ color: palette.cardMute, fontSize: 12 }}>
+                  {ct.helpline_type} ({ct.category})
+                </Text>
+                <View style={styles.actionRow}>
+                  {ct.official_phone ? (
+                    <Pressable
+                      onPress={() => void Linking.openURL(`tel:${ct.official_phone}`)}
+                      accessibilityRole="button"
+                      style={[styles.pillBtn, { borderColor: palette.cardLine, backgroundColor: palette.cardSoft }]}
+                    >
+                      <PhoneCall size={13} color={palette.accent} />
+                      <Text style={{ color: palette.ink, fontSize: 12 }}>{ct.official_phone}</Text>
+                    </Pressable>
+                  ) : null}
+                  {ct.official_portal ? (
+                    <Pressable
+                      onPress={() => void Linking.openURL(ct.official_portal!)}
+                      accessibilityRole="link"
+                      style={[styles.pillBtn, { borderColor: palette.cardLine, backgroundColor: palette.cardSoft }]}
+                    >
+                      <ExternalLink size={13} color={palette.accent} />
+                      <Text style={{ color: palette.ink, fontSize: 12 }}>Portal</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </Card>
+            ))
+          )}
+        </Card>
+      )}
 
       <Card style={{ borderColor: palette.bad, backgroundColor: palette.soft }}>
         <View style={styles.rowBetween}>
@@ -539,14 +750,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    minHeight: FLOAT_SPACING.minTouchTarget,
     borderRadius: FLOAT_RADII.md,
     borderWidth: 1,
   },
   chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    minHeight: FLOAT_SPACING.minTouchTarget,
+    justifyContent: "center",
     borderRadius: FLOAT_RADII.md,
     borderWidth: 1,
   },
@@ -554,6 +766,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: FLOAT_RADII.md,
     padding: 10,
+    minHeight: FLOAT_SPACING.minTouchTarget,
     fontSize: 13,
   },
   checkRow: {
