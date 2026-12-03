@@ -61,6 +61,14 @@ class AnswerValidator:
             ),
             "HTML/script or unsafe link injection prohibited",
         ),
+        (
+            re.compile(
+                r"\b(?:not_configured|no_data|insufficient_data|tool_error|degraded_fallback)\b"
+                r"|Fact\[|status\s*=|Traceback \(most recent call last\)",
+                re.IGNORECASE,
+            ),
+            "Internal status codes, field names, or tracebacks must not be exposed",
+        ),
     ]
 
     # Pattern to extract numbers with 2 or more digits, percentages, and currencies

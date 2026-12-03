@@ -126,7 +126,7 @@ export default function BorrowTabScreen() {
       )}
 
       <View style={styles.stack}>
-        <SectionTitle>Borrowing tools</SectionTitle>
+        <SectionTitle>{t.borrow.toolsTitle}</SectionTitle>
         <ListRow
           title={t.borrow.planTitle}
           description="Actionable steps from your readiness assessment."

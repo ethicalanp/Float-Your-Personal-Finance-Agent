@@ -279,7 +279,7 @@ export default function ProtectTabScreen() {
 
       {activeTab === "check" && (
         <Card testID="scam-check-card">
-          <SectionTitle>Check Message, UPI ID, or Link</SectionTitle>
+          <SectionTitle>{t.protect.checkTitle}</SectionTitle>
           <Text style={[styles.caption, { color: palette.cardMute }]}>
             Paste suspicious SMS/WhatsApp text, UPI ID, or use Android &quot;Share to Float&quot;. Free &amp; deterministic.
           </Text>
@@ -413,13 +413,13 @@ export default function ProtectTabScreen() {
       <Card style={{ borderColor: palette.bad, backgroundColor: palette.soft }}>
         <View style={styles.rowBetween}>
           <View style={{ flex: 1, paddingRight: 8 }}>
-            <Text style={[styles.title, { color: palette.ink }]}>Emergency Helpline: 1930</Text>
+            <Text style={[styles.title, { color: palette.ink }]}>{t.protect.helpline1930}</Text>
             <Text style={[styles.caption, { color: palette.cardMute }]}>
-              Float prepares drafts &amp; checklists only — you submit via 1930, cybercrime.gov.in, or your email app.
+              {t.protect.disclaimer}
             </Text>
           </View>
           <Button
-            label="Call 1930"
+            label={t.protect.call1930}
             onPress={() => void Linking.openURL("tel:1930")}
             accessibilityLabel="Call 1930 helpline"
           />

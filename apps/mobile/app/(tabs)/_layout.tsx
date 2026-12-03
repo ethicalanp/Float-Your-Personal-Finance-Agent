@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { Tabs, useRouter } from "expo-router";
+import React, { useEffect, useRef, useState } from "react";
+import { BackHandler, Platform, StyleSheet, ToastAndroid, View } from "react-native";
+import { Tabs, useRouter, useSegments } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Home, Landmark, PieChart, ShieldCheck } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SHADOWS, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
@@ -8,11 +8,53 @@ import { useApp } from "@/context/AppContext";
 import { hapticTick } from "@/lib/haptics";
 import { FloatMascot } from "@/components/FloatMascot";
 
+export function createRootTabBackHandler(opts: {
+  isRootTab: () => boolean;
+  getExitToast: () => string;
+  now?: () => number;
+}) {
+  let lastPress = 0;
+  const getNow = opts.now ?? (() => Date.now());
+  return () => {
+    if (Platform.OS !== "android" || !opts.isRootTab()) {
+      return false;
+    }
+    const ts = getNow();
+    if (lastPress > 0 && ts - lastPress < 2000) {
+      BackHandler.exitApp();
+      return true;
+    }
+    lastPress = ts;
+    ToastAndroid.show(opts.getExitToast(), ToastAndroid.SHORT);
+    return true;
+  };
+}
+
 export default function TabsLayout() {
   const router = useRouter();
+  const segments = useSegments();
+  const segmentsRef = useRef(segments);
+  useEffect(() => {
+    segmentsRef.current = segments;
+  }, [segments]);
   const insets = useSafeAreaInsets();
   const { palette, t, isAuthenticated, ready, language } = useApp();
   const [hasUnreadInsights, setHasUnreadInsights] = useState(true);
+
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const handler = createRootTabBackHandler({
+      isRootTab: () => segmentsRef.current[0] === "(tabs)" && segmentsRef.current.length <= 2,
+      getExitToast: () =>
+        language === "ml"
+          ? "പുറത്തുകടക്കാൻ ഒരിക്കൽ കൂടി അമർത്തുക"
+          : language === "manglish"
+            ? "Exit cheyyan orikkal koodi back press cheyyuka"
+            : "Press back again to exit",
+    });
+    const sub = BackHandler.addEventListener("hardwareBackPress", handler);
+    return () => sub.remove();
+  }, [language]);
 
   useEffect(() => {
     if (ready && !isAuthenticated) {

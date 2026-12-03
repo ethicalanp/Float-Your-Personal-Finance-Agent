@@ -81,6 +81,7 @@ const EN = {
     consentBanner: "AI data processing consent is required before using Float.ai.",
     grantConsent: "Grant Consent",
     placeholder: "Ask about spending, bills, or 1930 rules...",
+    suggestedPrompts: "Suggested prompts",
     whyAnswer: "Why this answer?",
     stop: "Stop",
     retry: "Retry",
@@ -88,6 +89,8 @@ const EN = {
   },
   profile: {
     title: "Profile & Settings",
+    done: "Done",
+    subscriptionTitle: "Subscription & Usage",
     language: "Language",
     theme: "Theme",
     hideAmounts: "Hide amounts by default",
@@ -102,6 +105,9 @@ const EN = {
   plan: {
     title: "Plan Hub",
     subtitle: "Budget, bills, goals, net worth & calculators",
+    planningTools: "Planning tools",
+    emptyBudgetTitle: "No budget plan saved yet",
+    emptyBudgetBody: "Tap Monthly Budget below to set your 50/30/20 allocation.",
     budgetTitle: "Monthly Budget",
     recurringTitle: "Recurring & Bills",
     goalsTitle: "Goals & Emergency",
@@ -113,6 +119,8 @@ const EN = {
   protect: {
     title: "Protect & 1930",
     subtitle: "Scam check, verified contacts & 1930 recovery",
+    checkTitle: "Check Message, UPI ID, or Link",
+    helpline1930: "Emergency Helpline: 1930",
     call1930: "Call 1930",
     checkScam: "Check message or link",
     disclaimer: "Float prepares drafts & checklists only — you submit via 1930, cybercrime.gov.in, or your email app.",
@@ -120,6 +128,7 @@ const EN = {
   borrow: {
     title: "Borrow Readiness",
     subtitle: "Indicative readiness only — not a credit score",
+    toolsTitle: "Borrowing tools",
     emiTitle: "EMI Affordability",
     planTitle: "Improvement Plan",
     lendersTitle: "RBI Lender Checklist",
@@ -129,7 +138,6 @@ const EN = {
 
 // needsReview
 const ML = {
-  ...EN,
   tabs: {
     home: "ഹോം", // needsReview
     plan: "പ്ലാൻ", // needsReview
@@ -143,47 +151,88 @@ const ML = {
     evening: "ശുഭ സായാഹ്നം", // needsReview
   },
   home: {
-    ...EN.home,
+    waterlineTitle: "നിങ്ങളുടെ സാമ്പത്തിക നിലവാരം", // needsReview
     healthScore: "ഫ്ലോട്ട് ഹെൽത്ത് സ്കോർ", // needsReview
     netWorth: "നെറ്റ് വർത്ത്", // needsReview
+    emptyWaterline: "വാട്ടർലൈൻ കാണാൻ ബാങ്ക് സ്റ്റേറ്റ്‌മെന്റോ ബജറ്റോ ചേർക്കുക.", // needsReview
+    firstStepCta: "മാസിക ബജറ്റ് ക്രമീകരിക്കുക", // needsReview
+    moneyWeather: "സാമ്പത്തിക കാലാവസ്ഥ", // needsReview
+    floatPath: "ഫ്ലോട്ട് പാത", // needsReview
     bestNextAction: "അടുത്ത മികച്ച ഘട്ടം", // needsReview
+    quickActions: "വേഗത്തിലുള്ള പ്രവർത്തനങ്ങൾ", // needsReview
+    uploadStmt: "സ്റ്റേറ്റ്‌മെന്റ് അപ്‌ലോഡ് ചെയ്യുക", // needsReview
+    checkMsg: "സന്ദേശം പരിശോധിക്കുക", // needsReview
+    addRecurring: "റിക്കറിംഗ് ചേർക്കുക", // needsReview
     dueSoon: "ഉടൻ വരുന്നത്", // needsReview
+    noDueSoon: "അടുത്ത 7 ദിവസത്തിനുള്ളിൽ ബില്ലുകളൊന്നുമില്ല.", // needsReview
+    privacyHide: "തുക മറയ്ക്കുക", // needsReview
+    privacyShow: "തുക കാണിക്കുക", // needsReview
   },
+  onboarding: EN.onboarding,
+  auth: EN.auth,
   chat: {
-    ...EN.chat,
+    title: "Float.ai", // needsReview
     disclosure: "Float.ai പഠനത്തിന് മാത്രമാണ് — സാമ്പത്തിക ഉപദേശമല്ല.", // needsReview
+    consentBanner: "Float.ai ഉപയോഗിക്കുന്നതിന് AI ഡാറ്റാ സമ്മതം ആവശ്യമാണ്.", // needsReview
+    grantConsent: "സമ്മതം നൽകുക", // needsReview
+    placeholder: "ചെലവുകൾ, ബില്ലുകൾ, അല്ലെങ്കിൽ 1930 നിയമങ്ങൾ ചോദിക്കുക...", // needsReview
+    suggestedPrompts: "നിർദ്ദേശിച്ച ചോദ്യങ്ങൾ", // needsReview
+    whyAnswer: "എന്തുകൊണ്ട് ഈ ഉത്തരം?", // needsReview
+    stop: "നിർത്തുക", // needsReview
+    retry: "വീണ്ടും ശ്രമിക്കുക", // needsReview
+    newChat: "പുതിയ ചാറ്റ്", // needsReview
   },
   profile: {
-    ...EN.profile,
     title: "പ്രൊഫൈലും സെറ്റിംഗ്സും", // needsReview
+    done: "പൂർത്തിയായി", // needsReview
+    subscriptionTitle: "സബ്സ്ക്രിപ്ഷനും ഉപയോഗവും", // needsReview
     language: "ഭാഷ", // needsReview
     theme: "തീം", // needsReview
+    hideAmounts: "തുകകൾ സ്വയമേവ മറയ്ക്കുക", // needsReview
+    screenCapture: "സെൻസിറ്റീവ് സ്ക്രീനുകളിൽ സ്ക്രീൻഷോട്ട് തടയുക", // needsReview
+    signInMethods: "സൈൻ-ഇൻ രീതികൾ", // needsReview
+    sessions: "സജീവ സെഷനുകൾ", // needsReview
+    exportData: "എന്റെ ഡാറ്റ എക്സ്പോർട്ട് ചെയ്യുക (DPDP)", // needsReview
+    deleteAccount: "അക്കൗണ്ട് ഇല്ലാതാക്കുക", // needsReview
+    about: "Float-നെക്കുറിച്ച് (v1.0.0)", // needsReview
     logout: "ലോഗ് ഔട്ട്", // needsReview
   },
   plan: {
-    ...EN.plan,
     title: "പ്ലാൻ ഹബ്", // needsReview
+    subtitle: "ബജറ്റ്, ബില്ലുകൾ, ലക്ഷ്യങ്ങൾ, നെറ്റ് വർത്ത് & കാൽക്കുലേറ്ററുകൾ", // needsReview
+    planningTools: "പ്ലാനിംഗ് ടൂളുകൾ", // needsReview
+    emptyBudgetTitle: "ബജറ്റ് പ്ലാൻ ഇതുവരെ സേവ് ചെയ്തിട്ടില്ല", // needsReview
+    emptyBudgetBody: "50/30/20 വിഭജനം സജ്ജീകരിക്കാൻ താഴെ മാസിക ബജറ്റ് ടാപ്പ് ചെയ്യുക.", // needsReview
     budgetTitle: "മാസിക ബജറ്റ്", // needsReview
     recurringTitle: "റിക്കറിംഗ് & ബില്ലുകൾ", // needsReview
     goalsTitle: "ലക്ഷ്യങ്ങളും എമർജൻസി ഫണ്ടും", // needsReview
+    netWorthTitle: "സബ്സ്ക്രിപ്ഷനുകളും നെറ്റ് വർത്തും", // needsReview
+    calculatorsTitle: "SIP, ഇൻഷുറൻസ് & ടാക്സ് കാൽക്കുലേറ്ററുകൾ", // needsReview
+    saveBudget: "ബജറ്റ് സേവ് ചെയ്യുക", // needsReview
     disclaimer: "പഠന ആവശ്യങ്ങൾക്ക് മാത്രം — നിക്ഷേപ ഉപദേശമല്ല.", // needsReview
   },
   protect: {
-    ...EN.protect,
     title: "സുരക്ഷ & 1930", // needsReview
+    subtitle: "തട്ടിപ്പ് പരിശോധന, ഔദ്യോഗിക നമ്പറുകൾ & 1930 സഹായം", // needsReview
+    checkTitle: "സന്ദേശം, UPI ID, അല്ലെങ്കിൽ ലിങ്ക് പരിശോധിക്കുക", // needsReview
+    helpline1930: "അടിയന്തര ഹെൽപ്പ്‌ലൈൻ: 1930", // needsReview
     call1930: "1930 വിളിക്കുക", // needsReview
     checkScam: "സന്ദേശം / ലിങ്ക് പരിശോധിക്കുക", // needsReview
+    disclaimer: "Float ഡ്രാഫ്റ്റുകളും ചെക്ക്‌ലിസ്റ്റുകളും മാത്രം തയ്യാറാക്കുന്നു — 1930, cybercrime.gov.in, അല്ലെങ്കിൽ ഇമെയിൽ വഴി നിങ്ങൾ സമർപ്പിക്കുക.", // needsReview
   },
   borrow: {
-    ...EN.borrow,
     title: "വായ്പാ സന്നദ്ധത", // needsReview
-    disclaimer: "സൂചക സന്നദ്ധത മാത്രം — ക്രെഡിറ്റ് സ്കോർ അല്ല.", // needsReview
+    subtitle: "സൂചക സന്നദ്ധത മാത്രം — ക്രെഡിറ്റ് സ്കോർ അല്ല", // needsReview
+    toolsTitle: "വായ്പാ ടൂളുകൾ", // needsReview
+    emiTitle: "EMI താങ്ങാവുന്ന പരിധി", // needsReview
+    planTitle: "മെച്ചപ്പെടുത്തൽ പദ്ധതി", // needsReview
+    lendersTitle: "RBI ലെൻഡർ ചെക്ക്‌ലിസ്റ്റ്", // needsReview
+    disclaimer: "സൂചക സന്നദ്ധത മാത്രം — ക്രെഡിറ്റ് സ്കോർ, ബ്യൂറോ പരിശോധന, അല്ലെങ്കിൽ വായ്പാ അംഗീകാരമല്ല.", // needsReview
   },
 } as const;
 
 // needsReview
 const MANGLISH = {
-  ...EN,
   tabs: {
     home: "Home", // needsReview
     plan: "Plan", // needsReview
@@ -193,40 +242,87 @@ const MANGLISH = {
   },
   greetings: {
     morning: "Suprabhatham", // needsReview
-    afternoon: "Good afternoon", // needsReview
-    evening: "Good evening", // needsReview
+    afternoon: "Nalla ucha", // needsReview
+    evening: "Subha sayahnam", // needsReview
   },
   home: {
-    ...EN.home,
+    waterlineTitle: "Ningalude Financial Waterline", // needsReview
     healthScore: "Float Health Score", // needsReview
-    bestNextAction: "Best next action", // needsReview
+    netWorth: "Net Worth", // needsReview
+    emptyWaterline: "Waterline kaanan bank statement allengil budget add cheyyuka.", // needsReview
+    firstStepCta: "Monthly budget set cheyyuka", // needsReview
+    moneyWeather: "Money Weather", // needsReview
+    floatPath: "Float Path", // needsReview
+    bestNextAction: "Adutha best action", // needsReview
+    quickActions: "Quick Actions", // needsReview
+    uploadStmt: "Statement upload cheyyuka", // needsReview
+    checkMsg: "Message check cheyyuka", // needsReview
+    addRecurring: "Recurring add cheyyuka", // needsReview
     dueSoon: "Udane varunnathu", // needsReview
+    noDueSoon: "Adutha 7 divasathil bills onnum illa.", // needsReview
+    privacyHide: "Amount maraykkuka", // needsReview
+    privacyShow: "Amount kanikkuka", // needsReview
   },
+  onboarding: EN.onboarding,
+  auth: EN.auth,
   chat: {
-    ...EN.chat,
+    title: "Float.ai", // needsReview
     disclosure: "Float.ai educational mathram aanu — financial advice alla.", // needsReview
+    consentBanner: "Float.ai upayogikkan AI data processing consent venam.", // needsReview
+    grantConsent: "Consent nalkuka", // needsReview
+    placeholder: "Spending, bills, allengil 1930 rules chodikkuka...", // needsReview
+    suggestedPrompts: "Suggested chodyangal", // needsReview
+    whyAnswer: "Enthukondu ee utharam?", // needsReview
+    stop: "Nirthuka", // needsReview
+    retry: "Veendum try cheyyuka", // needsReview
+    newChat: "Puthiya chat", // needsReview
   },
   profile: {
-    ...EN.profile,
     title: "Profile & Settings", // needsReview
+    done: "Kazhinju", // needsReview
+    subscriptionTitle: "Subscription & Upayogam", // needsReview
+    language: "Bhasha", // needsReview
+    theme: "Theme", // needsReview
+    hideAmounts: "Amounts default aayi maraykkuka", // needsReview
+    screenCapture: "Sensitive screens-il screenshot block cheyyuka", // needsReview
+    signInMethods: "Sign-in reethikal", // needsReview
+    sessions: "Active sessions", // needsReview
+    exportData: "Ente data export cheyyuka (DPDP)", // needsReview
+    deleteAccount: "Account delete cheyyuka", // needsReview
+    about: "Float-ne kurichu (v1.0.0)", // needsReview
     logout: "Log out", // needsReview
   },
   plan: {
-    ...EN.plan,
     title: "Plan Hub", // needsReview
+    subtitle: "Budget, bills, goals, net worth & calculators", // needsReview
+    planningTools: "Planning tools", // needsReview
+    emptyBudgetTitle: "Budget plan ithuvare save cheythittilla", // needsReview
+    emptyBudgetBody: "50/30/20 allocation set cheyyan thazhe Monthly Budget tap cheyyuka.", // needsReview
     budgetTitle: "Monthly Budget", // needsReview
+    recurringTitle: "Recurring & Bills", // needsReview
+    goalsTitle: "Goals & Emergency", // needsReview
+    netWorthTitle: "Subscriptions & Net Worth", // needsReview
+    calculatorsTitle: "SIP, Insurance & Tax Calculators", // needsReview
+    saveBudget: "Budget save cheyyuka", // needsReview
     disclaimer: "Educational planning mathram — investment advice alla.", // needsReview
   },
   protect: {
-    ...EN.protect,
     title: "Protect & 1930", // needsReview
+    subtitle: "Scam check, verified contacts & 1930 recovery", // needsReview
+    checkTitle: "Message, UPI ID, allengil Link check cheyyuka", // needsReview
+    helpline1930: "Emergency Helpline: 1930", // needsReview
     call1930: "1930 vilikkuka", // needsReview
     checkScam: "Message allengil link check cheyyuka", // needsReview
+    disclaimer: "Float drafts & checklists mathram thiyyarakkunnu — 1930, cybercrime.gov.in, allengil email vazhi ningal submit cheyyuka.", // needsReview
   },
   borrow: {
-    ...EN.borrow,
     title: "Borrow Readiness", // needsReview
-    disclaimer: "Indicative readiness mathram — credit score alla.", // needsReview
+    subtitle: "Indicative readiness mathram — credit score alla", // needsReview
+    toolsTitle: "Borrowing tools", // needsReview
+    emiTitle: "EMI Affordability", // needsReview
+    planTitle: "Improvement Plan", // needsReview
+    lendersTitle: "RBI Lender Checklist", // needsReview
+    disclaimer: "Indicative readiness mathram — credit score, bureau pull, allengil loan approval alla.", // needsReview
   },
 } as const;
 
