@@ -64,13 +64,23 @@ export default function ProfileSettingsScreen() {
     setErrorMsg(null);
     try {
       const api = getMobileApiClient();
-      const [sess, meth, profile, ent, sub] = await Promise.all([
-        api.auth.getSessions().catch(() => [] as SessionItem[]),
-        api.auth.getMethods().catch(() => ({ has_password: false, methods: [] })),
-        api.auth.getProfile().catch(() => null),
-        api.billing.getEntitlements().catch(() => null),
-        api.billing.getSubscription().catch(() => null),
+      const [sessRes, methRes, profileRes, entRes, subRes] = await Promise.allSettled([
+        api.auth.getSessions(),
+        api.auth.getMethods(),
+        api.auth.getProfile(),
+        api.billing.getEntitlements(),
+        api.billing.getSubscription(),
       ]);
+      const sess = sessRes.status === "fulfilled" ? sessRes.value : ([] as SessionItem[]);
+      const meth = methRes.status === "fulfilled" ? methRes.value : { has_password: false, methods: [] };
+      const profile = profileRes.status === "fulfilled" ? profileRes.value : null;
+      const ent = entRes.status === "fulfilled" ? entRes.value : null;
+      const sub = subRes.status === "fulfilled" ? subRes.value : null;
+
+      if (profileRes.status === "rejected" && entRes.status === "rejected") {
+        setErrorMsg(mapApiError(entRes.reason ?? profileRes.reason).message);
+      }
+
       setSessions(Array.isArray(sess) ? sess : []);
       setMethodsCount(meth?.methods?.length ?? 0);
       setAiConsent(Boolean(profile?.ai_data_processing_consent));
@@ -177,10 +187,10 @@ export default function ProfileSettingsScreen() {
     <Screen edges={["top", "bottom"]} refreshing={refreshing} onRefresh={() => void loadProfile(true)}>
       <View style={styles.topRow}>
         <Text style={[styles.title, { color: palette.ink, fontFamily: fontSemiBold }]}>{t.profile.title}</Text>
-        <Button label="Done" variant="ghost" onPress={() => router.back()} />
+        <Button label={t.profile.done} variant="ghost" onPress={() => router.back()} />
       </View>
 
-      {loading && (
+      {loading && !entitlements && !errorMsg && (
         <View style={{ gap: 8 }} testID="profile-skeleton">
           <Skeleton height={84} />
           <Skeleton height={84} />
@@ -203,7 +213,7 @@ export default function ProfileSettingsScreen() {
       {entitlements && (
         <Card testID="entitlements-card">
           <View style={styles.topRow}>
-            <SectionTitle>Subscription &amp; Usage</SectionTitle>
+            <SectionTitle>{t.profile.subscriptionTitle}</SectionTitle>
             <Badge label={isPremium ? "Premium" : "Free"} tone={isPremium ? "ok" : "ocean"} />
           </View>
           <Text style={{ color: palette.cardMute, fontSize: 12, fontFamily: fontBody }}>

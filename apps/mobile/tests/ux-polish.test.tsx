@@ -59,8 +59,8 @@ describe("M-C UX polish: haptics, reduce-motion & chart scrub", () => {
         <CashFlowBarsChart
           hideAmounts={false}
           series={[
-            { month: "2026-10", inflow: 80000, outflow: 45000, net: 35000 },
-            { month: "2026-11", inflow: 90000, outflow: 50000, net: 40000 },
+            { month: "2026-10", inflow: 80000, outflow: 45000, net_savings: 35000 },
+            { month: "2026-11", inflow: 90000, outflow: 50000, net_savings: 40000 },
           ]}
         />
       </AppProvider>

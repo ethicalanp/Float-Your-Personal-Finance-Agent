@@ -55,8 +55,8 @@ export function CashFlowBarsChart({
         onResponderMove={(e) => updateScrub(e.nativeEvent.locationX)}
       >
         {recent.map((m, idx) => {
-          const inH = Math.max(4, Math.round((m.inflow / maxVal) * 64));
-          const outH = Math.max(4, Math.round((m.outflow / maxVal) * 64));
+          const inH = m.inflow > 0 ? Math.max(4, Math.round((m.inflow / maxVal) * 64)) : 0;
+          const outH = m.outflow > 0 ? Math.max(4, Math.round((m.outflow / maxVal) * 64)) : 0;
           const selected = activeIdx === idx;
           return (
             <Pressable
@@ -66,15 +66,27 @@ export function CashFlowBarsChart({
                 setActiveIdx(idx);
                 hapticTick();
               }}
-              accessibilityLabel={`${m.month} net ${formatINR(m.net, { compact: true, hideAmount: hideAmounts })}`}
+              accessibilityLabel={`${m.month} net ${formatINR(m.net_savings, { compact: true, hideAmount: hideAmounts })}`}
             >
               <Svg width={40} height={70}>
-                <Rect x={4} y={68 - inH} width={14} height={inH} rx={3} fill={palette.ok} />
-                <Rect x={22} y={68 - outH} width={14} height={outH} rx={3} fill={palette.bad} />
+                {inH === 0 && outH === 0 ? (
+                  <Rect testID={`cashflow-zero-${m.month}`} x={4} y={67} width={32} height={1} fill={palette.cardLine} />
+                ) : null}
+                {inH > 0 ? (
+                  <Rect testID={`cashflow-inflow-${m.month}`} x={4} y={68 - inH} width={14} height={inH} rx={3} fill={palette.ok} />
+                ) : null}
+                {outH > 0 ? (
+                  <Rect testID={`cashflow-outflow-${m.month}`} x={22} y={68 - outH} width={14} height={outH} rx={3} fill={palette.bad} />
+                ) : null}
               </Svg>
               <Text style={{ color: palette.cardMute, fontSize: 11, fontFamily: fontSemi }}>{m.month.slice(5)}</Text>
-              <Text style={{ color: palette.ink, fontSize: 10, fontFamily: fontBody }} numberOfLines={1}>
-                {formatINR(m.net, { compact: true, hideAmount: hideAmounts })}
+              <Text
+                style={{ color: palette.ink, fontSize: 10, fontFamily: fontBody }}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+              >
+                {formatINR(m.net_savings, { compact: true, hideAmount: hideAmounts })}
               </Text>
             </Pressable>
           );

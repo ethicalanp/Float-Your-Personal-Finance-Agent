@@ -366,7 +366,7 @@ export default function ChatScreen() {
               </View>
             </Card>
             <View style={styles.promptStack}>
-              <SectionTitle>Suggested prompts</SectionTitle>
+              <SectionTitle>{t.chat.suggestedPrompts}</SectionTitle>
               {suggestedPrompts.map((prompt) => (
                 <ListRow
                   key={prompt}

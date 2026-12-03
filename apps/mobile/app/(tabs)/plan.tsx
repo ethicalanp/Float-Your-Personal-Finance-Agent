@@ -131,8 +131,8 @@ export default function PlanTabScreen() {
       {!loading && !errorMsg && incomePaise === null && (
         <Card testID="plan-empty">
           <EmptyState
-            title="No budget plan saved yet"
-            body="Tap Monthly Budget below to set your 50/30/20 allocation."
+            title={t.plan.emptyBudgetTitle}
+            body={t.plan.emptyBudgetBody}
             mascotState="thinking"
           />
         </Card>
@@ -158,7 +158,7 @@ export default function PlanTabScreen() {
       )}
 
       <View style={styles.stack}>
-        <SectionTitle>Planning tools</SectionTitle>
+        <SectionTitle>{t.plan.planningTools}</SectionTitle>
         {PLAN_MODULES.map(({ key, route, title, description, Icon }) => (
           <ListRow
             key={key}

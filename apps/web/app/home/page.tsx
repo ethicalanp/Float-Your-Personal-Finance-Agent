@@ -751,13 +751,13 @@ export default function HomePage() {
                                 m.inflow > 0 ? Math.min(100, Math.max(6, Math.round((m.inflow / maxVal) * 100))) : 0;
                               const outflowPct =
                                 m.outflow > 0 ? Math.min(100, Math.max(6, Math.round((m.outflow / maxVal) * 100))) : 0;
-                              const isPositive = m.net >= 0;
+                              const isPositive = m.net_savings >= 0;
 
                               return (
                                 <div
                                   key={m.month}
                                   className="flex-1 h-full flex flex-col items-center justify-end gap-1.5 group min-w-0"
-                                  title={`${formatMonthLabel(m.month)} — Inflow: ${formatINR(m.inflow, { hideAmount: hideAmounts })}, Outflow: ${formatINR(m.outflow, { hideAmount: hideAmounts })}, Net: ${formatINR(m.net, { hideAmount: hideAmounts })}`}
+                                  title={`${formatMonthLabel(m.month)} — Inflow: ${formatINR(m.inflow, { hideAmount: hideAmounts })}, Outflow: ${formatINR(m.outflow, { hideAmount: hideAmounts })}, Net: ${formatINR(m.net_savings, { hideAmount: hideAmounts })}`}
                                 >
                                   <span
                                     className={`text-[10px] font-mono font-semibold truncate max-w-full ${
@@ -767,7 +767,7 @@ export default function HomePage() {
                                     }`}
                                   >
                                     {isPositive ? "+" : ""}
-                                    {formatINR(m.net, { compact: true, hideAmount: hideAmounts })}
+                                    {formatINR(m.net_savings, { compact: true, hideAmount: hideAmounts })}
                                   </span>
                                   <div className="w-full h-36 flex items-end justify-center gap-1.5">
                                     <div
