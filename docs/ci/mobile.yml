@@ -61,8 +61,8 @@ jobs:
 
       - name: Expo Doctor
         run: npx expo-doctor
-        # Note: currently reports 2 non-fatal mismatches (metro unstable_enableSymlinks + expo/expo-router patch).
-        # Keep continue-on-error: true until those are resolved, or remove once clean.
+        # Reports 19/20: only metro.config.js `resolver.unstable_enableSymlinks: true`
+        # (intentionally set for monorepo packages/* symlinks). Keep non-blocking until 20/20.
         continue-on-error: true
 
 # No EAS build or signing secrets in CI.

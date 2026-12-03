@@ -11,7 +11,9 @@
 - **Security & Robustness**: NetInfo offline banner, safe-GET retry with exponential backoff, friendly error mapping with `request_id` (401/403/404/413/422/429/5xx/503), error boundaries, deep-link allowlist, optional screen-capture protection toggle (`expo-screen-capture`), zero PII/amounts in logs, and `EXPO_PUBLIC_API_URL` (`http://10.0.2.2:8000` on Android emulator; cleartext HTTP allowed only in dev builds).
 
 ## Commands
-- `cd apps/mobile && npm install`
+- **Node 22 Required (`.nvmrc`)**: Install Node 22 via `fnm install 22 && fnm use 22` or `nvm install 22 && nvm use 22` (`engines` requires `>=22 <23`).
+- **`.npmrc` (`legacy-peer-deps=true`)**: Kept because `eslint-plugin-react-native-a11y@3.5.1` (latest) only declares `eslint <= 8`, while `eslint-config-expo@58.0.4` uses `eslint@9.x`.
+- `cd apps/mobile && npm ci` (or `npm install`)
 - `npx tsc --noEmit`
 - `npm run lint`
 - `npm test` (Jest + React Native Testing Library)
