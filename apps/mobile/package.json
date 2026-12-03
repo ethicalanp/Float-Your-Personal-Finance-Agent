@@ -6,7 +6,7 @@
     "node": ">=22 <23"
   },
   "overrides": {
-    "cross-spawn": ">=7.1.0"
+    "cross-spawn": "^7.1.0"
   },
   "dependencies": {
     "@expo-google-fonts/noto-sans-malayalam": "^0.4.2",
