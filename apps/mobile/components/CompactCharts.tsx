@@ -57,7 +57,6 @@ export function CashFlowBarsChart({
         {recent.map((m, idx) => {
           const inH = m.inflow > 0 ? Math.max(4, Math.round((m.inflow / maxVal) * 64)) : 0;
           const outH = m.outflow > 0 ? Math.max(4, Math.round((m.outflow / maxVal) * 64)) : 0;
-          const netVal = m.net_savings ?? m.net ?? m.inflow - m.outflow;
           const selected = activeIdx === idx;
           return (
             <Pressable
@@ -67,7 +66,7 @@ export function CashFlowBarsChart({
                 setActiveIdx(idx);
                 hapticTick();
               }}
-              accessibilityLabel={`${m.month} net ${formatINR(netVal, { compact: true, hideAmount: hideAmounts })}`}
+              accessibilityLabel={`${m.month} net ${formatINR(m.net_savings, { compact: true, hideAmount: hideAmounts })}`}
             >
               <Svg width={40} height={70}>
                 {inH === 0 && outH === 0 ? (
@@ -87,7 +86,7 @@ export function CashFlowBarsChart({
                 adjustsFontSizeToFit
                 minimumFontScale={0.7}
               >
-                {formatINR(netVal, { compact: true, hideAmount: hideAmounts })}
+                {formatINR(m.net_savings, { compact: true, hideAmount: hideAmounts })}
               </Text>
             </Pressable>
           );

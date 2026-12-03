@@ -134,7 +134,7 @@ describe("Mobile Cash, Upload, Charts & Borrow", () => {
     await render(
       <AppProvider>
         <CashFlowBarsChart
-          series={[{ month: "2026-12", inflow: 50000, outflow: 12000, net: 38000 }]}
+          series={[{ month: "2026-12", inflow: 50000, outflow: 12000, net_savings: 38000 }]}
           hideAmounts={false}
         />
         <CategoryBreakdownBars

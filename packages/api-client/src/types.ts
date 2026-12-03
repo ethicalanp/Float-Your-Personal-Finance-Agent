@@ -197,8 +197,8 @@ export interface MonthlyBreakdown {
   month: string;
   inflow: number;
   outflow: number;
-  net?: number;
-  net_savings?: number;
+  net_savings: number;
+  savings_rate_pct?: number;
 }
 
 export interface CashFlowSummary {

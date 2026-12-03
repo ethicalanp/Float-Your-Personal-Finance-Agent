@@ -26,8 +26,8 @@ describe("CashFlowBarsChart", () => {
     await render(
       <CashFlowBarsChart
         series={[
-          { month: "2026-09", inflow: 0, outflow: 0, net_savings: 0 } as never,
-          { month: "2026-10", inflow: 0, outflow: 0, net_savings: 0 } as never,
+          { month: "2026-09", inflow: 0, outflow: 0, net_savings: 0, savings_rate_pct: 0 },
+          { month: "2026-10", inflow: 0, outflow: 0, net_savings: 0, savings_rate_pct: 0 },
         ]}
         hideAmounts={false}
       />,
@@ -41,7 +41,7 @@ describe("CashFlowBarsChart", () => {
   it("scales one-month data to max height and agrees with net_savings label", async () => {
     await render(
       <CashFlowBarsChart
-        series={[{ month: "2026-11", inflow: 40000, outflow: 15000, net_savings: 25000 } as never]}
+        series={[{ month: "2026-11", inflow: 40000, outflow: 15000, net_savings: 25000, savings_rate_pct: 62.5 }]}
         hideAmounts={false}
       />,
     );
@@ -55,8 +55,8 @@ describe("CashFlowBarsChart", () => {
     await render(
       <CashFlowBarsChart
         series={[
-          { month: "2026-09", inflow: 50000, outflow: 20000, net_savings: 30000 } as never,
-          { month: "2026-12", inflow: 0, outflow: 0, net_savings: 0 } as never,
+          { month: "2026-09", inflow: 50000, outflow: 20000, net_savings: 30000, savings_rate_pct: 60.0 },
+          { month: "2026-12", inflow: 0, outflow: 0, net_savings: 0, savings_rate_pct: 0 },
         ]}
         hideAmounts={false}
       />,

@@ -1,0 +1,147 @@
+screen,key,language,english,current_text,needs_review
+protect,protect.title,ml,Protect & 1930,സുരക്ഷ & 1930,true
+protect,protect.title,manglish,Protect & 1930,Protect & 1930,true
+protect,protect.subtitle,ml,"Scam check, verified contacts & 1930 recovery","തട്ടിപ്പ് പരിശോധന, ഔദ്യോഗിക നമ്പറുകൾ & 1930 സഹായം",true
+protect,protect.subtitle,manglish,"Scam check, verified contacts & 1930 recovery","Scam check, verified contacts & 1930 recovery",true
+protect,protect.checkTitle,ml,"Check Message, UPI ID, or Link","സന്ദേശം, UPI ID, അല്ലെങ്കിൽ ലിങ്ക് പരിശോധിക്കുക",true
+protect,protect.checkTitle,manglish,"Check Message, UPI ID, or Link","Message, UPI ID, allengil Link check cheyyuka",true
+protect,protect.helpline1930,ml,Emergency Helpline: 1930,അടിയന്തര ഹെൽപ്പ്‌ലൈൻ: 1930,true
+protect,protect.helpline1930,manglish,Emergency Helpline: 1930,Emergency Helpline: 1930,true
+protect,protect.call1930,ml,Call 1930,1930 വിളിക്കുക,true
+protect,protect.call1930,manglish,Call 1930,1930 vilikkuka,true
+protect,protect.checkScam,ml,Check message or link,സന്ദേശം / ലിങ്ക് പരിശോധിക്കുക,true
+protect,protect.checkScam,manglish,Check message or link,Message allengil link check cheyyuka,true
+protect,protect.disclaimer,ml,"Float prepares drafts & checklists only — you submit via 1930, cybercrime.gov.in, or your email app.","Float ഡ്രാഫ്റ്റുകളും ചെക്ക്‌ലിസ്റ്റുകളും മാത്രം തയ്യാറാക്കുന്നു — 1930, cybercrime.gov.in, അല്ലെങ്കിൽ ഇമെയിൽ വഴി നിങ്ങൾ സമർപ്പിക്കുക.",true
+protect,protect.disclaimer,manglish,"Float prepares drafts & checklists only — you submit via 1930, cybercrime.gov.in, or your email app.","Float drafts & checklists mathram thiyyarakkunnu — 1930, cybercrime.gov.in, allengil email vazhi ningal submit cheyyuka.",true
+borrow,borrow.title,ml,Borrow Readiness,വായ്പാ സന്നദ്ധത,true
+borrow,borrow.title,manglish,Borrow Readiness,Borrow Readiness,true
+borrow,borrow.subtitle,ml,Indicative readiness only — not a credit score,സൂചക സന്നദ്ധത മാത്രം — ക്രെഡിറ്റ് സ്കോർ അല്ല,true
+borrow,borrow.subtitle,manglish,Indicative readiness only — not a credit score,Indicative readiness mathram — credit score alla,true
+borrow,borrow.toolsTitle,ml,Borrowing tools,വായ്പാ ടൂളുകൾ,true
+borrow,borrow.toolsTitle,manglish,Borrowing tools,Borrowing tools,true
+borrow,borrow.emiTitle,ml,EMI Affordability,EMI താങ്ങാവുന്ന പരിധി,true
+borrow,borrow.emiTitle,manglish,EMI Affordability,EMI Affordability,true
+borrow,borrow.planTitle,ml,Improvement Plan,മെച്ചപ്പെടുത്തൽ പദ്ധതി,true
+borrow,borrow.planTitle,manglish,Improvement Plan,Improvement Plan,true
+borrow,borrow.lendersTitle,ml,RBI Lender Checklist,RBI ലെൻഡർ ചെക്ക്‌ലിസ്റ്റ്,true
+borrow,borrow.lendersTitle,manglish,RBI Lender Checklist,RBI Lender Checklist,true
+borrow,borrow.disclaimer,ml,"Indicative readiness only — not a credit score, bureau pull, or loan approval.","സൂചക സന്നദ്ധത മാത്രം — ക്രെഡിറ്റ് സ്കോർ, ബ്യൂറോ പരിശോധന, അല്ലെങ്കിൽ വായ്പാ അംഗീകാരമല്ല.",true
+borrow,borrow.disclaimer,manglish,"Indicative readiness only — not a credit score, bureau pull, or loan approval.","Indicative readiness mathram — credit score, bureau pull, allengil loan approval alla.",true
+chat,chat.title,ml,Float.ai,Float.ai,true
+chat,chat.title,manglish,Float.ai,Float.ai,true
+chat,chat.disclosure,ml,Float.ai is educational & illustrative only — not financial advice.,Float.ai പഠനത്തിന് മാത്രമാണ് — സാമ്പത്തിക ഉപദേശമല്ല.,true
+chat,chat.disclosure,manglish,Float.ai is educational & illustrative only — not financial advice.,Float.ai educational mathram aanu — financial advice alla.,true
+chat,chat.consentBanner,ml,AI data processing consent is required before using Float.ai.,Float.ai ഉപയോഗിക്കുന്നതിന് AI ഡാറ്റാ സമ്മതം ആവശ്യമാണ്.,true
+chat,chat.consentBanner,manglish,AI data processing consent is required before using Float.ai.,Float.ai upayogikkan AI data processing consent venam.,true
+chat,chat.grantConsent,ml,Grant Consent,സമ്മതം നൽകുക,true
+chat,chat.grantConsent,manglish,Grant Consent,Consent nalkuka,true
+chat,chat.placeholder,ml,"Ask about spending, bills, or 1930 rules...","ചെലവുകൾ, ബില്ലുകൾ, അല്ലെങ്കിൽ 1930 നിയമങ്ങൾ ചോദിക്കുക...",true
+chat,chat.placeholder,manglish,"Ask about spending, bills, or 1930 rules...","Spending, bills, allengil 1930 rules chodikkuka...",true
+chat,chat.suggestedPrompts,ml,Suggested prompts,നിർദ്ദേശിച്ച ചോദ്യങ്ങൾ,true
+chat,chat.suggestedPrompts,manglish,Suggested prompts,Suggested chodyangal,true
+chat,chat.whyAnswer,ml,Why this answer?,എന്തുകൊണ്ട് ഈ ഉത്തരം?,true
+chat,chat.whyAnswer,manglish,Why this answer?,Enthukondu ee utharam?,true
+chat,chat.stop,ml,Stop,നിർത്തുക,true
+chat,chat.stop,manglish,Stop,Nirthuka,true
+chat,chat.retry,ml,Retry,വീണ്ടും ശ്രമിക്കുക,true
+chat,chat.retry,manglish,Retry,Veendum try cheyyuka,true
+chat,chat.newChat,ml,New chat,പുതിയ ചാറ്റ്,true
+chat,chat.newChat,manglish,New chat,Puthiya chat,true
+plan,plan.title,ml,Plan Hub,പ്ലാൻ ഹബ്,true
+plan,plan.title,manglish,Plan Hub,Plan Hub,true
+plan,plan.subtitle,ml,"Budget, bills, goals, net worth & calculators","ബജറ്റ്, ബില്ലുകൾ, ലക്ഷ്യങ്ങൾ, നെറ്റ് വർത്ത് & കാൽക്കുലേറ്ററുകൾ",true
+plan,plan.subtitle,manglish,"Budget, bills, goals, net worth & calculators","Budget, bills, goals, net worth & calculators",true
+plan,plan.planningTools,ml,Planning tools,പ്ലാനിംഗ് ടൂളുകൾ,true
+plan,plan.planningTools,manglish,Planning tools,Planning tools,true
+plan,plan.emptyBudgetTitle,ml,No budget plan saved yet,ബജറ്റ് പ്ലാൻ ഇതുവരെ സേവ് ചെയ്തിട്ടില്ല,true
+plan,plan.emptyBudgetTitle,manglish,No budget plan saved yet,Budget plan ithuvare save cheythittilla,true
+plan,plan.emptyBudgetBody,ml,Tap Monthly Budget below to set your 50/30/20 allocation.,50/30/20 വിഭജനം സജ്ജീകരിക്കാൻ താഴെ മാസിക ബജറ്റ് ടാപ്പ് ചെയ്യുക.,true
+plan,plan.emptyBudgetBody,manglish,Tap Monthly Budget below to set your 50/30/20 allocation.,50/30/20 allocation set cheyyan thazhe Monthly Budget tap cheyyuka.,true
+plan,plan.budgetTitle,ml,Monthly Budget,മാസിക ബജറ്റ്,true
+plan,plan.budgetTitle,manglish,Monthly Budget,Monthly Budget,true
+plan,plan.recurringTitle,ml,Recurring & Bills,റിക്കറിംഗ് & ബില്ലുകൾ,true
+plan,plan.recurringTitle,manglish,Recurring & Bills,Recurring & Bills,true
+plan,plan.goalsTitle,ml,Goals & Emergency,ലക്ഷ്യങ്ങളും എമർജൻസി ഫണ്ടും,true
+plan,plan.goalsTitle,manglish,Goals & Emergency,Goals & Emergency,true
+plan,plan.netWorthTitle,ml,Subscriptions & Net Worth,സബ്സ്ക്രിപ്ഷനുകളും നെറ്റ് വർത്തും,true
+plan,plan.netWorthTitle,manglish,Subscriptions & Net Worth,Subscriptions & Net Worth,true
+plan,plan.calculatorsTitle,ml,"SIP, Insurance & Tax Calculators","SIP, ഇൻഷുറൻസ് & ടാക്സ് കാൽക്കുലേറ്ററുകൾ",true
+plan,plan.calculatorsTitle,manglish,"SIP, Insurance & Tax Calculators","SIP, Insurance & Tax Calculators",true
+plan,plan.saveBudget,ml,Save budget,ബജറ്റ് സേവ് ചെയ്യുക,true
+plan,plan.saveBudget,manglish,Save budget,Budget save cheyyuka,true
+plan,plan.disclaimer,ml,Educational planning only — not investment advice.,പഠന ആവശ്യങ്ങൾക്ക് മാത്രം — നിക്ഷേപ ഉപദേശമല്ല.,true
+plan,plan.disclaimer,manglish,Educational planning only — not investment advice.,Educational planning mathram — investment advice alla.,true
+home,home.waterlineTitle,ml,Your Financial Waterline,നിങ്ങളുടെ സാമ്പത്തിക നിലവാരം,true
+home,home.waterlineTitle,manglish,Your Financial Waterline,Ningalude Financial Waterline,true
+home,home.healthScore,ml,Float Health Score,ഫ്ലോട്ട് ഹെൽത്ത് സ്കോർ,true
+home,home.healthScore,manglish,Float Health Score,Float Health Score,true
+home,home.netWorth,ml,Net Worth,നെറ്റ് വർത്ത്,true
+home,home.netWorth,manglish,Net Worth,Net Worth,true
+home,home.emptyWaterline,ml,Add a bank statement or budget to see your waterline.,വാട്ടർലൈൻ കാണാൻ ബാങ്ക് സ്റ്റേറ്റ്‌മെന്റോ ബജറ്റോ ചേർക്കുക.,true
+home,home.emptyWaterline,manglish,Add a bank statement or budget to see your waterline.,Waterline kaanan bank statement allengil budget add cheyyuka.,true
+home,home.firstStepCta,ml,Set up your budget,മാസിക ബജറ്റ് ക്രമീകരിക്കുക,true
+home,home.firstStepCta,manglish,Set up your budget,Monthly budget set cheyyuka,true
+home,home.moneyWeather,ml,Money Weather,സാമ്പത്തിക കാലാവസ്ഥ,true
+home,home.moneyWeather,manglish,Money Weather,Money Weather,true
+home,home.floatPath,ml,Float Path,ഫ്ലോട്ട് പാത,true
+home,home.floatPath,manglish,Float Path,Float Path,true
+home,home.bestNextAction,ml,Best next action,അടുത്ത മികച്ച ഘട്ടം,true
+home,home.bestNextAction,manglish,Best next action,Adutha best action,true
+home,home.quickActions,ml,Quick Actions,വേഗത്തിലുള്ള പ്രവർത്തനങ്ങൾ,true
+home,home.quickActions,manglish,Quick Actions,Quick Actions,true
+home,home.uploadStmt,ml,Upload statement,സ്റ്റേറ്റ്‌മെന്റ് അപ്‌ലോഡ് ചെയ്യുക,true
+home,home.uploadStmt,manglish,Upload statement,Statement upload cheyyuka,true
+home,home.checkMsg,ml,Check a message,സന്ദേശം പരിശോധിക്കുക,true
+home,home.checkMsg,manglish,Check a message,Message check cheyyuka,true
+home,home.addRecurring,ml,Add recurring,റിക്കറിംഗ് ചേർക്കുക,true
+home,home.addRecurring,manglish,Add recurring,Recurring add cheyyuka,true
+home,home.dueSoon,ml,Due soon,ഉടൻ വരുന്നത്,true
+home,home.dueSoon,manglish,Due soon,Udane varunnathu,true
+home,home.noDueSoon,ml,No upcoming bills in the next 7 days.,അടുത്ത 7 ദിവസത്തിനുള്ളിൽ ബില്ലുകളൊന്നുമില്ല.,true
+home,home.noDueSoon,manglish,No upcoming bills in the next 7 days.,Adutha 7 divasathil bills onnum illa.,true
+home,home.privacyHide,ml,Hide amounts,തുക മറയ്ക്കുക,true
+home,home.privacyHide,manglish,Hide amounts,Amount maraykkuka,true
+home,home.privacyShow,ml,Show amounts,തുക കാണിക്കുക,true
+home,home.privacyShow,manglish,Show amounts,Amount kanikkuka,true
+profile,profile.title,ml,Profile & Settings,പ്രൊഫൈലും സെറ്റിംഗ്സും,true
+profile,profile.title,manglish,Profile & Settings,Profile & Settings,true
+profile,profile.done,ml,Done,പൂർത്തിയായി,true
+profile,profile.done,manglish,Done,Kazhinju,true
+profile,profile.subscriptionTitle,ml,Subscription & Usage,സബ്സ്ക്രിപ്ഷനും ഉപയോഗവും,true
+profile,profile.subscriptionTitle,manglish,Subscription & Usage,Subscription & Upayogam,true
+profile,profile.language,ml,Language,ഭാഷ,true
+profile,profile.language,manglish,Language,Bhasha,true
+profile,profile.theme,ml,Theme,തീം,true
+profile,profile.theme,manglish,Theme,Theme,true
+profile,profile.hideAmounts,ml,Hide amounts by default,തുകകൾ സ്വയമേവ മറയ്ക്കുക,true
+profile,profile.hideAmounts,manglish,Hide amounts by default,Amounts default aayi maraykkuka,true
+profile,profile.screenCapture,ml,Block screenshots on sensitive screens,സെൻസിറ്റീവ് സ്ക്രീനുകളിൽ സ്ക്രീൻഷോട്ട് തടയുക,true
+profile,profile.screenCapture,manglish,Block screenshots on sensitive screens,Sensitive screens-il screenshot block cheyyuka,true
+profile,profile.signInMethods,ml,Sign-in methods,സൈൻ-ഇൻ രീതികൾ,true
+profile,profile.signInMethods,manglish,Sign-in methods,Sign-in reethikal,true
+profile,profile.sessions,ml,Active sessions,സജീവ സെഷനുകൾ,true
+profile,profile.sessions,manglish,Active sessions,Active sessions,true
+profile,profile.exportData,ml,Export my data (DPDP),എന്റെ ഡാറ്റ എക്സ്പോർട്ട് ചെയ്യുക (DPDP),true
+profile,profile.exportData,manglish,Export my data (DPDP),Ente data export cheyyuka (DPDP),true
+profile,profile.deleteAccount,ml,Delete account,അക്കൗണ്ട് ഇല്ലാതാക്കുക,true
+profile,profile.deleteAccount,manglish,Delete account,Account delete cheyyuka,true
+profile,profile.about,ml,About Float (v1.0.0),Float-നെക്കുറിച്ച് (v1.0.0),true
+profile,profile.about,manglish,About Float (v1.0.0),Float-ne kurichu (v1.0.0),true
+profile,profile.logout,ml,Log out,ലോഗ് ഔട്ട്,true
+profile,profile.logout,manglish,Log out,Log out,true
+tabs,tabs.home,ml,Home,ഹോം,true
+tabs,tabs.home,manglish,Home,Home,true
+tabs,tabs.plan,ml,Plan,പ്ലാൻ,true
+tabs,tabs.plan,manglish,Plan,Plan,true
+tabs,tabs.chat,ml,Float.ai,Float.ai,true
+tabs,tabs.chat,manglish,Float.ai,Float.ai,true
+tabs,tabs.protect,ml,Protect,സുരക്ഷ,true
+tabs,tabs.protect,manglish,Protect,Protect,true
+tabs,tabs.borrow,ml,Borrow,വായ്പ,true
+tabs,tabs.borrow,manglish,Borrow,Borrow,true
+greetings,greetings.morning,ml,Good morning,സുപ്രഭാതം,true
+greetings,greetings.morning,manglish,Good morning,Suprabhatham,true
+greetings,greetings.afternoon,ml,Good afternoon,ശുഭ ഉച്ചയ്ക്ക്,true
+greetings,greetings.afternoon,manglish,Good afternoon,Nalla ucha,true
+greetings,greetings.evening,ml,Good evening,ശുഭ സായാഹ്നം,true
+greetings,greetings.evening,manglish,Good evening,Subha sayahnam,true
