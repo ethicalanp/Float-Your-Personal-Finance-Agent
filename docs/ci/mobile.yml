@@ -1,0 +1,68 @@
+# Proposed target: .github/workflows/mobile.yml
+# Branch-protection caveat: because this workflow uses `paths:` filters, GitHub skips
+# running it on backend-only/web-only PRs. Do NOT mark path-filtered jobs as required
+# status checks unless you also add a fallback/always-run gate or remove `paths:`.
+name: Mobile CI
+
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+    paths:
+      - "apps/mobile/**"
+      - "packages/**"
+      - ".github/workflows/mobile.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "apps/mobile/**"
+      - "packages/**"
+      - ".github/workflows/mobile.yml"
+
+concurrency:
+  group: mobile-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mobile-check:
+    name: Mobile Typecheck, Lint, Jest & Expo Doctor
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    defaults:
+      run:
+        working-directory: apps/mobile
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      # Uses apps/mobile/.npmrc (legacy-peer-deps=true for eslint-plugin-react-native-a11y@3.5.1 vs eslint@9.x)
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Type Check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Jest Unit Tests
+        run: npm test
+
+      - name: Expo Doctor
+        run: npx expo-doctor
+        # Note: currently reports 2 non-fatal mismatches (metro unstable_enableSymlinks + expo/expo-router patch).
+        # Keep continue-on-error: true until those are resolved, or remove once clean.
+        continue-on-error: true
+
+# No EAS build or signing secrets in CI.
