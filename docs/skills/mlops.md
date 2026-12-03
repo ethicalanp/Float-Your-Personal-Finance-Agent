@@ -19,6 +19,9 @@ python -m dvc pull
 ```
 To swap to S3/object storage later, update `.dvc/config.local` with one line: `python -m dvc remote add -d --local s3_storage s3://your-bucket/float-dvc`.
 
+## Windows Python Rule
+Always run Python, MLOps, and CI tools through the repo venv interpreter (`venv\Scripts\python.exe -m <tool>` — e.g. `ruff`, `mypy`, `alembic`, `pytest`, `pip`, `dvc`, `mlflow`) rather than bare `.exe` launchers.
+
 ## Local MLflow UI
 ```bash
 scripts\start_mlflow.cmd   # Windows -> http://127.0.0.1:5000 (sqlite:///mlflow.db)

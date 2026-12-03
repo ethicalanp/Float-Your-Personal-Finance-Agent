@@ -131,3 +131,59 @@ def test_mlflow_graceful_when_absent_and_fairness_gate_enforced(
     data = json.loads(rec_path.read_text(encoding="utf-8"))
     assert data["stage"] == "test_stage"
     assert data["metrics"]["accuracy"] == 0.9
+
+
+def test_real_langsmith_sdk_guards_and_pii_masking(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Real-SDK test: runs when langsmith imports cleanly, skips otherwise; never hits network."""
+    ls = pytest.importorskip("langsmith")
+    if not hasattr(ls, "tracing_context") or not hasattr(ls, "traceable"):
+        pytest.skip("langsmith SDK not installed")
+
+    posted_runs: list[dict[str, Any]] = []
+
+    class _FakeClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def create_run(self, **kwargs: Any) -> None:
+            posted_runs.append(kwargs)
+
+        def update_run(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def flush(self) -> None:
+            pass
+
+    fake_client = _FakeClient()
+    monkeypatch.setenv("LANGSMITH_ENDPOINT", "http://127.0.0.1:19999")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "ls_test_dummy")
+
+    @trace_eval_call("real_sdk_eval_fn")
+    def _eval_fn(prompt: str) -> dict[str, str]:
+        return {"reply": f"Handled {prompt}"}
+
+    # 1. Flag off -> zero traces
+    monkeypatch.setenv("LANGSMITH_TRACING", "false")
+    monkeypatch.setenv("PFA_APP_ENV", "development")
+    assert _eval_fn("test") == {"reply": "Handled test"}
+    assert len(posted_runs) == 0
+
+    # 2. Production env -> zero traces even with flag on
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+    monkeypatch.setenv("PFA_APP_ENV", "production")
+    monkeypatch.delenv("PFA_LANGSMITH_ALLOW_PROD", raising=False)
+    assert _eval_fn("test") == {"reply": "Handled test"}
+    assert len(posted_runs) == 0
+
+    # 3. Dev + flag on -> real @traceable runs with local fake client and masked/redacted inputs
+    monkeypatch.setenv("PFA_APP_ENV", "development")
+    monkeypatch.setenv("PFA_LANGSMITH_HIDE_INPUTS", "true")
+    with ls.tracing_context(enabled=True, client=fake_client):  # type: ignore[arg-type]
+        out = _eval_fn("Call 9876543210 or user@example.com")
+    assert out["reply"] == "Handled Call 9876543210 or user@example.com"
+    assert len(posted_runs) >= 1
+    assert posted_runs[0].get("inputs") == {"redacted": True}
+    serialized = json.dumps(posted_runs[0], default=str)
+    assert "9876543210" not in serialized
+    assert "user@example.com" not in serialized
+
