@@ -86,7 +86,6 @@ mlflow.db
 
 # Local documents and instructions
 db_design2.dbml
-AGENTS.md
 
 # Temporary files
 *.tmp
