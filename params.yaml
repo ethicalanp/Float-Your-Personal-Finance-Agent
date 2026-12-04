@@ -28,8 +28,8 @@ borrow_train:
   shadow_only: true
   max_fairness_gap: 0.1
 ci_regression:
-  min_recall_at_k: 0.75
-  min_mrr: 0.54
-  min_scam_precision: 0.90
-  min_tool_accuracy: 0.85
+  min_recall_at_k: 0.88
+  min_mrr: 0.5264
+  min_scam_precision: 0.98
+  min_tool_accuracy: 0.98
   max_drop_tolerance: 0.02
