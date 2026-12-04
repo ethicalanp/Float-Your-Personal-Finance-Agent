@@ -151,8 +151,10 @@ export default function AddTransactionModal({
 
   const orderedCategories = useMemo(() => {
     const q = categorySearch.trim().toLowerCase();
-    const recentOrder = new Map(recentCategories.map((c, idx) => [c.toLowerCase(), idx]));
-    return categories
+    const safeRecent = Array.isArray(recentCategories) ? recentCategories : [];
+    const safeCats = Array.isArray(categories) ? categories : [];
+    const recentOrder = new Map(safeRecent.map((c, idx) => [c.toLowerCase(), idx]));
+    return safeCats
       .filter((c) => !c.is_archived)
       .filter((c) => (!q ? true : c.name.toLowerCase().includes(q) || c.bucket.includes(q)))
       .sort((a, b) => {

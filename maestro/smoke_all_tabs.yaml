@@ -5,8 +5,18 @@ appId: in.floatfinance.app
 ---
 - launchApp:
     clearState: true
+- openLink: "exp+float-personal-finance://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- tapOn:
+    text: "http://.*"
+    optional: true
 
-# 1. Sign in with seeded test user (credentials supplied via env vars)
+# 1. Wait for app bundle to load (onboarding or sign-in), dismiss onboarding if present
+- extendedWaitUntil:
+    visible: "Skip|Sign in"
+    timeout: 25000
+- tapOn:
+    text: "Skip"
+    optional: true
 - extendedWaitUntil:
     visible: "Sign in"
     timeout: 15000
