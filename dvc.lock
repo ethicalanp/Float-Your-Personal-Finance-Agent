@@ -9,8 +9,8 @@ stages:
       size: 7338
     - path: scripts/mlops_pipeline.py
       hash: md5
-      md5: 2c1d824a2733cc71132ca59d9368fe03
-      size: 14051
+      md5: 4bbaf52d0ff9734aeb5d5180a4ae2962
+      size: 24462
     params:
       ../../params.yaml:
         chunking:
@@ -20,15 +20,15 @@ stages:
     outs:
     - path: ../../evals/artifacts/kb_chunks.json
       hash: md5
-      md5: fa1f4856a4482e054bfe27877c397169
-      size: 1217
+      md5: 558cdfcdd4f834434c368605f87beb65
+      size: 42148
   embed:
     cmd: python -m scripts.mlops_pipeline embed
     deps:
     - path: ../../evals/artifacts/kb_chunks.json
       hash: md5
-      md5: fa1f4856a4482e054bfe27877c397169
-      size: 1217
+      md5: 558cdfcdd4f834434c368605f87beb65
+      size: 42148
     - path: app/ai/rag/embedder/fake.py
       hash: md5
       md5: bd8cbb13d96666c95fe8126c3dda022d
@@ -42,31 +42,37 @@ stages:
     outs:
     - path: ../../evals/artifacts/kb_embeddings.json
       hash: md5
-      md5: 12b69c50a7a487ded9df4f7e83789ee2
-      size: 33057
+      md5: 3e38d036af1fe990472bbbc01d8b2f2e
+      size: 193206
   retrieval_eval:
     cmd: python -m scripts.mlops_pipeline retrieval_eval
     deps:
     - path: ../../evals/artifacts/kb_embeddings.json
       hash: md5
-      md5: 12b69c50a7a487ded9df4f7e83789ee2
-      size: 33057
+      md5: 3e38d036af1fe990472bbbc01d8b2f2e
+      size: 193206
     params:
       ../../params.yaml:
         retrieval:
-          top_k: 5
+          top_k: 8
           rrf_k: 60
           reranker: true
+          ml_query_normalize: true
           abstention_threshold: 0.42
+          abstention_thresholds:
+            en: 0.12
+            ml: 0.04
+            manglish: 0.04
+          eval_split: dev
     outs:
     - path: ../../evals/metrics/retrieval_metrics.json
       hash: md5
-      md5: 24c382099fad2cdccef7d0ef0a6013f2
-      size: 475
+      md5: 2e14842e60583e94245cc3cb30d48501
+      size: 891
     - path: ../../evals/plots/retrieval_by_lang.json
       hash: md5
-      md5: ac0567c07a156dc738ff7de156e5a7c8
-      size: 207
+      md5: 630667758cac7ce4c77b63d4f76754d1
+      size: 210
   scam_rules_eval:
     cmd: python -m scripts.mlops_pipeline scam_rules_eval
     deps:
@@ -109,8 +115,8 @@ stages:
     deps:
     - path: scripts/mlops_pipeline.py
       hash: md5
-      md5: 2c1d824a2733cc71132ca59d9368fe03
-      size: 14051
+      md5: 4bbaf52d0ff9734aeb5d5180a4ae2962
+      size: 24462
     params:
       ../../params.yaml:
         borrow_train:
