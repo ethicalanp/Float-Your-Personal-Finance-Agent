@@ -62,6 +62,7 @@ export interface OpenApiPaths {
   "/api/v1/me/delete/cancel": "POST";
   "/api/v1/me/entitlements": "GET";
   "/api/v1/me/export": "POST";
+  "/api/v1/meta/client-config": "GET";
   "/api/v1/ml-demo/borrow": "POST";
   "/api/v1/ml-demo/scam": "POST";
   "/api/v1/plan/accounts": "GET" | "POST";
@@ -120,6 +121,7 @@ export interface OpenApiPaths {
   "/api/v1/recurring/suggestions": "GET";
   "/api/v1/recurring/sync": "POST";
   "/auth/capabilities": "GET";
+  "/meta/client-config": "GET";
   "/ready": "GET";
 }
 
@@ -147,6 +149,7 @@ export type OpenApiSchemaName =
   | "CheckoutRequest"
   | "CheckoutResponse"
   | "Citation"
+  | "ClientConfigResponse"
   | "CommitmentResponse"
   | "ConsentUpdateRequest"
   | "ConversationItemResponse"
