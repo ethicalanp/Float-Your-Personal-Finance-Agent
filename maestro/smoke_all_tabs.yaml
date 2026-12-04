@@ -6,35 +6,57 @@ appId: in.floatfinance.app
 - launchApp:
     clearState: true
 - openLink: "exp+float-personal-finance://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- extendedWaitUntil:
+    visible: ".*:8081|Continue|Skip|Sign in"
+    timeout: 15000
 - tapOn:
-    text: "http://.*"
+    text: ".*:8081"
     optional: true
 
-# 1. Wait for app bundle to load (onboarding or sign-in), dismiss onboarding if present
+# 1. Wait for app bundle to load, dismiss Expo Dev Menu & onboarding if present
+- extendedWaitUntil:
+    visible: "Continue|Skip|Sign in"
+    timeout: 60000
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    point: "50%,15%"
+    optional: true
 - extendedWaitUntil:
     visible: "Skip|Sign in"
-    timeout: 25000
+    timeout: 20000
 - tapOn:
-    text: "Skip"
+    id: "onboarding-skip"
     optional: true
 - extendedWaitUntil:
     visible: "Sign in"
     timeout: 15000
 - tapOn:
-    text: "Email"
+    id: "login-email"
 - inputText: "${MAESTRO_TEST_EMAIL}"
 - tapOn:
-    text: "Password"
+    id: "login-password"
 - inputText: "${MAESTRO_TEST_PASSWORD}"
 - hideKeyboard
 - tapOn:
-    text: "Sign in"
+    id: "login-submit"
+
+# Dismiss post-login SMS scan prompt if shown on first login
+- extendedWaitUntil:
+    visible: "Your Financial Waterline|New from SMS"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "New from SMS"
+    commands:
+      - pressKey: back
 
 # 2. Home tab
 - extendedWaitUntil:
-    visible: "YOUR FINANCIAL WATERLINE"
+    visible: "Your Financial Waterline"
     timeout: 15000
-- assertVisible: "FLOAT PATH"
+- assertVisible: "Float Path"
 
 # 3. Plan tab
 - tapOn:
@@ -42,13 +64,13 @@ appId: in.floatfinance.app
 - extendedWaitUntil:
     visible: "Plan Hub"
     timeout: 10000
-- assertVisible: "PLANNING TOOLS"
+- assertVisible: "Planning tools"
 
 # 4. Float.ai tab
 - tapOn:
     text: "Float.ai"
 - extendedWaitUntil:
-    visible: "SUGGESTED PROMPTS"
+    visible: "Suggested prompts"
     timeout: 10000
 - assertVisible: "Ask about spending, bills, or 1930 rules..."
 
@@ -58,7 +80,7 @@ appId: in.floatfinance.app
 - extendedWaitUntil:
     visible: "Emergency Helpline: 1930"
     timeout: 10000
-- assertVisible: "CHECK MESSAGE, UPI ID, OR LINK"
+- assertVisible: "Check Message, UPI ID, or Link"
 
 # 6. Borrow tab
 - tapOn:
@@ -66,12 +88,12 @@ appId: in.floatfinance.app
 - extendedWaitUntil:
     visible: "Borrow Readiness"
     timeout: 10000
-- assertVisible: "BORROWING TOOLS"
+- assertVisible: "Borrowing tools"
 
 # 7. Profile & Settings
 - tapOn:
-    text: "FL"
+    text: "FL|MS"
 - extendedWaitUntil:
-    visible: "SUBSCRIPTION & USAGE"
+    visible: "Subscription & Usage"
     timeout: 10000
 - assertVisible: "Done"
