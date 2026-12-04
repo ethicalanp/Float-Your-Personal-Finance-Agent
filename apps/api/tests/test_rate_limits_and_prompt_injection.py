@@ -12,13 +12,18 @@ from app.main import app
 
 
 @pytest.mark.asyncio
-async def test_password_reset_no_account_enumeration() -> None:
+async def test_auth_no_account_enumeration() -> None:
+    """Login, password reset, and OTP request return uniform response shapes and timing classes."""
+    import time
+
+    rate_limiter.reset()
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        registered_email = f"enum-{uuid.uuid4().hex[:8]}@example.com"
         reg_res = await client.post(
             "/api/v1/auth/register",
             json={
-                "email": f"enum-{uuid.uuid4().hex[:8]}@example.com",
+                "email": registered_email,
                 "password": "StrongPassword123!",
                 "full_name": "Enum User",
                 "terms_accepted": True,
@@ -27,20 +32,42 @@ async def test_password_reset_no_account_enumeration() -> None:
             },
         )
         assert reg_res.status_code == 201
-        registered_email = reg_res.json()["email"]
+        unknown_email = f"nobody-{uuid.uuid4().hex[:8]}@example.com"
 
-        known_res = await client.post(
-            "/api/v1/auth/password-reset/request",
-            json={"email": registered_email},
-        )
-        unknown_res = await client.post(
-            "/api/v1/auth/password-reset/request",
-            json={"email": f"nobody-{uuid.uuid4().hex[:8]}@example.com"},
-        )
+        # 1. Password reset request: identical 200 response + timing class
+        t0 = time.perf_counter()
+        known_reset = await client.post("/api/v1/auth/password-reset/request", json={"email": registered_email})
+        dt_known = time.perf_counter() - t0
+        t1 = time.perf_counter()
+        unknown_reset = await client.post("/api/v1/auth/password-reset/request", json={"email": unknown_email})
+        dt_unknown = time.perf_counter() - t1
+        assert known_reset.status_code == unknown_reset.status_code == 200
+        assert known_reset.json() == unknown_reset.json()
+        assert abs(dt_known - dt_unknown) < 0.5
 
-    assert known_res.status_code == 200
-    assert unknown_res.status_code == 200
-    assert known_res.json() == unknown_res.json()
+        # 2. Login: wrong password vs nonexistent email -> identical 401 error envelope & message
+        known_login = await client.post(
+            "/api/v1/auth/login",
+            json={"email": registered_email, "password": "WrongPassword123!"},
+        )
+        unknown_login = await client.post(
+            "/api/v1/auth/login",
+            json={"email": unknown_email, "password": "WrongPassword123!"},
+        )
+        assert known_login.status_code == unknown_login.status_code == 401
+        assert known_login.json()["error"]["code"] == unknown_login.json()["error"]["code"]
+        assert known_login.json()["error"]["message"] == unknown_login.json()["error"]["message"]
+
+        # 3. Phone OTP request: identical response status and error/message shape
+        otp_a = await client.post("/api/v1/auth/phone/request-otp", json={"phone_number": "+919876543210"})
+        otp_b = await client.post("/api/v1/auth/phone/request-otp", json={"phone_number": "+919876543211"})
+        assert otp_a.status_code == otp_b.status_code
+        body_a, body_b = otp_a.json(), otp_b.json()
+        if "error" in body_a:
+            assert body_a["error"]["code"] == body_b["error"]["code"]
+            assert body_a["error"]["message"] == body_b["error"]["message"]
+        else:
+            assert body_a == body_b
 
 
 @pytest.mark.asyncio

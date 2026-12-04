@@ -1,4 +1,13 @@
-"""IDOR audit: OpenAPI route classification gate and cross-user isolation matrix."""
+"""IDOR audit: OpenAPI route classification gate and cross-user isolation matrix.
+
+Classification rules (applied to every HTTP method+path in `app.openapi()`):
+- `public`: unauthenticated health, auth pre-session, webhooks, and public static reference endpoints.
+- `authed`: authenticated endpoints operating strictly on `current_user.id` from JWT (no resource ID in path);
+  list/read endpoints in this set are also verified in `TOKEN_SCOPED_LIST_READ_ENDPOINTS`.
+- `user_scoped`: authenticated endpoints taking a resource identifier in the path; every one MUST appear in
+  `USER_SCOPED_CASES` and return 403/404 with zero leaked data on cross-user access.
+- `admin`: internal/operator-only endpoints (e.g., `/api/v1/assistant/metrics`).
+"""
 
 from __future__ import annotations
 
@@ -196,6 +205,25 @@ USER_SCOPED_CASES: list[tuple[str, str, str, dict[str, Any] | None]] = [
     ("DELETE", "/api/v1/recurring/commitments/{commitment_id}", "commitment_id", None),
     ("PATCH", "/api/v1/recurring/commitments/{commitment_id}", "commitment_id", {"name": "Hijacked"}),
     ("PATCH", "/api/v1/recurring/notifications/{notification_id}/read", "notification_id", None),
+]
+
+# Token-scoped list/read endpoints (no ID in path) verified not to leak User A's data to User B.
+TOKEN_SCOPED_LIST_READ_ENDPOINTS: list[tuple[str, str]] = [
+    ("GET", "/api/v1/assistant/conversations"),
+    ("GET", "/api/v1/auth/sessions"),
+    ("GET", "/api/v1/auth/me"),
+    ("GET", "/api/v1/me"),
+    ("GET", "/api/v1/plan/accounts"),
+    ("GET", "/api/v1/plan/transactions"),
+    ("GET", "/api/v1/plan/goals"),
+    ("GET", "/api/v1/plan/categories"),
+    ("GET", "/api/v1/plan/merchant-rules"),
+    ("GET", "/api/v1/plan/net-worth"),
+    ("GET", "/api/v1/plan/calculators/sip/scenarios"),
+    ("GET", "/api/v1/protect/recovery-cases"),
+    ("GET", "/api/v1/protect/recovery-reminders"),
+    ("GET", "/api/v1/recurring/commitments"),
+    ("GET", "/api/v1/recurring/notifications"),
 ]
 
 
@@ -423,3 +451,13 @@ async def test_cross_user_isolation_matrix() -> None:
             )
             body = resp.json()
             assert "error" in body, f"Expected generic error envelope on {method} {template}: {body}"
+
+        # Verify token-scoped list/read endpoints (no ID in path) never leak User A's data to User B
+        for method, path in TOKEN_SCOPED_LIST_READ_ENDPOINTS:
+            resp = await client.request(method, path, headers=headers_b)
+            assert resp.status_code == 200, (
+                f"Token-scoped read failed on {method} {path}: {resp.status_code}: {resp.text}"
+            )
+            assert secret_marker not in resp.text, (
+                f"Cross-user leak on token-scoped {method} {path}: {resp.text}"
+            )

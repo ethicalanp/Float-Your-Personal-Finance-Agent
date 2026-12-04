@@ -5,6 +5,9 @@
 
 See `feature/hosting-prep` for the multi-stage Dockerfiles (`apps/api/Dockerfile`, `apps/web/Dockerfile`), `docker-compose.yml`, `.env.example`, and `scripts/ci_local.sh`.
 
+> [!NOTE]
+> **Multi-replica scaling**: The in-memory `SlidingWindowRateLimiter` (`app/core/rate_limit.py`) is per-process; Redis or PostgreSQL-backed rate limiting is required before running more than one API replica.
+
 ## Verification Checklist
 - [ ] Build `api` and `web` images (`docker compose build api`, `docker compose build web`)
 - [ ] Start stack (`docker compose up -d`)
