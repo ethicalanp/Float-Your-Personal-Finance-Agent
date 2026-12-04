@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     # External MCP HTTP server flag (disabled by default in production)
     mcp_enabled: bool = False
 
+    # Provider-neutral error tracking (disabled by default)
+    error_tracking_enabled: bool = False
+    sentry_dsn: SecretStr | None = None
+
     # Billing & Payment Provider configuration (disabled by default; fail closed)
     payment_provider: Literal["disabled", "fake", "razorpay"] = "disabled"
     razorpay_key_id: str | None = None

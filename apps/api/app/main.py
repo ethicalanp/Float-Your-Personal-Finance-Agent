@@ -1,6 +1,6 @@
-import gzip
 import os
 import traceback
+import zlib
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -72,8 +72,17 @@ class GzipRequestMiddleware:
 
         raw = b"".join(chunks)
         try:
-            decomp = gzip.decompress(raw)
-        except OSError:
+            decomp_obj = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            decomp = decomp_obj.decompress(raw, self.max_decompressed_bytes)
+            if decomp_obj.unconsumed_tail:
+                resp = JSONResponse(
+                    status_code=413,
+                    content={"detail": "Decompressed payload exceeds 2 MB limit."},
+                )
+                await resp(scope, receive, send)  # type: ignore[arg-type]
+                return
+            decomp += decomp_obj.flush()
+        except zlib.error:
             resp = JSONResponse(status_code=400, content={"detail": "Invalid gzip payload."})
             await resp(scope, receive, send)  # type: ignore[arg-type]
             return
