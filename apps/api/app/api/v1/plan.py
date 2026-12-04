@@ -19,6 +19,7 @@ from app.core.errors import (
     PayloadTooLargeException,
     UnsupportedMediaTypeException,
 )
+from app.core.rate_limit import rate_limiter
 from app.models.billing import SavedSipScenario
 from app.models.budget import DEFAULT_CATEGORY_MAPPINGS, BudgetPlan
 from app.models.enums import (
@@ -344,6 +345,13 @@ async def upload_statement(
     db: AsyncSession = Depends(get_db),
 ) -> StatementUploadSummary:
     """Upload a bank statement (CSV, SMS text, or base64 PDF) with deduplication and sanitization."""
+    rate_limiter.check_and_record(
+        "statement_upload",
+        str(current_user.id),
+        limit=20,
+        window_seconds=3600.0,
+        message="Too many statement uploads. Please try again later.",
+    )
     account = await _get_owned_account(db, req.account_id, current_user.id)
 
     fmt = req.format.lower()
@@ -408,6 +416,13 @@ async def upload_statement_file(
     db: AsyncSession = Depends(get_db),
 ) -> StatementUploadSummary:
     """Multipart streamed bank statement upload (CSV or text-based PDF, 10 MB max)."""
+    rate_limiter.check_and_record(
+        "statement_upload",
+        str(current_user.id),
+        limit=20,
+        window_seconds=3600.0,
+        message="Too many statement uploads. Please try again later.",
+    )
     account = await _get_owned_account(db, account_id, current_user.id)
 
     max_bytes = 10 * 1024 * 1024

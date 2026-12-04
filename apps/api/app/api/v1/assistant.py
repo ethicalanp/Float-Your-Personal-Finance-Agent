@@ -28,6 +28,7 @@ from app.ai.rag.retrieval import RetrievalFailedError
 from app.core.config import get_settings
 from app.core.dependencies import get_current_active_user, get_db
 from app.core.errors import AppException, ForbiddenException, NotFoundException
+from app.core.rate_limit import rate_limiter
 from app.core.security import decode_access_token
 from app.models.conversations import Conversation, Message
 from app.models.enums import AuditActor
@@ -491,6 +492,13 @@ async def chat_assistant(
     Enforces active user consent, PII masking, safety overrides for scam/fraud inquiries,
     strict numeric grounding, and extractive structured fallbacks.
     """
+    rate_limiter.check_and_record(
+        "assistant_chat",
+        str(user.id),
+        limit=30,
+        window_seconds=60.0,
+        message="Too many chat requests. Please wait a moment and try again.",
+    )
     await consume_metered_quota(db, user.id, "chat_per_day")
     await db.commit()
     try:
@@ -673,6 +681,13 @@ async def stream_chat_assistant(
     orchestrator: AssistantOrchestrator = Depends(get_orchestrator),
 ) -> Response:
     """Optional SSE streaming endpoint behind PFA_ENABLE_CHAT_STREAMING."""
+    rate_limiter.check_and_record(
+        "assistant_chat",
+        str(user.id),
+        limit=30,
+        window_seconds=60.0,
+        message="Too many chat requests. Please wait a moment and try again.",
+    )
     if not get_settings().enable_chat_streaming:
         raise AppException(
             message="Streaming is disabled on this server.",

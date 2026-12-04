@@ -1,10 +1,14 @@
 import csv
 import io
+import os
 import re
+import subprocess
+import sys
 import time
 import zlib
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 
 from app.services.categorizer import categorize_transaction
@@ -20,6 +24,7 @@ MAX_PDF_STREAM_BYTES = 2 * 1024 * 1024
 MAX_PDF_TEXT_BYTES = 10 * 1024 * 1024
 MAX_PDF_ROWS = 60_000
 PDF_PARSE_TIMEOUT_SECONDS = 20.0
+PDF_SUBPROCESS_MEMORY_MB = 512
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
@@ -275,7 +280,7 @@ def parse_csv_statement_with_diagnostics(
             errors.append(f"Row {offset}: invalid date '{raw_date}'.")
             continue
 
-        raw_desc = raw_desc_cell or "Bank Transaction"
+        raw_desc = escape_csv_formula(raw_desc_cell) if raw_desc_cell else "Bank Transaction"
         debit_val = 0.0
         credit_val = 0.0
 
@@ -339,6 +344,7 @@ def parse_csv_statement_with_diagnostics(
             cached_cat = categorize_transaction(raw_desc, t_type)
             cat_cache[cat_key] = cached_cat
         category, merchant = cached_cat
+        safe_merchant = escape_csv_formula(merchant) if merchant else merchant
 
         masked_desc = mask_cache.get(raw_desc)
         if masked_desc is None:
@@ -355,7 +361,7 @@ def parse_csv_statement_with_diagnostics(
                 "category": category,
                 "description": raw_desc,
                 "description_cleaned": masked_desc,
-                "merchant": merchant,
+                "merchant": safe_merchant,
                 "fingerprint": fingerprint,
                 "source": "csv_upload",
                 "is_recurring": False,
@@ -417,6 +423,59 @@ def _extract_pdf_text_pypdf(
                 raise StatementParseError(["Extracted PDF text exceeds maximum allowed size (decompression limit)."])
             pages_text.append(txt)
     return "\n".join(pages_text)
+
+
+def _extract_pdf_text_subprocess(
+    pdf_bytes: bytes,
+    parse_start: float,
+    max_pages: int = MAX_PDF_PAGES,
+    timeout_seconds: float = PDF_PARSE_TIMEOUT_SECONDS,
+    max_text_bytes: int = MAX_PDF_TEXT_BYTES,
+    max_memory_mb: int = PDF_SUBPROCESS_MEMORY_MB,
+) -> str:
+    """Run pypdf extraction in an isolated, killable subprocess with timeout and memory caps."""
+    elapsed = time.monotonic() - parse_start
+    remaining = max(0.05, timeout_seconds - elapsed)
+    api_root = str(Path(__file__).resolve().parents[2])
+    env = dict(os.environ)
+    existing_pp = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{api_root}{os.pathsep}{existing_pp}" if existing_pp else api_root
+
+    cmd = [
+        sys.executable,
+        "-m",
+        "app.services._pdf_extract_worker",
+        "--max-pages",
+        str(max_pages),
+        "--max-text-bytes",
+        str(max_text_bytes),
+        "--timeout",
+        str(timeout_seconds),
+        "--max-memory-mb",
+        str(max_memory_mb),
+    ]
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+    )
+    try:
+        stdout_bytes, stderr_bytes = proc.communicate(input=pdf_bytes, timeout=remaining)
+    except subprocess.TimeoutExpired as err:
+        proc.kill()
+        proc.communicate()
+        raise StatementParseError(["PDF parsing timed out."]) from err
+
+    if proc.returncode == 2:
+        msg = stderr_bytes.decode("utf-8", errors="replace").strip() or "PDF parsing failed."
+        raise StatementParseError([msg])
+    if proc.returncode != 0:
+        msg = stderr_bytes.decode("utf-8", errors="replace").strip() or "PDF parser subprocess failed."
+        raise StatementParseError([msg])
+
+    return stdout_bytes.decode("utf-8", errors="replace")
 
 
 def _extract_pdf_text_fallback(
@@ -483,7 +542,7 @@ def parse_pdf_statement(
     text_blob = ""
     pypdf_error: Exception | None = None
     try:
-        text_blob = _extract_pdf_text_pypdf(
+        text_blob = _extract_pdf_text_subprocess(
             pdf_bytes,
             parse_start=parse_start,
             max_pages=max_pages,

@@ -17,6 +17,7 @@ from app.core.errors import (
     UnauthorizedException,
     ValidationException,
 )
+from app.core.rate_limit import rate_limiter
 from app.core.security import (
     CurrentUser,
     decode_access_token,
@@ -261,6 +262,13 @@ async def register(
 ) -> AuthTokenResponse:
     """Register a new user, capture consent separately, and issue access & refresh tokens."""
     client_ip, user_agent = _get_request_meta(request)
+    rate_limiter.check_and_record(
+        "auth_register_ip",
+        client_ip or "unknown",
+        limit=20,
+        window_seconds=3600.0,
+        message="Too many registration attempts from this IP. Please try again later.",
+    )
     normalized_email = str(req.email).lower().strip()
 
     if req.age_confirmed is False:
@@ -372,6 +380,13 @@ async def login(
 ) -> AuthTokenResponse:
     """Authenticate with email and password, returning access and refresh tokens."""
     client_ip, user_agent = _get_request_meta(request)
+    rate_limiter.check_and_record(
+        "auth_register_ip",
+        client_ip or "unknown",
+        limit=20,
+        window_seconds=3600.0,
+        message="Too many registration attempts from this IP. Please try again later.",
+    )
     normalized_email = str(req.email).lower().strip()
 
     is_locked, lock_scope = lockout_tracker.is_login_locked(normalized_email, client_ip)
@@ -845,6 +860,13 @@ async def request_password_reset(
     """Request a password reset link. Always returns a generic response (no enumeration)."""
     settings = get_settings()
     client_ip, user_agent = _get_request_meta(request)
+    rate_limiter.check_and_record(
+        "auth_register_ip",
+        client_ip or "unknown",
+        limit=20,
+        window_seconds=3600.0,
+        message="Too many registration attempts from this IP. Please try again later.",
+    )
     normalized_email = str(req.email).lower().strip()
 
     is_locked, lock_scope = lockout_tracker.is_reset_locked(normalized_email, client_ip)
@@ -966,6 +988,13 @@ async def request_email_verification(
     """Request an email verification link for the user."""
     settings = get_settings()
     client_ip, user_agent = _get_request_meta(request)
+    rate_limiter.check_and_record(
+        "auth_verify_email",
+        str(user.id),
+        limit=10,
+        window_seconds=3600.0,
+        message="Too many verification email requests. Please try again later.",
+    )
     email_to_verify = req.email or user.email
 
     if not email_to_verify:
