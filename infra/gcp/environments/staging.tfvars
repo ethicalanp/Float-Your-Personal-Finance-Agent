@@ -1,0 +1,12 @@
+project_id              = "float-personal-finance"
+region                  = "asia-south1"
+environment             = "staging"
+db_tier                 = "db-custom-1-3840"
+db_disk_size_gb         = 20
+db_deletion_protection  = true
+allowed_hosts           = "localhost,127.0.0.1"
+cors_allowed_origins    = "https://localhost:3000"
+min_supported_app_version = "1.0.0"
+latest_app_version      = "1.0.0"
+app_update_url          = "https://float.money/update"
+budget_amount_inr       = 5000
