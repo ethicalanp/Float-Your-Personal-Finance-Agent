@@ -107,12 +107,15 @@ async def dispatch_bill_reminders(
             User.is_active.is_(True),
             RecurringCommitment.is_active.is_(True),
         )
-        .distinct()
     )
     rows = (await db.execute(user_stmt)).all()
 
+    seen_users: set[object] = set()
     dispatched = 0
     for user_id, prefs in rows:
+        if user_id in seen_users:
+            continue
+        seen_users.add(user_id)
         if isinstance(prefs, dict) and prefs.get("recurring_reminders") is False:
             continue
 
