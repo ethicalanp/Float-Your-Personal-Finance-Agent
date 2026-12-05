@@ -133,7 +133,7 @@ async def test_cleanup_expired_auth_records_is_idempotent(db_session: AsyncSessi
 async def test_dispatch_bill_reminders_idempotent_and_no_pii_in_logs(
     db_session: AsyncSession, caplog: pytest.LogCaptureFixture
 ) -> None:
-    today = date(2026, 12, 4)
+    today = date(2099, 6, 1)
     user = User(
         id=uuid.uuid4(),
         email="secret-bill@example.com",
@@ -175,7 +175,11 @@ async def test_dispatch_bill_reminders_idempotent_and_no_pii_in_logs(
     assert sent_second == 0
     assert len(provider.sent) == 1
 
-    notifs = (await db_session.execute(select(RecurringNotification))).scalars().all()
+    notifs = (
+        await db_session.execute(
+            select(RecurringNotification).where(RecurringNotification.user_id == user.id)
+        )
+    ).scalars().all()
     assert len(notifs) == 1
 
     log_blob = " ".join(
