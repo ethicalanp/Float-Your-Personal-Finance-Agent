@@ -161,3 +161,58 @@ def register_borrow_shadow_model(
             "registered": True,
             "approved_for_shadow": True,
         }
+
+
+def register_scam_classifier_model(
+    *,
+    pipeline: Any,
+    run_name: str,
+    params: dict[str, Any],
+    metrics: dict[str, float],
+    artifacts: list[Path] | None = None,
+    model_name: str = "float-scam-classifier",
+) -> dict[str, Any]:
+    """Log TF-IDF + classical scam classifier to MLflow and register in Model Registry."""
+    if os.getenv("PFA_MLFLOW_DISABLED", "false").strip().lower() == "true":
+        return {"status": "disabled", "run_id": None, "registered": False}
+
+    try:
+        import mlflow
+        import mlflow.sklearn
+    except ImportError:
+        return {"status": "mlflow_absent", "run_id": None, "registered": False}
+
+    root = resolve_repo_root()
+    tracking_uri = _default_tracking_uri(root)
+    artifact_root = (root / "mlruns").resolve().as_uri()
+    mlflow.set_tracking_uri(tracking_uri)
+    if mlflow.get_experiment_by_name("float-scam-classifier") is None:
+        mlflow.create_experiment("float-scam-classifier", artifact_location=artifact_root)
+    mlflow.set_experiment("float-scam-classifier")
+
+    with mlflow.start_run(run_name=run_name) as run:
+        mlflow.set_tags(
+            {
+                "git_sha": get_git_sha(root),
+                "model_family": "tfidf_logistic_regression",
+                "languages": "en,ml,manglish",
+            }
+        )
+        mlflow.log_params({k: str(v)[:250] for k, v in params.items()})
+        mlflow.log_metrics({k: float(v) for k, v in metrics.items() if math.isfinite(float(v))})
+        for art in artifacts or []:
+            if art.exists():
+                mlflow.log_artifact(str(art))
+        info = mlflow.sklearn.log_model(
+            sk_model=pipeline,
+            artifact_path="model",
+            registered_model_name=model_name,
+            serialization_format=mlflow.sklearn.SERIALIZATION_FORMAT_CLOUDPICKLE,
+        )
+        version = getattr(info, "registered_model_version", None)
+        return {
+            "status": "registered",
+            "run_id": run.info.run_id,
+            "model_version": version,
+            "registered": True,
+        }

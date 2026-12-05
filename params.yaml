@@ -1,7 +1,7 @@
 chunking:
-  target_tokens: 500
+  target_tokens: 300
   max_tokens: 800
-  overlap_tokens: 60
+  overlap_tokens: 80
 embed:
   model: intfloat/multilingual-e5-base
   fake_dim: 768
