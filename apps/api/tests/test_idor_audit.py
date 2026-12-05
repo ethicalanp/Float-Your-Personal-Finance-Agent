@@ -37,9 +37,11 @@ from app.models.user import UserSession
 ROUTE_CLASSIFICATION: dict[tuple[str, str], str] = {
     # Public / health / auth pre-session
     ("GET", "/ready"): "public",
+    ("GET", "/meta/client-config"): "public",
     ("GET", "/auth/capabilities"): "public",
     ("GET", "/api/v1/health"): "public",
     ("GET", "/api/v1/ready"): "public",
+    ("GET", "/api/v1/meta/client-config"): "public",
     ("GET", "/api/v1/auth/capabilities"): "public",
     ("POST", "/api/v1/auth/register"): "public",
     ("POST", "/api/v1/auth/login"): "public",

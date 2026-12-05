@@ -1,0 +1,117 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-float}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-float_dev_password_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-float}
+    ports:
+      - "5432:5432"
+    volumes:
+      - float_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-float} -d ${POSTGRES_DB:-float}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+      target: runtime
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PFA_APP_ENV: ${PFA_APP_ENV:-development}
+      PFA_DEBUG: ${PFA_DEBUG:-false}
+      PFA_LOG_LEVEL: ${PFA_LOG_LEVEL:-INFO}
+      PFA_DATABASE_URL: ${PFA_DATABASE_URL:-postgresql+psycopg://float:float_dev_password_change_me@postgres:5432/float}
+      PFA_JWT_SECRET_KEY: ${PFA_JWT_SECRET_KEY:-dev-local-only-secret-key-change-before-production-32chars}
+      PFA_ALLOWED_HOSTS: ${PFA_ALLOWED_HOSTS:-localhost,127.0.0.1,api}
+      PFA_TRUSTED_PROXY_HOSTS: ${PFA_TRUSTED_PROXY_HOSTS:-127.0.0.1,::1}
+      PFA_CORS_ALLOWED_ORIGINS: ${PFA_CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      PFA_LLM_PROVIDER: ${PFA_LLM_PROVIDER:-fake}
+      PFA_EMBEDDING_PROVIDER: ${PFA_EMBEDDING_PROVIDER:-local}
+      PFA_EMBEDDING_MODEL: ${PFA_EMBEDDING_MODEL:-intfloat/multilingual-e5-base}
+      PFA_MIN_SUPPORTED_APP_VERSION: ${PFA_MIN_SUPPORTED_APP_VERSION:-1.0.0}
+      PFA_LATEST_APP_VERSION: ${PFA_LATEST_APP_VERSION:-1.0.0}
+      PFA_APP_UPDATE_URL: ${PFA_APP_UPDATE_URL:-https://float.money/update}
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+      target: runtime
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PFA_APP_ENV: ${PFA_APP_ENV:-development}
+      PFA_LOG_LEVEL: ${PFA_LOG_LEVEL:-INFO}
+      PFA_DATABASE_URL: ${PFA_DATABASE_URL:-postgresql+psycopg://float:float_dev_password_change_me@postgres:5432/float}
+      PFA_JWT_SECRET_KEY: ${PFA_JWT_SECRET_KEY:-dev-local-only-secret-key-change-before-production-32chars}
+      PFA_WORKER_POLL_SECONDS: ${PFA_WORKER_POLL_SECONDS:-300}
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  test:
+    profiles: ["test"]
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+      target: test
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PFA_APP_ENV: test
+      PFA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-float}:${POSTGRES_PASSWORD:-float_dev_password_change_me}@postgres:5432/float_ci
+      PFA_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+    command:
+      - sh
+      - -c
+      - |
+        python -c "import os, psycopg; url=os.environ['PFA_DATABASE_URL'].replace('+psycopg','').rsplit('/',1)[0]+'/postgres'; conn=psycopg.connect(url, autocommit=True); conn.execute('DROP DATABASE IF EXISTS float_ci WITH (FORCE)'); conn.execute('CREATE DATABASE float_ci'); conn.close()" && \
+        python -m ruff check . && \
+        python -m mypy app --ignore-missing-imports && \
+        python -m alembic upgrade head && \
+        python -m alembic check && \
+        python -m pytest -q
+
+volumes:
+  float_pgdata:

@@ -48,6 +48,9 @@ mcp = [
 evals = [
     "matplotlib>=3.9.0",
 ]
+embeddings = [
+    "sentence-transformers>=3.3.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

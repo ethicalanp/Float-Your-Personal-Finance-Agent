@@ -191,6 +191,12 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
 
         latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
         response.headers["X-Request-ID"] = req_id
+        app_settings = getattr(request.app.state, "settings", None)
+        if app_settings is not None and getattr(app_settings, "app_env", None) == "production":
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
 
         log_data = {
             "method": request.method,
@@ -202,3 +208,76 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         logger.info(f"{request.method} {request.url.path} {response.status_code}", extra={"extra_data": log_data})
 
         return response
+
+
+def _parse_semver(version: str) -> tuple[int, int, int] | None:
+    """Parse a semantic version string (e.g. '1.2.3' or '1.2.3-beta.1') into a 3-tuple."""
+    core = version.strip().lstrip("vV").split("-", 1)[0].split("+", 1)[0]
+    if not core:
+        return None
+    parts = core.split(".")
+    if len(parts) > 3:
+        parts = parts[:3]
+    try:
+        nums = [int(p) for p in parts]
+    except ValueError:
+        return None
+    while len(nums) < 3:
+        nums.append(0)
+    return (nums[0], nums[1], nums[2])
+
+
+_VERSION_GATE_EXEMPT_PATHS = frozenset(
+    {
+        "/ready",
+        "/health",
+        "/api/v1/health",
+        "/meta/client-config",
+        "/api/v1/meta/client-config",
+    }
+)
+
+
+class ClientVersionGateMiddleware(BaseHTTPMiddleware):
+    """Reject mobile clients below min_supported_app_version with HTTP 426 update_required.
+
+    Web and unversioned clients (missing X-Float-App-Version header) are exempt.
+    """
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        if request.url.path in _VERSION_GATE_EXEMPT_PATHS:
+            return await call_next(request)
+
+        raw_version = (request.headers.get("X-Float-App-Version") or "").strip()
+        if not raw_version:
+            return await call_next(request)
+
+        app_settings = getattr(request.app.state, "settings", None)
+        if app_settings is None:
+            return await call_next(request)
+
+        min_version_str = getattr(app_settings, "min_supported_app_version", "1.0.0")
+        client_ver = _parse_semver(raw_version)
+        min_ver = _parse_semver(min_version_str)
+        if client_ver is not None and min_ver is not None and client_ver < min_ver:
+            req_id = getattr(request.state, "request_id", None)
+            return JSONResponse(
+                status_code=426,
+                content=format_error_response(
+                    code="update_required",
+                    message=(
+                        f"App version {raw_version} is no longer supported. "
+                        f"Please update to {min_version_str} or newer."
+                    ),
+                    details=[
+                        {
+                            "min_supported_version": min_version_str,
+                            "latest_version": getattr(app_settings, "latest_app_version", min_version_str),
+                            "update_url": getattr(app_settings, "app_update_url", ""),
+                        }
+                    ],
+                    request_id=req_id,
+                ),
+            )
+
+        return await call_next(request)

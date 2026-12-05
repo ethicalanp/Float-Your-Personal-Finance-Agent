@@ -19,6 +19,7 @@ from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import AppException, PlanLimitException, format_error_response
 from app.core.middleware import (
+    ClientVersionGateMiddleware,
     RequestContextMiddleware,
     StatementUploadLimitMiddleware,
     setup_json_logging,
@@ -135,13 +136,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Mount Gzip Request, Statement Upload Limit, Request Context, CORS, TrustedHost, and ProxyHeaders Middlewares
     application.add_middleware(GzipRequestMiddleware)
     application.add_middleware(StatementUploadLimitMiddleware)
+    application.add_middleware(ClientVersionGateMiddleware)
     application.add_middleware(RequestContextMiddleware)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "Content-Encoding", "X-Request-ID"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Content-Encoding",
+            "X-Request-ID",
+            "X-Float-App-Version",
+        ],
     )
     application.add_middleware(
         TrustedHostMiddleware,
@@ -239,8 +247,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     from app.api.v1.auth import get_auth_capabilities
     from app.api.v1.health import readiness_check
+    from app.api.v1.meta import ClientConfigResponse, get_client_config
 
     application.add_api_route("/ready", readiness_check, methods=["GET"], tags=["Health"])
+    application.add_api_route(
+        "/meta/client-config",
+        get_client_config,
+        methods=["GET"],
+        response_model=ClientConfigResponse,
+        tags=["Meta"],
+    )
     application.add_api_route(
         "/auth/capabilities",
         get_auth_capabilities,

@@ -1058,6 +1058,30 @@
         "title": "Citation",
         "type": "object"
       },
+      "ClientConfigResponse": {
+        "description": "Minimum supported and latest mobile app version metadata.",
+        "properties": {
+          "latest_version": {
+            "title": "Latest Version",
+            "type": "string"
+          },
+          "min_supported_version": {
+            "title": "Min Supported Version",
+            "type": "string"
+          },
+          "update_url": {
+            "title": "Update Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "min_supported_version",
+          "latest_version",
+          "update_url"
+        ],
+        "title": "ClientConfigResponse",
+        "type": "object"
+      },
       "CommitmentResponse": {
         "properties": {
           "amount_type": {
@@ -8602,6 +8626,28 @@
         ]
       }
     },
+    "/api/v1/meta/client-config": {
+      "get": {
+        "description": "Return client version gate metadata from application settings.",
+        "operationId": "get_client_config_api_v1_meta_client_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientConfigResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get minimum supported client version and update URL",
+        "tags": [
+          "Meta"
+        ]
+      }
+    },
     "/api/v1/ml-demo/borrow": {
       "post": {
         "description": "Run the isolated synthetic Borrow demo; this does not create a real assessment.",
@@ -12020,6 +12066,28 @@
         "summary": "Get Auth Capabilities",
         "tags": [
           "Authentication & Consent"
+        ]
+      }
+    },
+    "/meta/client-config": {
+      "get": {
+        "description": "Return client version gate metadata from application settings.",
+        "operationId": "get_client_config_meta_client_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientConfigResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Client Config",
+        "tags": [
+          "Meta"
         ]
       }
     },
