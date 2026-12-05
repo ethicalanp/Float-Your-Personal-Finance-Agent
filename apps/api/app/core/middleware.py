@@ -12,6 +12,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from app.core.errors import format_error_response
+from app.core.pii import PIIRedactionFilter, redact_pii, redact_value
 
 # Context variable to make request_id accessible throughout the request lifecycle
 request_id_ctx_var: ContextVar[str] = ContextVar("request_id", default="")
@@ -123,16 +124,16 @@ class JsonFormatter(logging.Formatter):
             "timestamp": datetime.now(UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": redact_pii(record.getMessage()),
             "request_id": request_id_ctx_var.get(""),
         }
 
         # Include extra attributes if present
         if hasattr(record, "extra_data") and isinstance(record.extra_data, dict):
-            log_payload.update(record.extra_data)
+            log_payload.update(redact_value(record.extra_data))
 
         if record.exc_info:
-            log_payload["exception"] = self.formatException(record.exc_info)
+            log_payload["exception"] = redact_pii(self.formatException(record.exc_info))
 
         return json.dumps(log_payload, ensure_ascii=False)
 
@@ -141,15 +142,19 @@ def setup_json_logging(log_level: str = "INFO") -> logging.Logger:
     """Configure root logger to emit structured JSON to stdout."""
     root_logger = logging.getLogger()
     root_logger.setLevel(log_level.upper())
+    pii_filter = PIIRedactionFilter()
 
     # Avoid duplicate handlers
     if not root_logger.handlers:
         handler = logging.StreamHandler(sys.stdout)
         handler.setFormatter(JsonFormatter())
+        handler.addFilter(pii_filter)
         root_logger.addHandler(handler)
     else:
         for existing_handler in root_logger.handlers:
             existing_handler.setFormatter(JsonFormatter())
+            if not any(isinstance(f, PIIRedactionFilter) for f in existing_handler.filters):
+                existing_handler.addFilter(pii_filter)
 
     return logging.getLogger("pfa.api")
 

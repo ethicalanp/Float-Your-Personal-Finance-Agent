@@ -81,6 +81,10 @@ class Settings(BaseSettings):
     latest_app_version: str = "1.0.0"
     app_update_url: str = "https://float.money/update"
 
+    # Provider-neutral error tracking (disabled by default)
+    error_tracking_enabled: bool = False
+    sentry_dsn: SecretStr | None = None
+
     # Billing & Payment Provider configuration (disabled by default; fail closed)
     payment_provider: Literal["disabled", "fake", "razorpay"] = "disabled"
     razorpay_key_id: str | None = None

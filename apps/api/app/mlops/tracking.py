@@ -147,6 +147,7 @@ def register_borrow_shadow_model(
             sk_model=model,
             artifact_path="model",
             registered_model_name=model_name,
+            serialization_format=mlflow.sklearn.SERIALIZATION_FORMAT_CLOUDPICKLE,
         )
         version = getattr(info, "registered_model_version", None)
         if version is not None:

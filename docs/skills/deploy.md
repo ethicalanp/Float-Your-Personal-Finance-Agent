@@ -1,5 +1,11 @@
 # Deployment & Hosting Runbook (Float)
 
+> [!WARNING]
+> **Dockerfiles and docker-compose.yml are written but not yet built or run; unverified until the verification checklist at the bottom is completed.**
+
+> [!NOTE]
+> **Multi-replica scaling**: The in-memory `SlidingWindowRateLimiter` (`app/core/rate_limit.py`) is per-process; Redis or PostgreSQL-backed rate limiting is required before running more than one API replica.
+
 ## Architecture Decisions
 - **Multi-stage containers**:
   - `apps/api/Dockerfile`: `python:3.13-slim`, non-root user (`float`), `/ready` healthcheck, `sentence-transformers` embedding model pre-downloaded at build time into `/opt/hf_cache` with `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` at runtime so cold starts never hit the network.
@@ -54,3 +60,15 @@
 | `PFA_APP_UPDATE_URL` | Optional | `https://float.internal/download` | Store/download URL returned on `update_required` |
 | `HF_HUB_OFFLINE` | Yes (`1` in image) | `0` | Forces offline HuggingFace cache at runtime |
 | `TRANSFORMERS_OFFLINE` | Yes (`1` in image) | `0` | Forces offline Transformers cache at runtime |
+
+## Verification Checklist
+- [ ] Build `api` and `web` images (`docker compose build api`, `docker compose build web`)
+- [ ] Start stack (`docker compose up -d`)
+- [ ] Verify `/ready` (and `/meta/client-config`) on `api`
+- [ ] Run `worker` (`python -m app.worker --once`) and verify PII-free logs
+- [ ] Run Linux CI `test` profile (`docker compose --profile test run --rm test`)
+- [ ] Record final `api` and `web` image sizes
+- [ ] Verify containers run as non-root users (`float`, `nextjs`)
+- [ ] Verify no secrets in image layers/history (`docker history`, `env`)
+- [ ] Verify offline embedder (`HF_HUB_OFFLINE=1` with network disabled)
+- [ ] Verify CPU-only PyTorch wheel is pinned and installed in `api` image
