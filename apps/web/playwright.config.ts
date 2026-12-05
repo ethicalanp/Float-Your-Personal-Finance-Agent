@@ -60,7 +60,7 @@ export default defineConfig({
   webServer: isFullstackRun
     ? undefined
     : {
-        command: process.env.PLAYWRIGHT_START_CMD || "npm.cmd run start",
+        command: process.env.PLAYWRIGHT_START_CMD || (process.platform === "win32" ? "npm.cmd run start" : "npm run start"),
         url: process.env.PLAYWRIGHT_TEST_BASE_URL || "http://127.0.0.1:3000",
         reuseExistingServer: true,
         timeout: 60 * 1000,

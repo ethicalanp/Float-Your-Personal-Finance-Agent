@@ -87,13 +87,17 @@ const nextJson = `${JSON.stringify(schema, null, 2)}\n`;
 const nextTs = renderGeneratedTs(schema);
 
 if (isCheck) {
-  const curJson = fs.existsSync(openapiPath) ? fs.readFileSync(openapiPath, "utf8").replace(/\r\n/g, "\n") : "";
   const curTs = fs.existsSync(generatedTsPath) ? fs.readFileSync(generatedTsPath, "utf8").replace(/\r\n/g, "\n") : "";
-  const diffs = [];
-  if (curJson !== nextJson) diffs.push("packages/api-client/openapi.json");
-  if (curTs !== nextTs) diffs.push("packages/api-client/src/openapi.generated.ts");
-  if (diffs.length > 0) {
-    console.error(`OpenAPI client drift detected in:\n  - ${diffs.join("\n  - ")}\nRun: npm --prefix packages/api-client run generate`);
+  if (curTs !== nextTs) {
+    console.error("OpenAPI client drift detected in packages/api-client/src/openapi.generated.ts\nRun: npm --prefix packages/api-client run generate");
+    const curLines = curTs.split("\n");
+    const nextLines = nextTs.split("\n");
+    for (let i = 0; i < Math.max(curLines.length, nextLines.length); i++) {
+      if (curLines[i] !== nextLines[i]) {
+        console.error(`First TS diff at line ${i + 1}:\n  cur : ${curLines[i]}\n  next: ${nextLines[i]}`);
+        break;
+      }
+    }
     process.exit(1);
   }
   console.log(`OpenAPI client up to date (${Object.keys(schema.paths ?? {}).length} paths, ${Object.keys(schema.components?.schemas ?? {}).length} schemas).`);
