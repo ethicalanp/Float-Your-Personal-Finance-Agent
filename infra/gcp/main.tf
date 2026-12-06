@@ -25,25 +25,25 @@ module "secrets" {
 }
 
 module "database" {
-  source                  = "./modules/database"
-  project_id              = var.project_id
-  region                  = var.region
-  environment             = var.environment
-  network_id              = module.networking.vpc_id
-  private_vpc_connection  = module.networking.private_vpc_connection
-  db_tier                 = var.db_tier
-  db_disk_size_gb         = var.db_disk_size_gb
-  db_deletion_protection  = var.db_deletion_protection
+  source                 = "./modules/database"
+  project_id             = var.project_id
+  region                 = var.region
+  environment            = var.environment
+  network_id             = module.networking.vpc_id
+  private_vpc_connection = module.networking.private_vpc_connection
+  db_tier                = var.db_tier
+  db_disk_size_gb        = var.db_disk_size_gb
+  db_deletion_protection = var.db_deletion_protection
 }
 
 module "iam" {
-  source            = "./modules/iam"
-  project_id        = var.project_id
-  github_repository = var.github_repository
-  dvc_bucket_name   = module.storage.dvc_bucket_name
+  source              = "./modules/iam"
+  project_id          = var.project_id
+  github_repository   = var.github_repository
+  dvc_bucket_name     = module.storage.dvc_bucket_name
   exports_bucket_name = module.storage.exports_bucket_name
-  secret_ids        = module.secrets.secret_ids
-  depends_on        = [module.apis]
+  secret_ids          = module.secrets.secret_ids
+  depends_on          = [module.apis]
 }
 
 module "cloud_run" {

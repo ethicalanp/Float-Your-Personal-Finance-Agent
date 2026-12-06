@@ -4,7 +4,7 @@
 > **Precondition**: Confirm the billing account is **reopened** and a **Cloud Billing budget alert** is created **FIRST** before enabling APIs or applying Terraform.
 
 ## 0. Cloud Shell Validate Loop (No Billing Required)
-Run this loop in Google Cloud Shell (Terraform v1.17.3) whenever `infra/gcp/` changes:
+After any change in `infra/gcp/`, run this loop in Google Cloud Shell (Terraform v1.17.3); `terraform fmt -check -recursive` must print nothing:
 ```bash
 git pull origin feature/gcp-deploy-prep
 cd infra/gcp

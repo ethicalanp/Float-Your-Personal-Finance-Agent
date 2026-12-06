@@ -4,11 +4,11 @@ variable "project_id" {
 
 locals {
   secret_names = {
-    database_url           = "pfa-database-url"
-    jwt_secret_key         = "pfa-jwt-secret-key"
-    groq_api_key           = "pfa-groq-api-key"
-    admin_session_secret   = "pfa-admin-session-secret-key"
-    sentry_dsn             = "pfa-sentry-dsn"
+    database_url         = "pfa-database-url"
+    jwt_secret_key       = "pfa-jwt-secret-key"
+    groq_api_key         = "pfa-groq-api-key"
+    admin_session_secret = "pfa-admin-session-secret-key"
+    sentry_dsn           = "pfa-sentry-dsn"
   }
 }
 
