@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Personal Finance Agent"
-    app_env: Literal["development", "test", "production"] = "development"
+    app_env: Literal["development", "test", "staging", "production"] = "development"
     debug: bool = False
 
     api_v1_prefix: str = "/api/v1"
@@ -128,8 +128,8 @@ class Settings(BaseSettings):
 
     @property
     def cookie_secure(self) -> bool:
-        """Cookies must always carry the Secure attribute in production."""
-        return self.app_env == "production"
+        """Cookies must always carry the Secure attribute in staging/production."""
+        return self.app_env in ("staging", "production")
 
     @field_validator("admin_enabled", "debug", "enable_synthetic_ml_demos", mode="before")
     @classmethod
@@ -144,8 +144,8 @@ class Settings(BaseSettings):
 
     @property
     def docs_enabled(self) -> bool:
-        """Interactive API docs are switched off in production."""
-        return self.app_env != "production"
+        """Interactive API docs are switched off in staging and production."""
+        return self.app_env not in ("staging", "production")
 
     @model_validator(mode="after")
     def _validate_production_rules(self) -> Self:
@@ -161,7 +161,7 @@ class Settings(BaseSettings):
                     "when PFA_SMS_PROVIDER=msg91 in non-development environments."
                 )
 
-        if self.app_env == "production":
+        if self.app_env in ("staging", "production"):
             if self.payment_provider == "fake":
                 raise ValueError("PFA_PAYMENT_PROVIDER=fake is not permitted in production")
             if self.debug:

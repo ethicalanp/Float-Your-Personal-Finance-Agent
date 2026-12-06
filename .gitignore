@@ -90,3 +90,11 @@ db_design2.dbml
 # Temporary files
 *.tmp
 *.bak
+
+# Terraform
+infra/gcp/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfvars
+!infra/gcp/environments/staging.tfvars

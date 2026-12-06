@@ -1,0 +1,13 @@
+# Copy to prod.tfvars (never commit real secrets or billing IDs)
+project_id                = "float-personal-finance-prod"
+region                    = "asia-south1"
+environment               = "production"
+db_tier                   = "db-custom-2-8192"
+db_disk_size_gb           = 50
+db_deletion_protection    = true
+allowed_hosts             = "api.float.money"
+cors_allowed_origins      = "https://app.float.money"
+min_supported_app_version = "1.0.0"
+latest_app_version        = "1.0.0"
+app_update_url            = "https://float.money/update"
+budget_amount_inr         = 15000

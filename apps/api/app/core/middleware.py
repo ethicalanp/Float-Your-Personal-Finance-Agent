@@ -192,7 +192,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
         response.headers["X-Request-ID"] = req_id
         app_settings = getattr(request.app.state, "settings", None)
-        if app_settings is not None and getattr(app_settings, "app_env", None) == "production":
+        if app_settings is not None and getattr(app_settings, "app_env", None) in ("staging", "production"):
             response.headers.setdefault(
                 "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
             )

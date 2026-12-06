@@ -1,0 +1,97 @@
+name: Deploy Float to GCP Cloud Run
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      target_env:
+        description: "Target environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  REGION: asia-south1
+  AR_REPO: float
+
+jobs:
+  build_and_deploy_staging:
+    name: Build, Migrate & Deploy Staging
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate via Workload Identity Federation (zero JSON keys)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER_STAGING }}
+          service_account: ${{ vars.GCP_CI_SA_STAGING }}
+
+      - name: Set up Cloud SDK & Docker auth
+        uses: google-github-actions/setup-gcloud@v2
+
+      - run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Build and push API & Web images (tagged with git SHA)
+        run: |
+          API_IMG="${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_STAGING }}/${{ env.AR_REPO }}/api:${{ github.sha }}"
+          WEB_IMG="${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_STAGING }}/${{ env.AR_REPO }}/web:${{ github.sha }}"
+          docker build -t "$API_IMG" --target runtime ./apps/api
+          docker push "$API_IMG"
+          docker build -t "$WEB_IMG" -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL="${{ vars.STAGING_API_URL }}" .
+          docker push "$WEB_IMG"
+
+      - name: Update and run Alembic migration job before rollout
+        run: |
+          API_IMG="${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_STAGING }}/${{ env.AR_REPO }}/api:${{ github.sha }}"
+          gcloud run jobs update float-migrate-staging --region=${{ env.REGION }} --image="$API_IMG"
+          gcloud run jobs execute float-migrate-staging --region=${{ env.REGION }} --wait
+
+      - name: Deploy API, Web, and Worker job
+        run: |
+          API_IMG="${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_STAGING }}/${{ env.AR_REPO }}/api:${{ github.sha }}"
+          WEB_IMG="${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_STAGING }}/${{ env.AR_REPO }}/web:${{ github.sha }}"
+          gcloud run deploy float-api-staging --region=${{ env.REGION }} --image="$API_IMG"
+          gcloud run deploy float-web-staging --region=${{ env.REGION }} --image="$WEB_IMG"
+          gcloud run jobs update float-worker-staging --region=${{ env.REGION }} --image="$API_IMG"
+
+      - name: Smoke check /ready
+        run: curl -fsS "${{ vars.STAGING_API_URL }}/ready"
+
+  deploy_production:
+    name: Migrate & Deploy Production (Manual Approval)
+    needs: build_and_deploy_staging
+    if: github.event_name == 'workflow_dispatch' && inputs.target_env == 'production'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Authenticate via Production WIF
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER_PROD }}
+          service_account: ${{ vars.GCP_CI_SA_PROD }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Run migration job & deploy production
+        run: |
+          API_IMG="${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_PROD }}/${{ env.AR_REPO }}/api:${{ github.sha }}"
+          WEB_IMG="${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_PROD }}/${{ env.AR_REPO }}/web:${{ github.sha }}"
+          gcloud run jobs update float-migrate-production --region=${{ env.REGION }} --image="$API_IMG"
+          gcloud run jobs execute float-migrate-production --region=${{ env.REGION }} --wait
+          gcloud run deploy float-api-production --region=${{ env.REGION }} --image="$API_IMG"
+          gcloud run deploy float-web-production --region=${{ env.REGION }} --image="$WEB_IMG"
+          gcloud run jobs update float-worker-production --region=${{ env.REGION }} --image="$API_IMG"
+
+# Rollback (in Cloud Shell):
+# gcloud run revisions list --service=float-api-staging --region=asia-south1
+# gcloud run services update-traffic float-api-staging --region=asia-south1 --to-revisions=<PREV_REV>=100
