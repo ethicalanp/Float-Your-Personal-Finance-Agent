@@ -17,6 +17,41 @@ variable "min_supported_app_version" { type = string }
 variable "latest_app_version" { type = string }
 variable "app_update_url" { type = string }
 
+locals {
+  api_env = {
+    PFA_APP_ENV                   = var.environment
+    PFA_DEBUG                     = "false"
+    PFA_LOG_LEVEL                 = "INFO"
+    PFA_ALLOWED_HOSTS             = var.allowed_hosts
+    PFA_CORS_ALLOWED_ORIGINS      = var.cors_allowed_origins
+    PFA_TRUSTED_PROXY_HOSTS       = var.trusted_proxy_hosts
+    PFA_MIN_SUPPORTED_APP_VERSION = var.min_supported_app_version
+    PFA_LATEST_APP_VERSION        = var.latest_app_version
+    PFA_APP_UPDATE_URL            = var.app_update_url
+    PFA_SMS_PROVIDER              = "fake"
+    PFA_PAYMENT_PROVIDER          = "disabled"
+    PFA_ERROR_TRACKING_ENABLED    = "false"
+    HF_HUB_OFFLINE                = "1"
+    TRANSFORMERS_OFFLINE          = "1"
+  }
+
+  web_env = {
+    HOSTNAME            = "0.0.0.0"
+    PORT                = "3000"
+    NEXT_PUBLIC_API_URL = google_cloud_run_v2_service.api.uri
+  }
+
+  migrate_env = {
+    PFA_APP_ENV = var.environment
+  }
+
+  worker_env = {
+    PFA_APP_ENV          = var.environment
+    HF_HUB_OFFLINE       = "1"
+    TRANSFORMERS_OFFLINE = "1"
+  }
+}
+
 resource "google_artifact_registry_repository" "float" {
   project       = var.project_id
   location      = var.region
@@ -81,20 +116,13 @@ resource "google_cloud_run_v2_service" "api" {
         period_seconds = 30
       }
 
-      env { name = "PFA_APP_ENV", value = var.environment }
-      env { name = "PFA_DEBUG", value = "false" }
-      env { name = "PFA_LOG_LEVEL", value = "INFO" }
-      env { name = "PFA_ALLOWED_HOSTS", value = var.allowed_hosts }
-      env { name = "PFA_CORS_ALLOWED_ORIGINS", value = var.cors_allowed_origins }
-      env { name = "PFA_TRUSTED_PROXY_HOSTS", value = var.trusted_proxy_hosts }
-      env { name = "PFA_MIN_SUPPORTED_APP_VERSION", value = var.min_supported_app_version }
-      env { name = "PFA_LATEST_APP_VERSION", value = var.latest_app_version }
-      env { name = "PFA_APP_UPDATE_URL", value = var.app_update_url }
-      env { name = "PFA_SMS_PROVIDER", value = "fake" }
-      env { name = "PFA_PAYMENT_PROVIDER", value = "disabled" }
-      env { name = "PFA_ERROR_TRACKING_ENABLED", value = "false" }
-      env { name = "HF_HUB_OFFLINE", value = "1" }
-      env { name = "TRANSFORMERS_OFFLINE", value = "1" }
+      dynamic "env" {
+        for_each = local.api_env
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
 
       env {
         name = "PFA_DATABASE_URL"
@@ -163,9 +191,13 @@ resource "google_cloud_run_v2_service" "web" {
         container_port = 3000
       }
 
-      env { name = "HOSTNAME", value = "0.0.0.0" }
-      env { name = "PORT", value = "3000" }
-      env { name = "NEXT_PUBLIC_API_URL", value = google_cloud_run_v2_service.api.uri }
+      dynamic "env" {
+        for_each = local.web_env
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
     }
   }
 }
@@ -208,7 +240,13 @@ resource "google_cloud_run_v2_job" "migrate" {
           }
         }
 
-        env { name = "PFA_APP_ENV", value = var.environment }
+        dynamic "env" {
+          for_each = local.migrate_env
+          content {
+            name  = env.key
+            value = env.value
+          }
+        }
         env {
           name = "PFA_DATABASE_URL"
           value_source {
@@ -262,9 +300,13 @@ resource "google_cloud_run_v2_job" "worker" {
           }
         }
 
-        env { name = "PFA_APP_ENV", value = var.environment }
-        env { name = "HF_HUB_OFFLINE", value = "1" }
-        env { name = "TRANSFORMERS_OFFLINE", value = "1" }
+        dynamic "env" {
+          for_each = local.worker_env
+          content {
+            name  = env.key
+            value = env.value
+          }
+        }
         env {
           name = "PFA_DATABASE_URL"
           value_source {
