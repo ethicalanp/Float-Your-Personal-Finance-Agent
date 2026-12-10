@@ -9,6 +9,7 @@ import type { InsuranceGapResponse, SipProjectionResponse, TaxComparisonResponse
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { formatINR } from "@/lib/format";
+import { AnimatedNumber } from "@/lib/motion";
 import { mapApiError } from "@/lib/errors";
 import { Button, Card, Chip, Screen, SectionTitle } from "@/components/ui";
 
@@ -195,9 +196,11 @@ export default function CalculatorsScreen() {
                   Required starting SIP: {formatINR(sipRes.required_starting_sip_paise / 100, { hideAmount: hideAmounts })}/mo
                 </Text>
               ) : (
-                <Text style={{ color: palette.ink, fontSize: 15, fontWeight: "700" }}>
-                  Projected Corpus: {formatINR(sipRes.projected_nominal_paise / 100, { hideAmount: hideAmounts })}
-                </Text>
+                <AnimatedNumber
+                  value={sipRes.projected_nominal_paise / 100}
+                  formatter={(n) => `Projected Corpus: ${formatINR(n, { hideAmount: hideAmounts })}`}
+                  style={{ color: palette.ink, fontSize: 15, fontWeight: "700" }}
+                />
               )}
               <Text style={{ color: palette.cardMute, fontSize: 12 }}>
                 Invested: {formatINR(sipRes.total_invested_paise / 100, { hideAmount: hideAmounts })} · Returns:{" "}

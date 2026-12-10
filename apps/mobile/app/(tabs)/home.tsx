@@ -1,7 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { memo, useCallback, useEffect, useRef, useState } from "react";
+import { AppState, FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
 import { CalendarPlus, Plus, ShieldAlert, Sparkles, Upload } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SHADOWS, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type {
@@ -17,6 +16,8 @@ import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { formatINR, formatISTDate, getGreetingKey } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
+import { readLastGood, runOptimistic, writeLastGood } from "@/lib/cache";
+import { hapticSelect, hapticSuccess } from "@/lib/haptics";
 import { addSmsReceivedListener } from "@/modules/float-sms/src";
 import {
   flushPendingSmsConsent,
@@ -33,6 +34,82 @@ import { CashFlowBarsChart, CategoryBreakdownBars } from "@/components/CompactCh
 import { WaterlineHero } from "@/components/WaterlineHero";
 import { MoneyWeatherCard } from "@/components/MoneyWeatherCard";
 import { Badge, Button, Card, EmptyState, Screen, ScreenHeader, SectionTitle, Sheet, Skeleton } from "@/components/ui";
+
+const RecentTxRow = memo(function RecentTxRow({
+  tx,
+  palette,
+  hideAmounts,
+  fontBody,
+  fontSemiBold,
+  onRecat,
+  onEdit,
+  onDelete,
+}: {
+  tx: TransactionRecord;
+  palette: ReturnType<typeof useApp>["palette"];
+  hideAmounts: boolean;
+  fontBody: string;
+  fontSemiBold: string;
+  onRecat: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const isCredit = tx.transaction_type === "credit";
+  const isManual = tx.source === "manual";
+  const sourceLabel = tx.source === "sms" ? "SMS" : isManual ? "Cash" : "Statement";
+  return (
+    <View style={styles.txBlock}>
+      <View style={styles.dueRow}>
+        <View style={{ flex: 1, paddingRight: 8 }}>
+          <Text numberOfLines={1} style={[styles.dueName, { color: palette.ink, fontFamily: fontSemiBold }]}>
+            {tx.description || tx.category}
+          </Text>
+          <View style={styles.badgeLine}>
+            <Badge label={sourceLabel} tone={tx.source === "sms" ? "ocean" : "neutral"} />
+            <Text style={{ color: palette.cardMute, fontSize: 11, fontFamily: fontBody }}>
+              {tx.category}
+              {tx.channel ? ` • ${tx.channel.toUpperCase()}` : ""}
+            </Text>
+          </View>
+        </View>
+        <Text style={[styles.dueAmount, { color: isCredit ? palette.ok : palette.ink, fontFamily: fontSemiBold }]}>
+          {isCredit ? "+" : "-"}
+          {formatINR(tx.amount, { hideAmount: hideAmounts })}
+        </Text>
+      </View>
+      <View style={styles.txActions}>
+        <Pressable
+          onPress={onRecat}
+          accessibilityRole="button"
+          accessibilityLabel={`Re-categorize ${tx.description || tx.category}`}
+          style={[styles.actionBtn, { borderColor: palette.cardLine }]}
+        >
+          <Text style={{ color: palette.ink, fontSize: 11, fontFamily: fontSemiBold }}>Re-categorize</Text>
+        </Pressable>
+        {isManual && (
+          <>
+            <Pressable
+              onPress={onEdit}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${tx.description || tx.category}`}
+              style={[styles.actionBtn, { borderColor: palette.cardLine }]}
+            >
+              <Text style={{ color: palette.ink, fontSize: 11, fontFamily: fontSemiBold }}>Edit</Text>
+            </Pressable>
+            <Pressable
+              onPress={onDelete}
+              accessibilityRole="button"
+              accessibilityLabel={`Delete ${tx.description || tx.category}`}
+              style={[styles.actionBtn, { borderColor: palette.bad }]}
+            >
+              <Text style={{ color: palette.bad, fontSize: 11, fontFamily: fontSemiBold }}>Delete</Text>
+            </Pressable>
+          </>
+        )}
+      </View>
+    </View>
+  );
+});
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -54,7 +131,6 @@ export default function HomeScreen() {
   const [sheetOpen, setSheetOpen] = useState<"waterline" | "notifications" | null>(null);
   const [cashSheetOpen, setCashSheetOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionRecord | null>(null);
-  const [swipedTxId, setSwipedTxId] = useState<string | null>(null);
   const [recatTx, setRecatTx] = useState<TransactionRecord | null>(null);
   const [recatCat, setRecatCat] = useState("Groceries");
   const [recatAlways, setRecatAlways] = useState(false);
@@ -66,8 +142,23 @@ export default function HomeScreen() {
   const fontSemiBold = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamSemiBold : FLOAT_TYPOGRAPHY.headingFamily;
 
   const loadHome = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      const cached = await readLastGood<{
+        health: HealthScoreResponse | null;
+        netWorth: NetWorthOverviewResponse | null;
+        budgetPct: number | null;
+      }>("home_summary");
+      if (cached) {
+        setHealth(cached.health);
+        setNetWorth(cached.netWorth);
+        setBudgetPct(cached.budgetPct);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+    }
     setErrorMsg(null);
     try {
       const smsSync = await autoSyncSmsInBackground().catch(() => null);
@@ -104,9 +195,12 @@ export default function HomeScreen() {
       }
       if (budget?.plan && budget.plan.monthly_income_paise > 0) {
         const spent = (budget.actuals?.actual_needs_paise ?? 0) + (budget.actuals?.actual_wants_paise ?? 0);
-        setBudgetPct(Math.round((spent / budget.plan.monthly_income_paise) * 100));
+        const pct = Math.round((spent / budget.plan.monthly_income_paise) * 100);
+        setBudgetPct(pct);
+        void writeLastGood("home_summary", { health: hs, netWorth: nw, budgetPct: pct });
       } else {
         setBudgetPct(null);
+        void writeLastGood("home_summary", { health: hs, netWorth: nw, budgetPct: null });
       }
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
@@ -155,7 +249,7 @@ export default function HomeScreen() {
     setUndoBanner(null);
     try {
       await getMobileApiClient().plan.deleteTransaction(id);
-      void Haptics.selectionAsync().catch(() => undefined);
+      hapticSelect();
       await loadHome(true);
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
@@ -164,9 +258,16 @@ export default function HomeScreen() {
 
   const handleDeleteManual = async (tx: TransactionRecord) => {
     try {
-      await getMobileApiClient().plan.deleteTransaction(tx.id);
-      setSwipedTxId(null);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      await runOptimistic({
+        snapshot: recentTxs,
+        apply: () => {
+          setRecentTxs((prev) => prev.filter((item) => item.id !== tx.id));
+          hapticSelect();
+        },
+        rollback: (prev) => setRecentTxs(prev),
+        commit: () => getMobileApiClient().plan.deleteTransaction(tx.id),
+      });
+      hapticSuccess();
       await loadHome(true);
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
@@ -175,15 +276,27 @@ export default function HomeScreen() {
 
   const handleSaveRecat = async () => {
     if (!recatTx || savingRecat) return;
+    const targetTx = recatTx;
     setSavingRecat(true);
     try {
-      await getMobileApiClient().plan.updateTransaction(recatTx.id, {
-        category: recatCat,
-        always_for_merchant: recatAlways,
+      await runOptimistic({
+        snapshot: recentTxs,
+        apply: () => {
+          setRecentTxs((prev) =>
+            prev.map((item) => (item.id === targetTx.id ? { ...item, category: recatCat } : item)),
+          );
+          setRecatTx(null);
+          setRecatAlways(false);
+          hapticSelect();
+        },
+        rollback: (prev) => setRecentTxs(prev),
+        commit: () =>
+          getMobileApiClient().plan.updateTransaction(targetTx.id, {
+            category: recatCat,
+            always_for_merchant: recatAlways,
+          }),
       });
-      setRecatTx(null);
-      setRecatAlways(false);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      hapticSuccess();
       await loadHome(true);
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
@@ -231,6 +344,30 @@ export default function HomeScreen() {
             onPressFirstStep={() => router.push("/(tabs)/plan")}
           />
 
+          <Card>
+            <View style={styles.dueRow}>
+              <Text style={[styles.dueName, { color: palette.ink, fontFamily: fontSemiBold, flex: 1 }]}>
+                {t.home.healthInsurance}
+              </Text>
+              <Switch
+                accessibilityLabel={t.home.healthInsurance}
+                testID="health-insurance-toggle"
+                value={Boolean(health?.has_essential_insurance)}
+                onValueChange={async (val: boolean) => {
+                  hapticSelect();
+                  try {
+                    const updated = await getMobileApiClient().plan.updateHealthInsuranceFlag({
+                      has_essential_insurance: val,
+                    });
+                    setHealth(updated);
+                  } catch (err) {
+                    setErrorMsg(mapApiError(err).message);
+                  }
+                }}
+              />
+            </View>
+          </Card>
+
           <MoneyWeatherCard
             budgetPctUsed={budgetPct}
             hasScore={health?.overall_score !== null && health?.overall_score !== undefined}
@@ -265,7 +402,7 @@ export default function HomeScreen() {
                 },
                 {
                   key: "ask",
-                  label: "Ask Float.ai",
+                  label: t.home.askFloatAi,
                   route: "/(tabs)/chat" as const,
                   Icon: Sparkles,
                   tone: palette.accent,
@@ -312,67 +449,93 @@ export default function HomeScreen() {
             )}
           </Card>
 
-      {smsPermState &&
-        !smsPermState.bannerDismissed &&
-        (smsPermState.status === "denied" ||
-          smsPermState.status === "revoked" ||
-          smsPermState.status === "blocked") && (
-          <Card>
-            <View
-              testID="sms-permission-banner"
-              style={[styles.sheetItem, { backgroundColor: palette.cardSoft }]}
-            >
-              <Text style={{ color: palette.ink, fontSize: 12, fontFamily: fontSemiBold }}>
-                {smsPermState.status === "revoked"
-                  ? "SMS permission was revoked in system settings. Auto-tracking & real-time capture are stopped."
-                  : smsPermState.status === "blocked"
-                    ? "SMS permission blocked. For sideloaded APKs: App info → ⋮ → Allow restricted settings, then enable SMS."
-                    : "SMS permission was denied. Enable it anytime to auto-track bank alerts."}
-              </Text>
-              <View style={{ flexDirection: "row", gap: 12, marginTop: 6 }}>
-                {smsPermState.status === "blocked" || smsPermState.status === "revoked" ? (
-                  <Pressable onPress={() => void openAndroidAppSettingsForSms()} accessibilityRole="button">
-                    <Text style={{ color: palette.accent, fontSize: 12, fontFamily: fontSemiBold }}>
-                      Open app settings
-                    </Text>
-                  </Pressable>
-                ) : (
-                  shouldPromptSmsOnLaunch(smsPermState) && (
-                    <Pressable onPress={() => router.push("/sms-consent")} accessibilityRole="button">
-                      <Text style={{ color: palette.accent, fontSize: 12, fontFamily: fontSemiBold }}>
-                        Allow SMS
-                      </Text>
-                    </Pressable>
-                  )
-                )}
-                <Pressable
-                  onPress={() => void saveSmsPermissionState({ bannerDismissed: true }).then(setSmsPermState)}
-                  accessibilityRole="button"
+          {smsPermState &&
+            !smsPermState.bannerDismissed &&
+            (smsPermState.status === "denied" ||
+              smsPermState.status === "revoked" ||
+              smsPermState.status === "blocked") && (
+              <Card>
+                <View
+                  testID="sms-permission-banner"
+                  style={[styles.sheetItem, { backgroundColor: palette.cardSoft }]}
                 >
-                  <Text style={{ color: palette.cardMute, fontSize: 12, fontFamily: fontBody }}>Dismiss</Text>
+                  <Text style={{ color: palette.ink, fontSize: 12, fontFamily: fontSemiBold }}>
+                    {smsPermState.status === "revoked"
+                      ? "SMS permission was revoked in system settings. Auto-tracking & real-time capture are stopped."
+                      : smsPermState.status === "blocked"
+                        ? "SMS permission blocked. For sideloaded APKs: App info → ⋮ → Allow restricted settings, then enable SMS."
+                        : "SMS permission was denied. Enable it anytime to auto-track bank alerts."}
+                  </Text>
+                  <View style={{ flexDirection: "row", gap: 12, marginTop: 6 }}>
+                    {smsPermState.status === "blocked" || smsPermState.status === "revoked" ? (
+                      <Pressable onPress={() => void openAndroidAppSettingsForSms()} accessibilityRole="button">
+                        <Text style={{ color: palette.accent, fontSize: 12, fontFamily: fontSemiBold }}>
+                          Open app settings
+                        </Text>
+                      </Pressable>
+                    ) : (
+                      shouldPromptSmsOnLaunch(smsPermState) && (
+                        <Pressable onPress={() => router.push("/sms-consent")} accessibilityRole="button">
+                          <Text style={{ color: palette.accent, fontSize: 12, fontFamily: fontSemiBold }}>
+                            Allow SMS
+                          </Text>
+                        </Pressable>
+                      )
+                    )}
+                    <Pressable
+                      onPress={() => void saveSmsPermissionState({ bannerDismissed: true }).then(setSmsPermState)}
+                      accessibilityRole="button"
+                    >
+                      <Text style={{ color: palette.cardMute, fontSize: 12, fontFamily: fontBody }}>Dismiss</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </Card>
+            )}
+
+          {undoBanner && (
+            <Card style={{ borderColor: palette.ok, backgroundColor: palette.cardSoft }} testID="undo-toast">
+              <View style={styles.dueRow}>
+                <Text style={{ color: palette.ink, fontSize: 13, fontFamily: fontSemiBold, flex: 1 }}>
+                  {undoBanner.message}
+                </Text>
+                <Pressable
+                  onPress={handleUndoCreate}
+                  accessibilityRole="button"
+                  accessibilityLabel="Undo last transaction"
+                  style={[styles.undoBtn, { backgroundColor: palette.ok }]}
+                >
+                  <Text style={{ color: palette.card, fontSize: 12, fontFamily: fontSemiBold }}>Undo</Text>
                 </Pressable>
               </View>
+            </Card>
+          )}
+
+          <Card>
+            <View style={styles.dueRow}>
+              <SectionTitle>{t.home.quickCash}</SectionTitle>
+              <Pressable
+                onPress={() => {
+                  setEditingTx(null);
+                  setCashSheetOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Add cash transaction"
+                testID="add-cash-btn"
+                style={[styles.addCashPill, { backgroundColor: palette.ink }]}
+              >
+                <Plus size={14} color={palette.card} strokeWidth={2.5} />
+                <Text style={{ color: palette.card, fontSize: 12, fontFamily: fontSemiBold }}>+ Add cash</Text>
+              </Pressable>
             </View>
           </Card>
-        )}
 
-      {undoBanner && (
-        <Card style={{ borderColor: palette.ok, backgroundColor: palette.cardSoft }} testID="undo-toast">
-          <View style={styles.dueRow}>
-            <Text style={{ color: palette.ink, fontSize: 13, fontFamily: fontSemiBold, flex: 1 }}>
-              {undoBanner.message}
-            </Text>
-            <Pressable
-              onPress={handleUndoCreate}
-              accessibilityRole="button"
-              accessibilityLabel="Undo last transaction"
-              style={[styles.undoBtn, { backgroundColor: palette.ok }]}
-            >
-              <Text style={{ color: palette.card, fontSize: 12, fontFamily: fontSemiBold }}>Undo</Text>
-            </Pressable>
-          </View>
-        </Card>
-      )}
+          {!loading && cashFlow && (
+            <>
+              <CashFlowBarsChart series={cashFlow.monthly_breakdown ?? []} hideAmounts={hideAmounts} />
+              <CategoryBreakdownBars categories={cashFlow.top_categories ?? []} hideAmounts={hideAmounts} />
+            </>
+          )}
 
       <Card>
         <View style={styles.dueRow}>
@@ -423,92 +586,37 @@ export default function HomeScreen() {
               mascotState="idle"
             />
           ) : (
-            recentTxs.slice(0, 6).map((tx) => {
-              const isCredit = tx.transaction_type === "credit";
-              const isManual = tx.source === "manual";
-              const sourceLabel = tx.source === "sms" ? "SMS" : isManual ? "Cash" : "Statement";
-              const pan = PanResponder.create({
-                onMoveShouldSetPanResponder: (_evt, g) => Math.abs(g.dx) > 16 && Math.abs(g.dy) < 12,
-                onPanResponderRelease: (_evt, g) => {
-                  if (g.dx < -35) setSwipedTxId(tx.id);
-                  else if (g.dx > 35) setSwipedTxId((prev) => (prev === tx.id ? null : prev));
-                },
-              });
-              const expanded = swipedTxId === tx.id;
-              return (
-                <View key={tx.id} {...pan.panHandlers} style={styles.txBlock}>
-                  <View style={styles.dueRow}>
-                    <View style={{ flex: 1, paddingRight: 8 }}>
-                      <Text
-                        numberOfLines={1}
-                        style={[styles.dueName, { color: palette.ink, fontFamily: fontSemiBold }]}
-                      >
-                        {tx.description || tx.category}
-                      </Text>
-                      <View style={styles.badgeLine}>
-                        <Badge label={sourceLabel} tone={tx.source === "sms" ? "ocean" : "neutral"} />
-                        <Text style={{ color: palette.cardMute, fontSize: 11, fontFamily: fontBody }}>
-                          {tx.category}
-                          {tx.channel ? ` • ${tx.channel.toUpperCase()}` : ""}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text
-                      style={[
-                        styles.dueAmount,
-                        { color: isCredit ? palette.ok : palette.ink, fontFamily: fontSemiBold },
-                      ]}
-                    >
-                      {isCredit ? "+" : "-"}
-                      {formatINR(tx.amount, { hideAmount: hideAmounts })}
-                    </Text>
-                  </View>
-                  <View style={styles.txActions}>
-                    <Pressable
-                      onPress={() => {
-                        setRecatTx(tx);
-                        setRecatCat(tx.category || "Other");
-                        setRecatAlways(false);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Re-categorize ${tx.description || tx.category}`}
-                      style={[styles.actionBtn, { borderColor: palette.cardLine }]}
-                    >
-                      <Text style={{ color: palette.ink, fontSize: 11, fontFamily: fontSemiBold }}>Re-categorize</Text>
-                    </Pressable>
-                    {isManual && (
-                      <>
-                        <Pressable
-                          onPress={() => {
-                            setEditingTx(tx);
-                            setCashSheetOpen(true);
-                          }}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Edit ${tx.description || tx.category}`}
-                          style={[styles.actionBtn, { borderColor: palette.cardLine }]}
-                        >
-                          <Text style={{ color: palette.ink, fontSize: 11, fontFamily: fontSemiBold }}>
-                            {expanded ? "Edit Entry" : "Edit"}
-                          </Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => handleDeleteManual(tx)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Delete ${tx.description || tx.category}`}
-                          style={[styles.actionBtn, { borderColor: palette.bad }]}
-                        >
-                          <Text style={{ color: palette.bad, fontSize: 11, fontFamily: fontSemiBold }}>Delete</Text>
-                        </Pressable>
-                      </>
-                    )}
-                  </View>
-                </View>
-              );
-            })
+            <FlatList
+              data={recentTxs}
+              scrollEnabled={false}
+              keyExtractor={(item) => item.id}
+              initialNumToRender={8}
+              maxToRenderPerBatch={10}
+              windowSize={5}
+              renderItem={({ item: tx }) => (
+                <RecentTxRow
+                  tx={tx}
+                  palette={palette}
+                  hideAmounts={hideAmounts}
+                  fontBody={fontBody}
+                  fontSemiBold={fontSemiBold}
+                  onRecat={() => {
+                    setRecatTx(tx);
+                    setRecatCat(tx.category || "Other");
+                    setRecatAlways(false);
+                  }}
+                  onEdit={() => {
+                    setEditingTx(tx);
+                    setCashSheetOpen(true);
+                  }}
+                  onDelete={() => void handleDeleteManual(tx)}
+                />
+              )}
+            />
           )}
         </Card>
       )}
-      </>
+        </>
       )}
 
       <Sheet

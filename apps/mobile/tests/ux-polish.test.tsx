@@ -5,6 +5,7 @@ import * as Haptics from "expo-haptics";
 import { AppProvider } from "@/context/AppContext";
 import { CashFlowBarsChart } from "@/components/CompactCharts";
 import { hapticError, hapticSelect, hapticSuccess, hapticTick, setHapticsEnabled } from "@/lib/haptics";
+import { clearMemoryCache, readLastGood, runOptimistic, writeLastGood } from "@/lib/cache";
 import { AnimatedNumber } from "@/lib/motion";
 
 jest.mock("expo-router", () => ({
@@ -70,5 +71,33 @@ describe("M-C UX polish: haptics, reduce-motion & chart scrub", () => {
     await fireEvent.press(barLabel);
     await findByTestId("cashflow-scrub-pill");
     expect(Haptics.impactAsync).toHaveBeenCalled();
+  });
+
+  it("runOptimistic applies immediately and rolls back with hapticError on failure", async () => {
+    let state = ["A", "B"];
+    await expect(
+      runOptimistic({
+        snapshot: state,
+        apply: () => {
+          state = ["A"];
+        },
+        rollback: (prev) => {
+          state = prev;
+        },
+        commit: async () => {
+          throw new Error("network");
+        },
+      }),
+    ).rejects.toThrow("network");
+    expect(state).toEqual(["A", "B"]);
+    expect(Haptics.notificationAsync).toHaveBeenCalledWith("error");
+  });
+
+  it("writeLastGood and readLastGood persist and return cached summary", async () => {
+    clearMemoryCache();
+    await writeLastGood("home_summary", { score: 84 });
+    clearMemoryCache();
+    const cached = await readLastGood<{ score: number }>("home_summary");
+    expect(cached).toEqual({ score: 84 });
   });
 });

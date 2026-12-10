@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
+import * as SecureStore from "expo-secure-store";
 import { ChevronLeft, Plus, Trash2 } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type { EmergencyFundResponse, GoalsOverviewResponse } from "@float/api-client";
@@ -9,7 +9,11 @@ import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { formatINR } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
+import { hapticSuccess } from "@/lib/haptics";
+import { FloatMascot } from "@/components/FloatMascot";
 import { Badge, Button, Card, EmptyState, Screen, SectionTitle, Sheet, Skeleton } from "@/components/ui";
+
+const CELEBRATED_KEY = "float_celebrated_milestones";
 
 export default function GoalsAndEmergencyScreen() {
   const router = useRouter();
@@ -30,6 +34,33 @@ export default function GoalsAndEmergencyScreen() {
   const [goalSavedInr, setGoalSavedInr] = useState("");
   const [goalDate, setGoalDate] = useState("2027-12-31");
   const [savingGoal, setSavingGoal] = useState(false);
+  const [celebrationMsg, setCelebrationMsg] = useState<string | null>(null);
+
+  const checkOneTimeCelebration = useCallback(async (g: GoalsOverviewResponse | null, ef: EmergencyFundResponse | null) => {
+    try {
+      const raw = await SecureStore.getItemAsync(CELEBRATED_KEY);
+      const seen = new Set<string>(raw ? (JSON.parse(raw) as string[]) : []);
+      let newlyReached: string | null = null;
+      if (ef && ef.progress_pct >= 100 && !seen.has("emergency_fund")) {
+        seen.add("emergency_fund");
+        newlyReached = "Emergency fund runway target reached!";
+      }
+      for (const item of g?.goals ?? []) {
+        const key = `goal_${item.id}`;
+        if (item.target_amount_paise > 0 && item.saved_paise >= item.target_amount_paise && !seen.has(key)) {
+          seen.add(key);
+          if (!newlyReached) newlyReached = `Milestone reached: ${item.name}!`;
+        }
+      }
+      if (newlyReached) {
+        await SecureStore.setItemAsync(CELEBRATED_KEY, JSON.stringify([...seen]));
+        setCelebrationMsg(newlyReached);
+        hapticSuccess();
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   const loadData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -43,6 +74,7 @@ export default function GoalsAndEmergencyScreen() {
       ]);
       setGoalsData(g);
       setEfData(ef);
+      void checkOneTimeCelebration(g, ef);
       if (ef) {
         setTargetMonths(String(ef.target_months));
         setEfSavedInr(String(Math.round(ef.saved_paise / 100)));
@@ -76,7 +108,7 @@ export default function GoalsAndEmergencyScreen() {
         expected_version: efData?.version,
       });
       setEfData(updated);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      hapticSuccess();
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
     } finally {
@@ -105,7 +137,7 @@ export default function GoalsAndEmergencyScreen() {
       setGoalTargetInr("");
       setGoalSavedInr("");
       setAddOpen(false);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      hapticSuccess();
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
     } finally {
@@ -146,6 +178,16 @@ export default function GoalsAndEmergencyScreen() {
           <Skeleton height={110} />
           <Skeleton height={80} />
         </View>
+      )}
+
+      {celebrationMsg && (
+        <Card testID="milestone-celebration" style={{ borderColor: palette.ok, backgroundColor: palette.soft }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: FLOAT_SPACING.sm }}>
+            <FloatMascot state="happy" size="sm" />
+            <Text style={{ color: palette.ok, fontSize: 13, fontWeight: "700", flex: 1 }}>{celebrationMsg}</Text>
+            <Button label="Dismiss" variant="ghost" onPress={() => setCelebrationMsg(null)} />
+          </View>
+        </Card>
       )}
 
       {errorMsg && (

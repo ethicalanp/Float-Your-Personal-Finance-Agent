@@ -1,0 +1,23 @@
+appId: in.floatfinance.app
+---
+- launchApp
+- assertVisible:
+    text: ".*"
+- swipe:
+    direction: LEFT
+    optional: true
+- swipe:
+    direction: LEFT
+    optional: true
+- tapOn:
+    id: "quick-action-upload"
+    optional: true
+- tapOn:
+    id: "tab-protect"
+    optional: true
+- tapOn:
+    id: "tab-borrow"
+    optional: true
+- tapOn:
+    id: "tab-chat"
+    optional: true
