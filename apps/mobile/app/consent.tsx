@@ -9,9 +9,11 @@ import { Button, Screen } from "@/components/ui";
 
 export default function ConsentScreen() {
   const router = useRouter();
-  const { palette } = useApp();
+  const { palette, t, language } = useApp();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const fontDisplay = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamBold : FLOAT_TYPOGRAPHY.displayFamily;
+  const fontBody = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamRegular : FLOAT_TYPOGRAPHY.bodyFamily;
 
   async function grant() {
     setSaving(true);
@@ -33,13 +35,11 @@ export default function ConsentScreen() {
 
   return (
     <Screen edges={["top", "bottom"]} keyboardAvoiding contentStyle={styles.container}>
-      <Text style={[styles.title, { color: palette.ink }]}>AI Data Processing Consent</Text>
-      <Text style={[styles.body, { color: palette.mute }]}>
-        Under the DPDP Act 2023, Float asks your permission before analyzing questions with Float.ai. PII is masked before any external model call.
-      </Text>
+      <Text style={[styles.title, { color: palette.ink, fontFamily: fontDisplay }]}>{t.consent.title}</Text>
+      <Text style={[styles.body, { color: palette.mute, fontFamily: fontBody }]}>{t.consent.body}</Text>
       {errorMsg && <Text style={[styles.error, { color: palette.bad }]}>{errorMsg}</Text>}
-      <Button label="Accept & Enable Assistant" loading={saving} onPress={grant} />
-      <Button label="Not now" variant="ghost" onPress={() => router.back()} />
+      <Button label={t.consent.acceptCta} loading={saving} onPress={grant} />
+      <Button label={t.consent.declineCta} variant="ghost" onPress={() => router.back()} />
     </Screen>
   );
 }

@@ -16,7 +16,7 @@ import { Button, Card, Screen, ScreenHeader, SectionTitle } from "@/components/u
 
 export default function SmsConsentScreen() {
   const router = useRouter();
-  const { palette, isAuthenticated } = useApp();
+  const { palette, isAuthenticated, t } = useApp();
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
@@ -79,36 +79,24 @@ export default function SmsConsentScreen() {
 
   return (
     <Screen keyboardAvoiding>
-      <ScreenHeader title="Automatic SMS Tracking" subtitle="On-device privacy-first filtering" />
+      <ScreenHeader title={t.sms.title} subtitle={t.sms.subtitle} />
 
       <Card>
-        <SectionTitle>What Float reads</SectionTitle>
-        <Text style={[styles.body, { color: palette.ink }]}>
-          • Only bank, card, and UPI transaction alerts from verified sender headers.
-        </Text>
-        <Text style={[styles.body, { color: palette.ink }]}>
-          • Parsed locally on your phone into structured amounts, date, and merchant.
-        </Text>
+        <SectionTitle>{t.sms.readsTitle}</SectionTitle>
+        <Text style={[styles.body, { color: palette.ink }]}>{t.sms.readsBullet1}</Text>
+        <Text style={[styles.body, { color: palette.ink }]}>{t.sms.readsBullet2}</Text>
       </Card>
 
       <Card>
-        <SectionTitle>What Float NEVER reads or uploads</SectionTitle>
-        <Text style={[styles.body, { color: palette.ink }]}>
-          • OTPs, PINs, CVVs, personal chats, and promotional SMS are dropped natively before leaving Android.
-        </Text>
-        <Text style={[styles.body, { color: palette.ink }]}>
-          • Raw SMS text is never logged or uploaded. You can pause, exclude senders, or delete all SMS data anytime in Settings.
-        </Text>
+        <SectionTitle>{t.sms.neverTitle}</SectionTitle>
+        <Text style={[styles.body, { color: palette.ink }]}>{t.sms.neverBullet1}</Text>
+        <Text style={[styles.body, { color: palette.ink }]}>{t.sms.neverBullet2}</Text>
       </Card>
 
       <Card>
-        <SectionTitle>How to stop or delete</SectionTitle>
-        <Text style={[styles.body, { color: palette.ink }]}>
-          • Turn off Auto-tracking anytime in Profile → Settings to stop scanning and disable real-time capture immediately.
-        </Text>
-        <Text style={[styles.body, { color: palette.ink }]}>
-          • Tap &ldquo;Delete my SMS data&rdquo; or &ldquo;Withdraw SMS Consent&rdquo; in Settings to purge all SMS transactions and revoke consent.
-        </Text>
+        <SectionTitle>{t.sms.stopTitle}</SectionTitle>
+        <Text style={[styles.body, { color: palette.ink }]}>{t.sms.stopBullet1}</Text>
+        <Text style={[styles.body, { color: palette.ink }]}>{t.sms.stopBullet2}</Text>
       </Card>
 
       {errMsg && (

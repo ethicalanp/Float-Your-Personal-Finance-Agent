@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Linking, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import React, { memo, useCallback, useEffect, useState } from "react";
+import { FlatList, Linking, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { ExternalLink, FileText, Mail, PhoneCall, PlusCircle, Search, Share2, ShieldAlert, ShieldCheck } from "lucide-react-native";
@@ -36,6 +36,83 @@ const INCIDENT_TYPES = [
   { key: "loan_app", label: "Loan App" },
   { key: "other", label: "Other" },
 ] as const;
+
+const VerifiedContactRow = memo(function VerifiedContactRow({
+  ct,
+  palette,
+}: {
+  ct: VerifiedContact;
+  palette: ReturnType<typeof useApp>["palette"];
+}) {
+  return (
+    <Card>
+      <Text style={{ color: palette.ink, fontSize: 14, fontWeight: "600" }}>{ct.institution_name}</Text>
+      <Text style={{ color: palette.cardMute, fontSize: 12 }}>
+        {ct.helpline_type} ({ct.category})
+      </Text>
+      <View style={styles.actionRow}>
+        {ct.official_phone ? (
+          <Pressable
+            onPress={() => void Linking.openURL(`tel:${ct.official_phone}`)}
+            accessibilityRole="button"
+            style={[styles.pillBtn, { borderColor: palette.cardLine, backgroundColor: palette.cardSoft }]}
+          >
+            <PhoneCall size={13} color={palette.accent} />
+            <Text style={{ color: palette.ink, fontSize: 12 }}>{ct.official_phone}</Text>
+          </Pressable>
+        ) : null}
+        {ct.official_portal ? (
+          <Pressable
+            onPress={() => void Linking.openURL(ct.official_portal!)}
+            accessibilityRole="link"
+            style={[styles.pillBtn, { borderColor: palette.cardLine, backgroundColor: palette.cardSoft }]}
+          >
+            <ExternalLink size={13} color={palette.accent} />
+            <Text style={{ color: palette.ink, fontSize: 12 }}>Portal</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </Card>
+  );
+});
+
+const RecoveryCaseRow = memo(function RecoveryCaseRow({
+  c,
+  palette,
+  hideAmounts,
+  onPress,
+}: {
+  c: RecoveryCaseResponse;
+  palette: ReturnType<typeof useApp>["palette"];
+  hideAmounts: boolean;
+  onPress: () => void;
+}) {
+  const done = c.progress?.completed ?? 0;
+  const total = c.progress?.total ?? c.checklist?.length ?? 5;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button">
+      <Card>
+        <View style={styles.rowBetween}>
+          <Text style={[styles.title, { color: palette.ink, textTransform: "capitalize" }]}>
+            {c.scam_type.replace(/_/g, " ")}
+          </Text>
+          <Badge label={`${c.status.replace(/_/g, " ")} (${done}/${total})`} tone="warn" />
+        </View>
+        <Text style={{ color: palette.accent, fontSize: 13, fontFamily: FLOAT_TYPOGRAPHY.headingFamily }}>
+          {c.next_step ? `Next: ${c.next_step.title}` : "All recovery steps completed"}
+        </Text>
+        <View style={styles.rowBetween}>
+          <Text style={[styles.caption, { color: palette.cardMute }]}>
+            {formatINR(c.amount_lost ?? 0, { hideAmount: hideAmounts })}
+          </Text>
+          <Text style={[styles.caption, { color: palette.cardMute }]}>
+            {c.bank_name || c.channel || "UPI"}
+          </Text>
+        </View>
+      </Card>
+    </Pressable>
+  );
+});
 
 export default function ProtectTabScreen() {
   const { palette, hideAmounts, language, t } = useApp();
@@ -376,36 +453,15 @@ export default function ProtectTabScreen() {
               mascotState="idle"
             />
           ) : (
-            contacts.map((ct) => (
-              <Card key={ct.id}>
-                <Text style={{ color: palette.ink, fontSize: 14, fontWeight: "600" }}>{ct.institution_name}</Text>
-                <Text style={{ color: palette.cardMute, fontSize: 12 }}>
-                  {ct.helpline_type} ({ct.category})
-                </Text>
-                <View style={styles.actionRow}>
-                  {ct.official_phone ? (
-                    <Pressable
-                      onPress={() => void Linking.openURL(`tel:${ct.official_phone}`)}
-                      accessibilityRole="button"
-                      style={[styles.pillBtn, { borderColor: palette.cardLine, backgroundColor: palette.cardSoft }]}
-                    >
-                      <PhoneCall size={13} color={palette.accent} />
-                      <Text style={{ color: palette.ink, fontSize: 12 }}>{ct.official_phone}</Text>
-                    </Pressable>
-                  ) : null}
-                  {ct.official_portal ? (
-                    <Pressable
-                      onPress={() => void Linking.openURL(ct.official_portal!)}
-                      accessibilityRole="link"
-                      style={[styles.pillBtn, { borderColor: palette.cardLine, backgroundColor: palette.cardSoft }]}
-                    >
-                      <ExternalLink size={13} color={palette.accent} />
-                      <Text style={{ color: palette.ink, fontSize: 12 }}>Portal</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              </Card>
-            ))
+            <FlatList
+              data={contacts}
+              scrollEnabled={false}
+              keyExtractor={(ct) => ct.id}
+              initialNumToRender={10}
+              maxToRenderPerBatch={10}
+              windowSize={5}
+              renderItem={({ item: ct }) => <VerifiedContactRow ct={ct} palette={palette} />}
+            />
           )}
         </Card>
       )}
@@ -481,33 +537,17 @@ export default function ProtectTabScreen() {
       {!loading && cases.length > 0 && (
         <View style={styles.stack}>
           <SectionTitle>{`Recovery Incidents (${cases.length})`}</SectionTitle>
-          {cases.map((c) => {
-            const done = c.progress?.completed ?? 0;
-            const total = c.progress?.total ?? c.checklist?.length ?? 5;
-            return (
-              <Pressable key={c.id} onPress={() => openDetail(c)} accessibilityRole="button">
-                <Card>
-                  <View style={styles.rowBetween}>
-                    <Text style={[styles.title, { color: palette.ink, textTransform: "capitalize" }]}>
-                      {c.scam_type.replace(/_/g, " ")}
-                    </Text>
-                    <Badge label={`${c.status.replace(/_/g, " ")} (${done}/${total})`} tone="warn" />
-                  </View>
-                  <Text style={{ color: palette.accent, fontSize: 13, fontFamily: FLOAT_TYPOGRAPHY.headingFamily }}>
-                    {c.next_step ? `Next: ${c.next_step.title}` : "All recovery steps completed"}
-                  </Text>
-                  <View style={styles.rowBetween}>
-                    <Text style={[styles.caption, { color: palette.cardMute }]}>
-                      {formatINR(c.amount_lost ?? 0, { hideAmount: hideAmounts })}
-                    </Text>
-                    <Text style={[styles.caption, { color: palette.cardMute }]}>
-                      {c.bank_name || c.channel || "UPI"}
-                    </Text>
-                  </View>
-                </Card>
-              </Pressable>
-            );
-          })}
+          <FlatList
+            data={cases}
+            scrollEnabled={false}
+            keyExtractor={(c) => c.id}
+            initialNumToRender={10}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            renderItem={({ item: c }) => (
+              <RecoveryCaseRow c={c} palette={palette} hideAmounts={hideAmounts} onPress={() => openDetail(c)} />
+            )}
+          />
         </View>
       )}
 

@@ -21,6 +21,7 @@ import {
 import { DARK_PALETTE } from "@float/ui-tokens";
 import { AppProvider, useApp } from "@/context/AppContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { UpdateRequiredScreen } from "@/components/UpdateRequiredScreen";
 import { isAllowedDeepLink } from "@/lib/security";
 
 function DeepLinkGuard() {
@@ -30,7 +31,8 @@ function DeepLinkGuard() {
       const parsed = Linking.parse(url);
       const path = `/${parsed.path || ""}`;
       if (isAllowedDeepLink(path)) {
-        router.push(path as never);
+        const params = parsed.queryParams && Object.keys(parsed.queryParams).length > 0 ? parsed.queryParams : undefined;
+        router.push((params ? { pathname: path, params } : path) as never);
       }
     });
     return () => sub.remove();
@@ -38,12 +40,20 @@ function DeepLinkGuard() {
   return null;
 }
 
+function AppGate({ children }: { children: React.ReactNode }) {
+  const { updateRequired } = useApp();
+  if (updateRequired) {
+    return <UpdateRequiredScreen />;
+  }
+  return <>{children}</>;
+}
+
 function SystemBarsSync() {
   const { palette } = useApp();
   const isDark = palette.bg === DARK_PALETTE.bg;
 
   useEffect(() => {
-    SystemUI.setBackgroundColorAsync(palette.bg).catch(() => {});
+    SystemUI.setBackgroundColorAsync(palette.bg).catch(() => { });
     if (Platform.OS === "android") {
       NavigationBar.setStyle(isDark ? "light" : "dark");
     }
@@ -69,7 +79,9 @@ export default function RootLayout() {
         <AppProvider>
           <SystemBarsSync />
           <DeepLinkGuard />
-          <Stack screenOptions={{ headerShown: false }} />
+          <AppGate>
+            <Stack screenOptions={{ headerShown: false }} />
+          </AppGate>
         </AppProvider>
       </SafeAreaProvider>
     </ErrorBoundary>

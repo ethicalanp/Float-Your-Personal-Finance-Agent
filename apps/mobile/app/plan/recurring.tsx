@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import React, { memo, useCallback, useEffect, useState } from "react";
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { ChevronLeft, Pause, Play, Plus, RefreshCw, Trash2 } from "lucide-react-native";
@@ -14,6 +14,48 @@ import { getMobileApiClient } from "@/lib/api";
 import { formatINR } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
 import { Badge, Button, Card, EmptyState, Screen, SectionTitle, Sheet, Skeleton } from "@/components/ui";
+
+const CommitmentRow = memo(function CommitmentRow({
+  c,
+  palette,
+  hideAmounts,
+  onTogglePause,
+  onDelete,
+}: {
+  c: RecurringCommitmentItem;
+  palette: ReturnType<typeof useApp>["palette"];
+  hideAmounts: boolean;
+  onTogglePause: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <View style={styles.itemRow}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: palette.ink, fontSize: 14, fontWeight: "600" }}>{c.name}</Text>
+        <Text style={{ color: palette.cardMute, fontSize: 12 }}>
+          {formatINR(c.expected_amount, { hideAmount: hideAmounts })} · {c.frequency} · Day {c.due_rule_day}
+        </Text>
+      </View>
+      <Badge label={c.is_active ? "Active" : "Paused"} tone={c.is_active ? "ok" : "neutral"} />
+      <Pressable
+        onPress={onTogglePause}
+        accessibilityRole="button"
+        accessibilityLabel={c.is_active ? `Pause ${c.name}` : `Resume ${c.name}`}
+        style={styles.iconTouch}
+      >
+        {c.is_active ? <Pause size={16} color={palette.ink} /> : <Play size={16} color={palette.ok} />}
+      </Pressable>
+      <Pressable
+        onPress={onDelete}
+        accessibilityRole="button"
+        accessibilityLabel={`Delete ${c.name}`}
+        style={styles.iconTouch}
+      >
+        <Trash2 size={16} color={palette.bad} />
+      </Pressable>
+    </View>
+  );
+});
 
 export default function RecurringScreen() {
   const router = useRouter();
@@ -218,33 +260,23 @@ export default function RecurringScreen() {
                 mascotState="idle"
               />
             ) : (
-              commitments.map((c) => (
-                <View key={c.id} style={styles.itemRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: palette.ink, fontSize: 14, fontWeight: "600" }}>{c.name}</Text>
-                    <Text style={{ color: palette.cardMute, fontSize: 12 }}>
-                      {formatINR(c.expected_amount, { hideAmount: hideAmounts })} · {c.frequency} · Day {c.due_rule_day}
-                    </Text>
-                  </View>
-                  <Badge label={c.is_active ? "Active" : "Paused"} tone={c.is_active ? "ok" : "neutral"} />
-                  <Pressable
-                    onPress={() => void handleTogglePause(c)}
-                    accessibilityRole="button"
-                    accessibilityLabel={c.is_active ? `Pause ${c.name}` : `Resume ${c.name}`}
-                    style={styles.iconTouch}
-                  >
-                    {c.is_active ? <Pause size={16} color={palette.ink} /> : <Play size={16} color={palette.ok} />}
-                  </Pressable>
-                  <Pressable
-                    onPress={() => void handleDelete(c.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Delete ${c.name}`}
-                    style={styles.iconTouch}
-                  >
-                    <Trash2 size={16} color={palette.bad} />
-                  </Pressable>
-                </View>
-              ))
+              <FlatList
+                data={commitments}
+                scrollEnabled={false}
+                keyExtractor={(c) => c.id}
+                initialNumToRender={10}
+                maxToRenderPerBatch={10}
+                windowSize={5}
+                renderItem={({ item: c }) => (
+                  <CommitmentRow
+                    c={c}
+                    palette={palette}
+                    hideAmounts={hideAmounts}
+                    onTogglePause={() => void handleTogglePause(c)}
+                    onDelete={() => void handleDelete(c.id)}
+                  />
+                )}
+              />
             )}
           </Card>
         </>
