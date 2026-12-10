@@ -15,22 +15,18 @@ class AdminIPAllowlistMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if request.url.path == "/admin" or request.url.path.startswith("/admin/"):
+            # ProxyHeadersMiddleware (outermost) already resolves request.client.host
+            # from X-Forwarded-For ONLY when the direct peer is in trusted_proxy_hosts.
+            # Never trust raw X-Forwarded-For headers here to prevent spoofing.
             client_ip = request.client.host if request.client else "unknown"
 
-            # Check forwarded header if present from trusted proxy, otherwise direct client
-            forwarded = request.headers.get("x-forwarded-for")
-            if forwarded:
-                candidate_ip = forwarded.split(",")[0].strip()
-            else:
-                candidate_ip = client_ip
-
-            if candidate_ip not in self.allowed_ips and client_ip not in self.allowed_ips:
+            if client_ip not in self.allowed_ips:
                 return JSONResponse(
                     status_code=403,
                     content={
                         "error": {
                             "code": "ADMIN_FORBIDDEN_IP",
-                            "message": f"Access to /admin from IP '{candidate_ip}' is not permitted.",
+                            "message": f"Access to /admin from IP '{client_ip}' is not permitted.",
                             "request_id": getattr(request.state, "request_id", None),
                         }
                     },
