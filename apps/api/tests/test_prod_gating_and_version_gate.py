@@ -120,3 +120,37 @@ async def test_client_version_gate_426_and_exemptions() -> None:
         # Web / unversioned client (no header) is exempt
         web_res = await client.get("/api/v1/auth/capabilities")
         assert web_res.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_admin_ip_allowlist_blocks_spoofed_forwarded_headers() -> None:
+    """Only trusted_proxy_hosts (e.g. Caddy) may supply X-Forwarded-For, and rightmost untrusted IP wins."""
+    settings = Settings(
+        **_valid_prod_kwargs(
+            admin_enabled=True,
+            admin_session_secret_key="z" * 40,
+            admin_allowed_ips="203.0.113.10",
+            trusted_proxy_hosts="10.0.0.1",
+        )
+    )  # type: ignore[arg-type]
+    app = create_app(settings)
+
+    # 1. Untrusted direct peer spoofing X-Forwarded-For: 203.0.113.10 -> 403
+    untrusted_transport = ASGITransport(app=app, client=("198.51.100.50", 12345))
+    async with AsyncClient(transport=untrusted_transport, base_url="https://api.float.money") as client:
+        spoofed = await client.get("/admin/login", headers={"X-Forwarded-For": "203.0.113.10"})
+    assert spoofed.status_code == 403
+    assert spoofed.json()["error"]["code"] == "ADMIN_FORBIDDEN_IP"
+
+    # 2. Trusted proxy (Caddy at 10.0.0.1) forwarding attacker-spoofed chain -> rightmost IP 198.51.100.50 -> 403
+    trusted_transport = ASGITransport(app=app, client=("10.0.0.1", 12345))
+    async with AsyncClient(transport=trusted_transport, base_url="https://api.float.money") as client:
+        chained_spoof = await client.get(
+            "/admin/login", headers={"X-Forwarded-For": "203.0.113.10, 198.51.100.50"}
+        )
+        assert chained_spoof.status_code == 403
+        assert chained_spoof.json()["error"]["code"] == "ADMIN_FORBIDDEN_IP"
+
+        # 3. Trusted proxy forwarding actual allowed admin IP -> not blocked by IP allowlist
+        allowed = await client.get("/admin/login", headers={"X-Forwarded-For": "203.0.113.10"})
+        assert allowed.status_code == 200
