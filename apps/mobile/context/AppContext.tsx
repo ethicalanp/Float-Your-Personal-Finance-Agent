@@ -7,6 +7,7 @@ import type { AuthCapabilitiesResponse } from "@float/api-client";
 import { clearTokens, getAccessToken, getMobileApiClient, getRefreshToken, setSessionExpiredHandler } from "@/lib/api";
 import { getTranslation, type Language } from "@/lib/i18n";
 import { applyScreenCaptureProtection } from "@/lib/security";
+import { clearLastGoodCache } from "@/lib/cache";
 import { setHapticsEnabled as setNativeHapticsEnabled } from "@/lib/haptics";
 import { useAppActive, useReduceMotion } from "@/lib/motion";
 
@@ -157,6 +158,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const markAuthenticated = useCallback(() => {
+    void clearLastGoodCache();
     setIsAuthenticated(true);
     setSessionExpired(false);
   }, []);
@@ -168,7 +170,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Best-effort server revocation
     } finally {
-      await clearTokens();
+      await Promise.all([clearTokens(), clearLastGoodCache()]);
       setIsAuthenticated(false);
     }
   }, []);

@@ -12,6 +12,7 @@ import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { mapApiError } from "@/lib/errors";
 import { formatINR } from "@/lib/format";
+import { hapticSelect } from "@/lib/haptics";
 import { parseFilteredSmsBatch, parseSingleFinancialSms } from "@/lib/sms-parser";
 import {
   clearOfflineSmsQueue,
@@ -20,7 +21,7 @@ import {
   getSmsSyncMeta,
   saveSmsSyncMeta,
 } from "@/lib/sms-sync";
-import { Badge, Button, Card, EmptyState, Screen, ScreenHeader, SectionTitle } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, Screen, ScreenHeader, SectionTitle, Skeleton } from "@/components/ui";
 
 const WINDOWS: (30 | 90 | 180)[] = [30, 90, 180];
 const CATEGORIES = ["Dining", "Utilities", "Groceries", "EMI", "Subscriptions", "Other"];
@@ -88,6 +89,7 @@ export default function SmsScanScreen() {
 
       if (cancelledRef.current) return;
       const { parsed, unparsedCount: unparsed } = parseFilteredSmsBatch(scanRes.messages);
+      hapticSelect();
       setPreviewItems(parsed);
       setUnparsedCount(unparsed);
       setIgnoredKeys(new Set());
@@ -201,6 +203,12 @@ export default function SmsScanScreen() {
         {progressText && <Text style={[styles.caption, { color: palette.accent }]}>{progressText}</Text>}
       </Card>
 
+      {scanning && (
+        <View style={{ gap: 8 }} testID="sms-scan-skeleton">
+          <Skeleton height={84} />
+          <Skeleton height={84} />
+        </View>
+      )}
       {errorMsg && (
         <Card style={{ borderColor: palette.bad, backgroundColor: palette.soft }}>
           <Text accessibilityRole="alert" style={{ color: palette.bad }}>{errorMsg}</Text>

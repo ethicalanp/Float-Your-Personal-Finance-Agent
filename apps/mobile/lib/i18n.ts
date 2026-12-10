@@ -36,6 +36,12 @@ const EN = {
     noDueSoon: "No upcoming bills in the next 7 days.",
     privacyHide: "Hide amounts",
     privacyShow: "Show amounts",
+    askFloatAi: "Ask Float.ai",
+    quickCash: "Quick Cash Entry",
+    recentActivity: "Recent Activity",
+    healthInsurance: "I have essential health insurance",
+    noTransactionsTitle: "No transactions yet",
+    noTransactionsBody: "Tap + Add cash above or upload a PDF/CSV statement in Plan.",
   },
   onboarding: {
     skip: "Skip",
@@ -167,6 +173,12 @@ const ML = {
     noDueSoon: "അടുത്ത 7 ദിവസത്തിനുള്ളിൽ ബില്ലുകളൊന്നുമില്ല.", // needsReview
     privacyHide: "തുക മറയ്ക്കുക", // needsReview
     privacyShow: "തുക കാണിക്കുക", // needsReview
+    askFloatAi: "Float.ai-യോട് ചോദിക്കുക", // needsReview
+    quickCash: "വേഗത്തിലുള്ള ക്യാഷ് എൻട്രി", // needsReview
+    recentActivity: "സമീപകാല ഇടപാടുകൾ", // needsReview
+    healthInsurance: "എനിക്ക് അവശ്യ ആരോഗ്യ ഇൻഷുറൻസ് ഉണ്ട്", // needsReview
+    noTransactionsTitle: "ഇടപാടുകൾ ഇതുവരെയില്ല", // needsReview
+    noTransactionsBody: "മുകളിലെ + ക്യാഷ് ചേർക്കുക ടാപ്പ് ചെയ്യുക അല്ലെങ്കിൽ പ്ലാനിൽ സ്റ്റേറ്റ്‌മെന്റ് അപ്‌ലോഡ് ചെയ്യുക.", // needsReview
   },
   onboarding: EN.onboarding,
   auth: EN.auth,
@@ -262,6 +274,12 @@ const MANGLISH = {
     noDueSoon: "Adutha 7 divasathil bills onnum illa.", // needsReview
     privacyHide: "Amount maraykkuka", // needsReview
     privacyShow: "Amount kanikkuka", // needsReview
+    askFloatAi: "Float.ai-yodu chodikkuka", // needsReview
+    quickCash: "Vegathil Cash Entry", // needsReview
+    recentActivity: "Adutha idapadukal", // needsReview
+    healthInsurance: "Enikku avashya health insurance undu", // needsReview
+    noTransactionsTitle: "Transactions onnum illa", // needsReview
+    noTransactionsBody: "Mukalil + Add cash tap cheyyuka allengil Plan-il statement upload cheyyuka.", // needsReview
   },
   onboarding: EN.onboarding,
   auth: EN.auth,

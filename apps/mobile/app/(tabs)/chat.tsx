@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
 import { ArrowUpRight, CheckCircle2, History, Send, Sparkles, Square, SquarePen, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SHADOWS, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type { AssistantAction, AssistantChatResponse, CitationItem, ScreenRouteKey } from "@float/api-client";
@@ -9,6 +8,7 @@ import { useApp } from "@/context/AppContext";
 import { getAccessToken, getApiBaseUrl, getMobileApiClient } from "@/lib/api";
 import { getGreetingKey } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
+import { hapticSelect, hapticSuccess } from "@/lib/haptics";
 import { FloatMascot } from "@/components/FloatMascot";
 import { Button, Card, Chip, EmptyState, IconButton, ListRow, Screen, SectionTitle, Sheet } from "@/components/ui";
 
@@ -121,7 +121,7 @@ export default function ChatScreen() {
         await api.plan.upsertBudget(action.payload as never);
       }
       setConfirmedDrafts((prev) => ({ ...prev, [key]: true }));
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      hapticSuccess();
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
     }
@@ -129,7 +129,7 @@ export default function ChatScreen() {
 
   async function handleFeedback(turn: ChatTurn, rating: "up" | "down") {
     setTurns((prev) => prev.map((item) => (item.id === turn.id ? { ...item, feedback: rating } : item)));
-    void Haptics.selectionAsync().catch(() => undefined);
+    hapticSelect();
     try {
       const token = await getAccessToken().catch(() => null);
       if (!token) return;
@@ -259,7 +259,7 @@ export default function ChatScreen() {
           why: `Status: ${res.status}${anyRes.route ? ` · Route: ${anyRes.route}` : ""}${anyRes.confidence ? ` · Confidence: ${anyRes.confidence}` : ""}`,
         },
       ]);
-      void Haptics.selectionAsync().catch(() => undefined);
+      hapticSelect();
     } catch (err) {
       const mapped = mapApiError(err);
       setErrorMsg(mapped.message);
