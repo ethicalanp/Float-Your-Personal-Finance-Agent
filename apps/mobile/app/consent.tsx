@@ -5,6 +5,7 @@ import { FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { mapApiError } from "@/lib/errors";
+import { hapticError, hapticSuccess } from "@/lib/haptics";
 import { Button, Screen } from "@/components/ui";
 
 export default function ConsentScreen() {
@@ -23,8 +24,10 @@ export default function ConsentScreen() {
         ai_data_processing_consent: true,
         consent_version: "2026.1",
       });
+      hapticSuccess();
       router.replace("/(tabs)/chat");
     } catch (err) {
+      hapticError();
       setErrorMsg(mapApiError(err).message);
     } finally {
       setSaving(false);

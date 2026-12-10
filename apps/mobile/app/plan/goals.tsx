@@ -85,7 +85,7 @@ export default function GoalsAndEmergencyScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [checkOneTimeCelebration]);
 
   useEffect(() => {
     const id = setTimeout(() => void loadData(false), 0);

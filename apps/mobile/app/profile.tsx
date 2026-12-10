@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
 import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY, type ThemeMode } from "@float/ui-tokens";
 import type { EntitlementsResponse, SubscriptionResponse } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getAccessToken, getApiBaseUrl, getMobileApiClient } from "@/lib/api";
+import { clearLastGoodCache } from "@/lib/cache";
+import { hapticSelect, hapticSuccess } from "@/lib/haptics";
 import { formatINR, formatISTDate } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
 import type { Language } from "@/lib/i18n";
@@ -117,7 +118,7 @@ export default function ProfileSettingsScreen() {
         title: "Float DPDP Data Export",
         message: JSON.stringify(data, null, 2).slice(0, 50000),
       });
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      hapticSuccess();
       setStatusMsg("Data export ready.");
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
@@ -139,10 +140,11 @@ export default function ProfileSettingsScreen() {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error("Account deletion request failed");
+      await clearLastGoodCache();
       setDeleteOpen(false);
       setReauthPassword("");
       setStatusMsg("Account deletion scheduled (DPDP grace period).");
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      hapticSuccess();
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
     }
@@ -152,7 +154,7 @@ export default function ProfileSettingsScreen() {
     try {
       await getMobileApiClient().auth.revokeSession(sessionId);
       setSessions((prev) => prev.filter((s) => s.id !== sessionId));
-      void Haptics.selectionAsync().catch(() => undefined);
+      hapticSelect();
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
     }
@@ -172,7 +174,7 @@ export default function ProfileSettingsScreen() {
         setStatusMsg(`Checkout initiated (${formatINR(checkout.amount_paise / 100)}). Complete payment in Razorpay.`);
       }
       setUpgradeOpen(false);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      hapticSuccess();
       await loadProfile(true);
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
