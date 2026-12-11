@@ -91,3 +91,9 @@ db_design2.dbml
 # Temporary files
 *.tmp
 *.bak
+
+# Mobile release artifacts & keystores (never commit)
+*.apk
+*.aab
+*.keystore
+*.jks

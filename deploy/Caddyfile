@@ -15,6 +15,16 @@
 {$FLOAT_WEB_DOMAIN} {
 	import security_headers
 	encode gzip zstd
+
+	# Direct Android APK distribution (beta); directory listing disabled (no `browse`)
+	handle_path /download/* {
+		root * /srv/downloads
+		@apk path *.apk
+		header @apk Content-Type "application/vnd.android.package-archive"
+		header @apk Content-Disposition "attachment"
+		file_server
+	}
+
 	reverse_proxy web:3000
 }
 

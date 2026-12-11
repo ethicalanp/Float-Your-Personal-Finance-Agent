@@ -61,9 +61,11 @@ test("Get App Prompt - Route exclusions, session limits, and dismissal retention
   assert.ok(promptSrc.includes('e.key === "Escape"'), "Escape key must dismiss the prompt");
   assert.ok(promptSrc.includes("motion-reduce:transition-none"), "Prompt must respect reduced motion");
 
-  // Platform handling: Android APK or coming soon, iOS coming soon
-  assert.ok(promptSrc.includes("Android: Coming soon"), "Must handle Android coming soon state");
-  assert.ok(promptSrc.includes("iOS: Coming soon"), "Must handle iOS coming soon state");
+  // Platform handling: Android APK or coming soon, iOS Android-only note, focus trap & modal
+  assert.ok(promptSrc.includes('role="dialog"'), "Prompt must be an accessible dialog");
+  assert.ok(promptSrc.includes('aria-modal="true"'), "Prompt must set aria-modal");
+  assert.ok(promptSrc.includes("Android only"), "Must show Android only on iOS");
+  assert.ok(promptSrc.includes("float_apk_prompt_seen_v_"), "Must track per-version display");
 });
 
 test("SocialButton - Demo renders Google, Apple, and Phone without GitHub", () => {
