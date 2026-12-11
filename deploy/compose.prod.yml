@@ -26,7 +26,8 @@ services:
     logging: *default-logging
 
   api:
-    image: ${FLOAT_API_IMAGE:?set FLOAT_API_IMAGE}
+    image: ${ECR_REGISTRY:?set ECR_REGISTRY}/float-api:${IMAGE_TAG:-latest}
+    pull_policy: always
     restart: unless-stopped
     env_file:
       - ${FLOAT_ENV_FILE:-/opt/float/.env}
@@ -45,7 +46,8 @@ services:
     logging: *default-logging
 
   web:
-    image: ${FLOAT_WEB_IMAGE:?set FLOAT_WEB_IMAGE}
+    image: ${ECR_REGISTRY:?set ECR_REGISTRY}/float-web:${IMAGE_TAG:-latest}
+    pull_policy: always
     restart: unless-stopped
     env_file:
       - ${FLOAT_ENV_FILE:-/opt/float/.env}
@@ -64,7 +66,8 @@ services:
     logging: *default-logging
 
   worker:
-    image: ${FLOAT_API_IMAGE:?set FLOAT_API_IMAGE}
+    image: ${ECR_REGISTRY:?set ECR_REGISTRY}/float-api:${IMAGE_TAG:-latest}
+    pull_policy: always
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
     env_file:

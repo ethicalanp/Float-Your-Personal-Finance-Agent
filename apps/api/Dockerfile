@@ -21,6 +21,9 @@ COPY migrations ./migrations
 
 RUN python -m pip install --upgrade pip \
     && python -m pip install --prefix=/install \
+       --index-url https://download.pytorch.org/whl/cpu \
+       "torch>=2.5,<2.8" \
+    && python -m pip install --prefix=/install \
        --extra-index-url https://download.pytorch.org/whl/cpu \
        ".[embeddings]"
 
