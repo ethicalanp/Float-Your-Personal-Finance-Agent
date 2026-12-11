@@ -537,85 +537,85 @@ export default function HomeScreen() {
             </>
           )}
 
-      <Card>
-        <View style={styles.dueRow}>
-          <SectionTitle>Quick Cash Entry</SectionTitle>
-          <Pressable
-            onPress={() => {
-              setEditingTx(null);
-              setCashSheetOpen(true);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Add cash transaction"
-            testID="add-cash-btn"
-            style={[styles.addCashPill, { backgroundColor: palette.ink }]}
-          >
-            <Plus size={14} color={palette.card} strokeWidth={2.5} />
-            <Text style={{ color: palette.card, fontSize: 12, fontFamily: fontSemiBold }}>+ Add cash</Text>
-          </Pressable>
-        </View>
-      </Card>
+          <Card>
+            <View style={styles.dueRow}>
+              <SectionTitle>Quick Cash Entry</SectionTitle>
+              <Pressable
+                onPress={() => {
+                  setEditingTx(null);
+                  setCashSheetOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Add cash transaction"
+                testID="add-cash-btn"
+                style={[styles.addCashPill, { backgroundColor: palette.ink }]}
+              >
+                <Plus size={14} color={palette.card} strokeWidth={2.5} />
+                <Text style={{ color: palette.card, fontSize: 12, fontFamily: fontSemiBold }}>+ Add cash</Text>
+              </Pressable>
+            </View>
+          </Card>
 
-      {!loading && cashFlow && (
-        <>
-          <CashFlowBarsChart series={cashFlow.monthly_breakdown ?? []} hideAmounts={hideAmounts} />
-          <CategoryBreakdownBars categories={cashFlow.top_categories ?? []} hideAmounts={hideAmounts} />
-        </>
-      )}
+          {!loading && cashFlow && (
+            <>
+              <CashFlowBarsChart series={cashFlow.monthly_breakdown ?? []} hideAmounts={hideAmounts} />
+              <CategoryBreakdownBars categories={cashFlow.top_categories ?? []} hideAmounts={hideAmounts} />
+            </>
+          )}
 
-      {!loading && (
-        <Card>
-          <View style={styles.dueRow}>
-            <SectionTitle>Recent Activity</SectionTitle>
-            <Pressable onPress={() => router.push("/sms-scan")} accessibilityRole="button">
-              <Text style={{ color: palette.accent, fontSize: 12, fontFamily: fontSemiBold }}>
-                {smsAutoStatus?.status === "synced"
-                  ? "SMS Auto-Sync On"
-                  : smsAutoStatus?.status === "paused"
-                    ? "SMS Paused"
-                    : smsAutoStatus?.status === "no_permission"
-                      ? "Enable SMS"
-                      : "Scan SMS"}
-              </Text>
-            </Pressable>
-          </View>
-          {recentTxs.length === 0 ? (
-            <EmptyState
-              title="No transactions yet"
-              body="Tap + Add cash above or upload a PDF/CSV statement in Plan."
-              mascotState="idle"
-            />
-          ) : (
-            <FlatList
-              data={recentTxs}
-              scrollEnabled={false}
-              keyExtractor={(item) => item.id}
-              initialNumToRender={8}
-              maxToRenderPerBatch={10}
-              windowSize={5}
-              renderItem={({ item: tx }) => (
-                <RecentTxRow
-                  tx={tx}
-                  palette={palette}
-                  hideAmounts={hideAmounts}
-                  fontBody={fontBody}
-                  fontSemiBold={fontSemiBold}
-                  onRecat={() => {
-                    setRecatTx(tx);
-                    setRecatCat(tx.category || "Other");
-                    setRecatAlways(false);
-                  }}
-                  onEdit={() => {
-                    setEditingTx(tx);
-                    setCashSheetOpen(true);
-                  }}
-                  onDelete={() => void handleDeleteManual(tx)}
+          {!loading && (
+            <Card>
+              <View style={styles.dueRow}>
+                <SectionTitle>Recent Activity</SectionTitle>
+                <Pressable onPress={() => router.push("/sms-scan")} accessibilityRole="button">
+                  <Text style={{ color: palette.accent, fontSize: 12, fontFamily: fontSemiBold }}>
+                    {smsAutoStatus?.status === "synced"
+                      ? "SMS Auto-Sync On"
+                      : smsAutoStatus?.status === "paused"
+                        ? "SMS Paused"
+                        : smsAutoStatus?.status === "no_permission"
+                          ? "Enable SMS"
+                          : "Scan SMS"}
+                  </Text>
+                </Pressable>
+              </View>
+              {recentTxs.length === 0 ? (
+                <EmptyState
+                  title="No transactions yet"
+                  body="Tap + Add cash above or upload a PDF/CSV statement in Plan."
+                  mascotState="idle"
+                />
+              ) : (
+                <FlatList
+                  data={recentTxs}
+                  scrollEnabled={false}
+                  keyExtractor={(item) => item.id}
+                  initialNumToRender={8}
+                  maxToRenderPerBatch={10}
+                  windowSize={5}
+                  renderItem={({ item: tx }) => (
+                    <RecentTxRow
+                      tx={tx}
+                      palette={palette}
+                      hideAmounts={hideAmounts}
+                      fontBody={fontBody}
+                      fontSemiBold={fontSemiBold}
+                      onRecat={() => {
+                        setRecatTx(tx);
+                        setRecatCat(tx.category || "Other");
+                        setRecatAlways(false);
+                      }}
+                      onEdit={() => {
+                        setEditingTx(tx);
+                        setCashSheetOpen(true);
+                      }}
+                      onDelete={() => void handleDeleteManual(tx)}
+                    />
+                  )}
                 />
               )}
-            />
+            </Card>
           )}
-        </Card>
-      )}
         </>
       )}
 

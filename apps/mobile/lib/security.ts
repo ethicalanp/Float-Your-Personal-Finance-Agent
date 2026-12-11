@@ -14,6 +14,7 @@ const ALLOWED_DEEP_LINK_PREFIXES = [
   "/signup",
   "/forgot-password",
   "/reset-password",
+  "/verify-email",
 ];
 
 export function isAllowedDeepLink(urlOrPath: string): boolean {
