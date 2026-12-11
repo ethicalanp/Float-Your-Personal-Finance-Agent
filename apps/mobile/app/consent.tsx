@@ -6,7 +6,7 @@ import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { mapApiError } from "@/lib/errors";
 import { hapticError, hapticSuccess } from "@/lib/haptics";
-import { Button, Screen } from "@/components/ui";
+import { Button, Card, Screen } from "@/components/ui";
 
 export default function ConsentScreen() {
   const router = useRouter();
@@ -36,11 +36,13 @@ export default function ConsentScreen() {
 
   return (
     <Screen edges={["top", "bottom"]} keyboardAvoiding contentStyle={styles.container}>
-      <Text style={[styles.title, { color: palette.ink }]}>AI Data Processing Consent</Text>
-      <Text style={[styles.body, { color: palette.mute }]}>
-        Under the DPDP Act 2023, Float asks your permission before analyzing questions with Float.ai. PII is masked before any external model call.
-      </Text>
-      {errorMsg && <Text style={[styles.error, { color: palette.bad }]}>{errorMsg}</Text>}
+      <Card>
+        <Text style={[styles.title, { color: palette.ink }]}>AI Data Processing Consent</Text>
+        <Text style={[styles.body, { color: palette.mute }]}>
+          Under the DPDP Act 2023, Float asks your permission before analyzing questions with Float.ai. PII is masked before any external model call.
+        </Text>
+      </Card>
+      {errorMsg && <Text accessibilityRole="alert" style={[styles.error, { color: palette.bad }]}>{errorMsg}</Text>}
       <Button label="Accept & Enable Assistant" loading={saving} onPress={grant} />
       <Button label="Not now" variant="ghost" onPress={() => router.back()} />
     </Screen>
@@ -48,7 +50,7 @@ export default function ConsentScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, justifyContent: "center", gap: FLOAT_SPACING.md },
+  container: { flexGrow: 1, paddingVertical: FLOAT_SPACING.lg, gap: FLOAT_SPACING.md },
   title: { fontSize: 22, fontWeight: "700", fontFamily: FLOAT_TYPOGRAPHY.displayFamily },
   body: { fontSize: 14, lineHeight: 21, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily },
   error: { fontSize: 13, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily },
