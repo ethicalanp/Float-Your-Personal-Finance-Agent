@@ -2,7 +2,8 @@ param(
   [string]$DeviceId = "emulator-5554",
   [string]$Package = "in.floatfinance.app",
   [int]$Runs = 5,
-  [int]$SwipesPerRun = 5
+  [int]$SwipesPerRun = 5,
+  [int]$MinFrames = 20
 )
 
 $ErrorActionPreference = "Stop"
@@ -15,6 +16,9 @@ for ($i = 1; $i -le $Runs; $i++) {
   $out = adb -s $DeviceId shell am start -W -S "$Package/.MainActivity"
   $totalLine = ($out | Select-String "TotalTime:\s*(\d+)").Matches.Groups[1].Value
   $waitLine = ($out | Select-String "WaitTime:\s*(\d+)").Matches.Groups[1].Value
+  if (-not $totalLine) {
+    throw "ColdRun=${i} did not return TotalTime."
+  }
   $totalMs = [int]$totalLine
   $coldTimes += $totalMs
   Write-Output "ColdRun=${i} TotalTime=${totalMs}ms WaitTime=${waitLine}ms"
@@ -25,9 +29,14 @@ $sortedCold = $coldTimes | Sort-Object
 $coldMedian = $sortedCold[[math]::Floor($sortedCold.Count / 2)]
 Write-Output "COLD_SUMMARY median=${coldMedian}ms min=$($sortedCold[0])ms max=$($sortedCold[-1])ms"
 
-Write-Output "=== Scroll Performance ($Runs runs, $SwipesPerRun swipes each) ==="
+Write-Output "=== Scroll Performance ($Runs runs, $SwipesPerRun swipes each, MinFrames=$MinFrames) ==="
 $jankPcts = @()
 for ($i = 1; $i -le $Runs; $i++) {
+  $focus = adb -s $DeviceId shell dumpsys window | Select-String "mCurrentFocus"
+  if ($focus -and ($focus -notmatch [regex]::Escape($Package))) {
+    throw "Target package '$Package' is not in foreground (mCurrentFocus: $focus). Aborting."
+  }
+
   adb -s $DeviceId shell dumpsys gfxinfo $Package reset | Out-Null
   Start-Sleep -Milliseconds 300
   for ($s = 1; $s -le $SwipesPerRun; $s++) {
@@ -40,7 +49,11 @@ for ($i = 1; $i -le $Runs; $i++) {
   }
   Start-Sleep -Milliseconds 500
   $gfx = adb -s $DeviceId shell dumpsys gfxinfo $Package
-  $frames = ($gfx | Select-String "Total frames rendered:\s*(\d+)").Matches.Groups[1].Value
+  $framesMatch = ($gfx | Select-String "Total frames rendered:\s*(\d+)")
+  $frames = if ($framesMatch) { [int]$framesMatch.Matches.Groups[1].Value } else { 0 }
+  if ($frames -lt $MinFrames) {
+    throw "Perf aborted: ScrollRun=${i} rendered ${frames} frames (< MinFrames=${MinFrames}). Screen is likely not scrollable or not the target screen."
+  }
   $janky = ($gfx | Select-String "Janky frames:\s*(\d+)\s*\(([\d.]+)%\)")
   $jCount = $janky.Matches.Groups[1].Value
   $jPct = [double]$janky.Matches.Groups[2].Value
