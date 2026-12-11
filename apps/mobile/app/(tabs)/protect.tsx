@@ -1,7 +1,6 @@
 import React, { memo, useCallback, useEffect, useState } from "react";
 import { FlatList, Linking, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import * as Haptics from "expo-haptics";
 import { ExternalLink, FileText, Mail, PhoneCall, PlusCircle, Search, Share2, ShieldAlert, ShieldCheck } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type {
@@ -14,6 +13,7 @@ import type {
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { mapApiError } from "@/lib/errors";
+import { hapticError, hapticSelect, hapticSuccess } from "@/lib/haptics";
 import { formatINR } from "@/lib/format";
 import {
   Badge,
@@ -278,7 +278,7 @@ export default function ProtectTabScreen() {
         language: draftLang,
       });
       setActiveDraft(draft);
-      void Haptics.selectionAsync().catch(() => undefined);
+      hapticSelect();
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
     } finally {
@@ -295,9 +295,8 @@ export default function ProtectTabScreen() {
       const res = await getMobileApiClient().protect.checkScam(clean, language);
       setScamResult(res);
       const isRisk = res.analysis.risk_tier === "HIGH" || res.analysis.risk_tier === "CRITICAL";
-      void Haptics.notificationAsync(
-        isRisk ? Haptics.NotificationFeedbackType.Error : Haptics.NotificationFeedbackType.Success
-      ).catch(() => undefined);
+      if (isRisk) hapticError();
+      else hapticSuccess();
     } catch (err) {
       setScamError(mapApiError(err).message);
     } finally {

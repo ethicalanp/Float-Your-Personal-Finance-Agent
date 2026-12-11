@@ -155,10 +155,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         TrustedHostMiddleware,
         allowed_hosts=settings.allowed_hosts_list or ["localhost", "127.0.0.1"],
     )
-    application.add_middleware(
-        ProxyHeadersMiddleware,
-        trusted_hosts=settings.trusted_proxy_hosts_list or ["127.0.0.1"],
-    )
 
     # Global Exception Handlers for Unified Error Format
     @application.exception_handler(AppException)
@@ -283,6 +279,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allowed_ips=settings.admin_allowed_ips,
         )
         setup_admin_panel(application, settings)
+
+    # Mount ProxyHeadersMiddleware last so it runs outermost (before TrustedHost & AdminIPAllowlist)
+    application.add_middleware(
+        ProxyHeadersMiddleware,
+        trusted_hosts=settings.trusted_proxy_hosts_list or ["127.0.0.1"],
+    )
 
     return application
 

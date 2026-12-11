@@ -12,6 +12,7 @@ import {
 } from "@/lib/sms-permissions";
 import { useApp } from "@/context/AppContext";
 import { mapApiError } from "@/lib/errors";
+import { hapticError, hapticSelect } from "@/lib/haptics";
 import { Button, Card, Screen, ScreenHeader, SectionTitle } from "@/components/ui";
 
 export default function SmsConsentScreen() {
@@ -46,11 +47,13 @@ export default function SmsConsentScreen() {
     try {
       const nextState = await requestSmsConsentAndPermissions(isAuthenticated, "v1");
       if (nextState.status === "granted" || (await hasSmsPermission())) {
+        hapticSelect();
         router.replace("/sms-scan");
       } else {
         setBlocked(true);
       }
     } catch (err) {
+      hapticError();
       setErrorSafe(err);
     } finally {
       setBusy(false);

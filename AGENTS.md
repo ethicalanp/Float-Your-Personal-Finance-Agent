@@ -56,7 +56,7 @@ Backend: FastAPI + SQLAlchemy + Alembic + PostgreSQL/pgvector in `apps/api`.
 - Borrow is "indicative readiness" only. If the model is unavailable, say so; never invent a score. No write actions in v1.
 - Fraud guidance always points to official channels (1930, the bank, cybercrime.gov.in).
 ## Skills
-Read only the one that matches the task, and only when the task needs it: docs/skills/rag.md, llm.md, agents.md, mcp.md, data.md, mlops.md. Update the relevant file when a design decision changes.
+Read only the one that matches the task, and only when the task needs it: docs/skills/rag.md, llm.md, agents.md, mcp.md, data.md, mlops.md, deploy.md, hosting-aws.md. Update the relevant file when a design decision changes.
 - Data & DVC: Datasets, raw knowledge (`data/knowledge/**`), eval data, and embeddings are tracked with DVC (`data.md`). Git tracks only `.dvc` pointers and manifests.
 
 

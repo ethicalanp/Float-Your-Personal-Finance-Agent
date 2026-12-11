@@ -65,9 +65,11 @@ describe("docs/testing/mobile-parity.md parity gate", () => {
 
     for (const row of completedRows) {
       const mobilePaths = row.gap.match(/apps\/mobile\/(?:app|components|modules)\/[A-Za-z0-9_./()-]+/g) ?? [];
+      const routePaths = row.gap.match(/apps\/mobile\/app\/[A-Za-z0-9_./()-]+\.tsx/g) ?? [];
       const testPaths = row.gap.match(/apps\/mobile\/tests\/[A-Za-z0-9_.-]+\.tsx?/g) ?? [];
 
       expect(mobilePaths.length).toBeGreaterThan(0);
+      expect(routePaths.length).toBeGreaterThan(0);
       expect(testPaths.length).toBeGreaterThan(0);
 
       for (const rel of [...mobilePaths, ...testPaths]) {

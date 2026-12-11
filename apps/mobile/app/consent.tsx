@@ -5,7 +5,8 @@ import { FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { mapApiError } from "@/lib/errors";
-import { Button, Screen } from "@/components/ui";
+import { hapticError, hapticSuccess } from "@/lib/haptics";
+import { Button, Card, Screen } from "@/components/ui";
 
 export default function ConsentScreen() {
   const router = useRouter();
@@ -25,8 +26,10 @@ export default function ConsentScreen() {
         ai_data_processing_consent: true,
         consent_version: "2026.1",
       });
+      hapticSuccess();
       router.replace("/(tabs)/chat");
     } catch (err) {
+      hapticError();
       setErrorMsg(mapApiError(err).message);
     } finally {
       setSaving(false);
@@ -35,9 +38,11 @@ export default function ConsentScreen() {
 
   return (
     <Screen edges={["top", "bottom"]} keyboardAvoiding contentStyle={styles.container}>
-      <Text style={[styles.title, { color: palette.ink, fontFamily: fontDisplay }]}>{t.consent.title}</Text>
-      <Text style={[styles.body, { color: palette.mute, fontFamily: fontBody }]}>{t.consent.body}</Text>
-      {errorMsg && <Text style={[styles.error, { color: palette.bad }]}>{errorMsg}</Text>}
+      <Card>
+        <Text style={[styles.title, { color: palette.ink, fontFamily: fontDisplay }]}>{t.consent.title}</Text>
+        <Text style={[styles.body, { color: palette.mute, fontFamily: fontBody }]}>{t.consent.body}</Text>
+      </Card>
+      {errorMsg && <Text accessibilityRole="alert" style={[styles.error, { color: palette.bad }]}>{errorMsg}</Text>}
       <Button label={t.consent.acceptCta} loading={saving} onPress={grant} />
       <Button label={t.consent.declineCta} variant="ghost" onPress={() => router.back()} />
     </Screen>
@@ -45,7 +50,7 @@ export default function ConsentScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, justifyContent: "center", gap: FLOAT_SPACING.md },
+  container: { flexGrow: 1, paddingVertical: FLOAT_SPACING.lg, gap: FLOAT_SPACING.md },
   title: { fontSize: 22, fontWeight: "700", fontFamily: FLOAT_TYPOGRAPHY.displayFamily },
   body: { fontSize: 14, lineHeight: 21, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily },
   error: { fontSize: 13, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily },

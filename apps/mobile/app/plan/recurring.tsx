@@ -1,7 +1,6 @@
 import React, { memo, useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
 import { ChevronLeft, Pause, Play, Plus, RefreshCw, Trash2 } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type {
@@ -13,6 +12,8 @@ import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { formatINR } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
+import { runOptimistic } from "@/lib/cache";
+import { hapticSelect, hapticSuccess } from "@/lib/haptics";
 import { Badge, Button, Card, EmptyState, Screen, SectionTitle, Sheet, Skeleton } from "@/components/ui";
 
 const CommitmentRow = memo(function CommitmentRow({
@@ -119,7 +120,7 @@ export default function RecurringScreen() {
         frequency: "monthly",
         due_rule_day: Number.isFinite(day) ? Math.min(31, Math.max(1, day)) : 5,
       });
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      hapticSuccess();
       setName("");
       setAmount("");
       setAddOpen(false);
@@ -133,11 +134,21 @@ export default function RecurringScreen() {
 
   const handleTogglePause = async (c: RecurringCommitmentItem) => {
     try {
-      await getMobileApiClient().recurring.updateCommitment(c.id, {
-        is_active: !c.is_active,
-        expected_version: c.version,
+      await runOptimistic({
+        snapshot: commitments,
+        apply: () => {
+          setCommitments((prev) =>
+            prev.map((item) => (item.id === c.id ? { ...item, is_active: !item.is_active } : item)),
+          );
+          hapticSelect();
+        },
+        rollback: (prev) => setCommitments(prev),
+        commit: () =>
+          getMobileApiClient().recurring.updateCommitment(c.id, {
+            is_active: !c.is_active,
+            expected_version: c.version,
+          }),
       });
-      void Haptics.selectionAsync().catch(() => undefined);
       await loadData(true);
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
