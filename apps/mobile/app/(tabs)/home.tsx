@@ -525,33 +525,7 @@ export default function HomeScreen() {
                 style={[styles.addCashPill, { backgroundColor: palette.ink }]}
               >
                 <Plus size={14} color={palette.card} strokeWidth={2.5} />
-                <Text style={{ color: palette.card, fontSize: 12, fontFamily: fontSemiBold }}>+ Add cash</Text>
-              </Pressable>
-            </View>
-          </Card>
-
-          {!loading && cashFlow && (
-            <>
-              <CashFlowBarsChart series={cashFlow.monthly_breakdown ?? []} hideAmounts={hideAmounts} />
-              <CategoryBreakdownBars categories={cashFlow.top_categories ?? []} hideAmounts={hideAmounts} />
-            </>
-          )}
-
-          <Card>
-            <View style={styles.dueRow}>
-              <SectionTitle>Quick Cash Entry</SectionTitle>
-              <Pressable
-                onPress={() => {
-                  setEditingTx(null);
-                  setCashSheetOpen(true);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Add cash transaction"
-                testID="add-cash-btn"
-                style={[styles.addCashPill, { backgroundColor: palette.ink }]}
-              >
-                <Plus size={14} color={palette.card} strokeWidth={2.5} />
-                <Text style={{ color: palette.card, fontSize: 12, fontFamily: fontSemiBold }}>+ Add cash</Text>
+                <Text style={{ color: palette.card, fontSize: 12, fontFamily: fontSemiBold }}>Add cash</Text>
               </Pressable>
             </View>
           </Card>
