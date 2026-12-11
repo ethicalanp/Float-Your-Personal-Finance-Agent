@@ -10,10 +10,13 @@ from __future__ import annotations
 
 import os
 import random
+import re
 from collections.abc import Callable
 from typing import Any, Literal, TypeVar
 
 from app.ai.security.masking import mask_pii
+
+_TRACE_AMOUNT_RE = re.compile(r"(?:₹|Rs\.?|INR)\s*[\d,]+(?:\.\d+)?", re.IGNORECASE)
 
 F = TypeVar("F", bound=Callable[..., Any])
 RunType = Literal["tool", "chain", "llm", "retriever", "embedding", "prompt", "parser"]
@@ -42,9 +45,10 @@ def should_emit_langsmith_trace(*, sample_seed: float | None = None) -> bool:
 
 
 def sanitize_trace_payload(payload: Any) -> Any:
-    """Mask PII recursively before any payload can be sent to LangSmith."""
+    """Mask PII and currency amounts recursively before any payload can be sent to LangSmith."""
     if isinstance(payload, str):
-        return mask_pii(payload)
+        masked = mask_pii(payload)
+        return _TRACE_AMOUNT_RE.sub("[AMOUNT]", masked)
     if isinstance(payload, dict):
         return {k: sanitize_trace_payload(v) for k, v in payload.items()}
     if isinstance(payload, list):
