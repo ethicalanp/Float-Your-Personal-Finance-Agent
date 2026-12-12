@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import sys
 import time
 import uuid
@@ -16,6 +17,7 @@ from app.core.pii import PIIRedactionFilter, redact_pii, redact_value
 
 # Context variable to make request_id accessible throughout the request lifecycle
 request_id_ctx_var: ContextVar[str] = ContextVar("request_id", default="")
+VALID_REQUEST_ID_REGEX = re.compile(r"^[a-zA-Z0-9_\-]{1,64}$")
 
 MAX_STATEMENT_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
 MAX_UPLOAD_ERROR_MESSAGE = "Statement content exceeds maximum allowed size of 10 MB."
@@ -166,8 +168,12 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
     """Middleware to assign request_id and emit structured access logs."""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        # Honor incoming X-Request-ID or generate a new UUID
-        req_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        # Validate and bound incoming X-Request-ID to prevent header injection or log bloat
+        incoming_id = request.headers.get("X-Request-ID", "").strip()
+        if incoming_id and VALID_REQUEST_ID_REGEX.match(incoming_id):
+            req_id = incoming_id
+        else:
+            req_id = str(uuid.uuid4())
         token = request_id_ctx_var.set(req_id)
         request.state.request_id = req_id
 

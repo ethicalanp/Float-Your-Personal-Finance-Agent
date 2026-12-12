@@ -3,6 +3,7 @@ import traceback
 import zlib
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -24,6 +25,20 @@ from app.core.middleware import (
     StatementUploadLimitMiddleware,
     setup_json_logging,
 )
+
+
+def sanitize_validation_errors(errors: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Strip raw user inputs from validation error details to prevent echoing passwords/secrets."""
+    sanitized: list[dict[str, Any]] = []
+    for err in errors:
+        clean_err = dict(err)
+        clean_err.pop("input", None)
+        if "ctx" in clean_err and isinstance(clean_err["ctx"], dict):
+            clean_ctx = dict(clean_err["ctx"])
+            clean_ctx.pop("input", None)
+            clean_err["ctx"] = clean_ctx
+        sanitized.append(clean_err)
+    return sanitized
 
 
 @asynccontextmanager
@@ -181,7 +196,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             content=format_error_response(
                 code="VALIDATION_ERROR",
                 message="Request payload validation failed",
-                details=list(exc.errors()),
+                details=sanitize_validation_errors(list(exc.errors())),
                 request_id=req_id,
             ),
         )
