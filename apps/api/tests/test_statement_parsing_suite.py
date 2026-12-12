@@ -230,3 +230,152 @@ def test_50k_row_parse_performance() -> None:
     assert elapsed < max(60.0, elapsed_5k * 20.0), (
         f"50k-row parse took {elapsed:.2f}s (5k baseline={elapsed_5k:.2f}s)"
     )
+
+
+def test_upload_pdf_statement_endpoint(client: TestClient) -> None:
+    import base64
+
+    headers = _register_and_consent(client, "pdf_upload")
+    acc = client.post(
+        "/api/v1/plan/accounts",
+        headers=headers,
+        json={
+            "name": "Federal",
+            "institution_name": "Federal Bank",
+            "account_type": "savings",
+            "account_number_mask": "****3333",
+        },
+    ).json()
+
+    pdf_bytes = _build_synthetic_pdf(
+        ["BT (01/11/2026 UPI-NETFLIX-AUTOPAY 649.00 DR) Tj (02/11/2026 SALARY-CREDIT 90,000.00 CR) Tj ET"]
+    )
+    b64_pdf = base64.b64encode(pdf_bytes).decode("ascii")
+
+    r_ok = client.post(
+        "/api/v1/plan/upload-statement",
+        headers=headers,
+        json={"account_id": acc["id"], "format": "pdf", "content": b64_pdf},
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["imported_count"] == 2
+
+    r_bad = client.post(
+        "/api/v1/plan/upload-statement",
+        headers=headers,
+        json={"account_id": acc["id"], "format": "pdf", "content": "not-valid-base64!!!"},
+    )
+    assert r_bad.status_code == 400
+
+    # XLSX returns 415
+    r_xlsx = client.post(
+        "/api/v1/plan/upload-statement",
+        headers=headers,
+        json={"account_id": acc["id"], "format": "xlsx", "content": "dummy"},
+    )
+    assert r_xlsx.status_code == 415
+
+
+def test_pdf_safety_limits_and_malformed_cases() -> None:
+    # Normal & malformed PDF
+    with pytest.raises(StatementParseError, match="Invalid PDF file header"):
+        parse_pdf_statement(b"NOTPDF", "acc-1")
+    with pytest.raises(StatementParseError, match="Invalid or corrupted PDF"):
+        parse_pdf_statement(b"%PDF-1.4\ngarbage-corrupted-no-xref", "acc-1")
+
+    # Huge (> max_bytes)
+    with pytest.raises(StatementParseError, match="exceeds maximum allowed"):
+        parse_pdf_statement(b"%PDF-1.4\n" + b"0" * 100, "acc-1", max_bytes=50)
+
+    # Page cap via pypdf
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for _ in range(4):
+        writer.add_blank_page(width=200, height=200)
+    buf = __import__("io").BytesIO()
+    writer.write(buf)
+    with pytest.raises(StatementParseError, match="page count"):
+        parse_pdf_statement(buf.getvalue(), "acc-1", max_pages=2)
+
+    # Decompression bomb guard in fallback stream
+    bomb_stream = zlib.compress(b"BT (" + b"A" * 5000 + b") Tj ET")
+    bomb_pdf = b"%PDF-1.4\n1 0 obj << /Length 10 >>\nstream\n" + bomb_stream + b"\nendstream\nendobj\n%%EOF\n"
+    from app.services import statement_parser as sp
+
+    orig_stream_cap = sp.MAX_PDF_STREAM_BYTES
+    sp.MAX_PDF_STREAM_BYTES = 100
+    try:
+        with pytest.raises(StatementParseError, match="decompression limit"):
+            parse_pdf_statement(bomb_pdf, "acc-1")
+    finally:
+        sp.MAX_PDF_STREAM_BYTES = orig_stream_cap
+
+
+def test_multipart_upload_statement_file_endpoint(client: TestClient) -> None:
+    headers = _register_and_consent(client, "multipart_up")
+    acc = client.post(
+        "/api/v1/plan/accounts",
+        headers=headers,
+        json={
+            "name": "SBI",
+            "institution_name": "SBI",
+            "account_type": "savings",
+            "account_number_mask": "****4444",
+        },
+    ).json()
+
+    # Valid CSV multipart
+    csv_bytes = b"Date,Description,Amount,Type\n2026-11-05,Tea Stall,30,debit\n"
+    r_csv = client.post(
+        "/api/v1/plan/upload-statement/file",
+        headers=headers,
+        data={"account_id": acc["id"], "format": "csv"},
+        files={"file": ("stmt.csv", csv_bytes, "text/csv")},
+    )
+    assert r_csv.status_code == 200
+    assert r_csv.json()["imported_count"] == 1
+
+    # Valid PDF multipart
+    pdf_bytes = _build_synthetic_pdf(["BT (06/11/2026 UPI-METRO 55.00 DR) Tj ET"])
+    r_pdf = client.post(
+        "/api/v1/plan/upload-statement/file",
+        headers=headers,
+        data={"account_id": acc["id"], "format": "pdf"},
+        files={"file": ("stmt.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert r_pdf.status_code == 200
+    assert r_pdf.json()["imported_count"] == 1
+
+    # XLSX magic bytes -> 415
+    r_xlsx = client.post(
+        "/api/v1/plan/upload-statement/file",
+        headers=headers,
+        data={"account_id": acc["id"]},
+        files={
+            "file": (
+                "stmt.xlsx",
+                b"PK\x03\x04dummy",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+    assert r_xlsx.status_code == 415
+
+    # Executable MZ -> 415
+    r_exe = client.post(
+        "/api/v1/plan/upload-statement/file",
+        headers=headers,
+        data={"account_id": acc["id"]},
+        files={"file": ("evil.csv", b"MZ\x90\x00evil", "text/csv")},
+    )
+    assert r_exe.status_code == 415
+
+    # Oversized > 10MB -> 413
+    r_big = client.post(
+        "/api/v1/plan/upload-statement/file",
+        headers=headers,
+        data={"account_id": acc["id"]},
+        files={"file": ("huge.csv", b"a" * (10 * 1024 * 1024 + 10), "text/csv")},
+    )
+    assert r_big.status_code == 413

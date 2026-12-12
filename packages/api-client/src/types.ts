@@ -169,7 +169,7 @@ export interface CreateAccountRequest {
 
 export interface UploadStatementRequest {
   account_id: string;
-  format?: "csv" | "sms";
+  format?: "csv" | "sms" | "pdf";
   content: string;
 }
 
@@ -197,7 +197,8 @@ export interface MonthlyBreakdown {
   month: string;
   inflow: number;
   outflow: number;
-  net: number;
+  net_savings: number;
+  savings_rate_pct?: number;
 }
 
 export interface CashFlowSummary {
@@ -207,8 +208,84 @@ export interface CashFlowSummary {
   total_outflow: number;
   net_savings: number;
   savings_rate?: number;
-  monthly_breakdown: MonthlyBreakdown[];
-  top_categories: CategorySpending[];
+  monthly_breakdown?: MonthlyBreakdown[];
+  top_categories?: CategorySpending[];
+}
+
+export type BucketType = "needs" | "wants" | "savings" | "income";
+export type PaymentMode = "cash" | "upi" | "card" | "other";
+
+export interface TransactionRecord {
+  id: string;
+  account_id: string;
+  user_id?: string;
+  date: string;
+  amount: number;
+  transaction_type: "debit" | "credit" | string;
+  category: string;
+  bucket?: BucketType | string;
+  description: string;
+  description_cleaned?: string;
+  merchant?: string | null;
+  channel?: PaymentMode | string | null;
+  is_recurring?: boolean;
+  source?: string;
+}
+
+export interface CreateManualTransactionRequest {
+  account_id: string;
+  amount: number;
+  transaction_type: "debit" | "credit";
+  description: string;
+  category?: string;
+  transaction_date?: string;
+  payment_mode?: PaymentMode;
+  merchant?: string;
+  always_for_merchant?: boolean;
+  client_request_id?: string;
+}
+
+export interface UpdateTransactionRequest {
+  amount?: number;
+  transaction_type?: "debit" | "credit";
+  description?: string;
+  category?: string;
+  transaction_date?: string;
+  payment_mode?: PaymentMode;
+  merchant?: string;
+  always_for_merchant?: boolean;
+}
+
+export interface CategoryTaxonomyItem {
+  id: string | null;
+  name: string;
+  bucket: BucketType;
+  is_custom: boolean;
+  is_archived: boolean;
+}
+
+export interface CategoriesListResponse {
+  categories: CategoryTaxonomyItem[];
+  recent: string[];
+}
+
+export interface CreateCategoryRequest {
+  name: string;
+  bucket: BucketType;
+}
+
+export interface UpdateCategoryRequest {
+  name?: string;
+  bucket?: BucketType;
+  is_archived?: boolean;
+}
+
+export interface MerchantCategoryRule {
+  id: string;
+  merchant_key: string;
+  merchant_display: string;
+  category: string;
+  created_at: string;
 }
 
 // --- Protect Types ---
@@ -217,27 +294,50 @@ export interface ScamCheckRequest {
   language_hint?: "en" | "ml" | "manglish";
 }
 
+export interface ScamIndicator {
+  category: string;
+  weight: number;
+  matched_patterns: string[];
+  explanation: string;
+}
+
 export interface ScamAnalysis {
   is_scam: boolean;
-  risk_tier: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  risk_tier: "SAFE" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | string;
   risk_score: number;
-  reasons: string[];
-  recommendations: string[];
-  detected_patterns: string[];
+  summary?: string;
+  reasons?: string[];
+  detected_indicators?: ScamIndicator[];
+  recommendations?: string[];
+  detected_patterns?: string[];
   helpline_contact?: string;
 }
 
 export interface ScamCheckResponse {
-  status: string;
+  status?: string;
+  check_id?: string;
   analysis: ScamAnalysis;
 }
 
+export interface RecoveryChecklistStep {
+  step: string;
+  title: string;
+  status: "pending" | "completed" | string;
+  completed_at?: string | null;
+}
+
 export interface RecoveryCaseCreateRequest {
-  scam_type: string;
+  scam_type: "phishing" | "upi_fraud" | "card_fraud" | "loan_app" | "other" | string;
   amount_lost?: number;
+  incident_date?: string;
   platform?: string;
-  incident_summary: string;
+  channel?: string;
   bank_name?: string;
+  transaction_reference?: string;
+  beneficiary_vpa_or_account?: string;
+  notes?: string;
+  reminders_enabled?: boolean;
+  incident_summary: string;
 }
 
 export interface RecoveryCaseResponse {
@@ -245,22 +345,80 @@ export interface RecoveryCaseResponse {
   user_id: string;
   scam_type: string;
   amount_lost?: number;
+  incident_date?: string;
   platform?: string;
+  channel?: string;
+  bank_name?: string | null;
+  transaction_reference?: string | null;
+  beneficiary_masked?: string | null;
+  ncrp_ack_number?: string | null;
+  bank_complaint_ref?: string | null;
+  fir_number?: string | null;
+  notes_masked?: string | null;
+  reminders_enabled?: boolean;
   status: "reported" | "in_progress" | "resolved" | string;
-  incident_summary: string;
+  incident_summary?: string;
+  incident_summary_masked?: string;
   created_at: string;
-  checklist?: Array<{
-    step: number;
-    title: string;
-    description: string;
-    completed: boolean;
-    priority: "CRITICAL" | "HIGH" | "MEDIUM";
-  }>;
+  updated_at?: string;
+  checklist?: RecoveryChecklistStep[];
+  next_step?: { step: string; title: string } | null;
+  progress?: { completed: number; total: number };
+  verified_bank_contact?: {
+    institution: string;
+    toll_free_number?: string;
+    fraud_reporting_email?: string | null;
+    website?: string;
+    source_url?: string;
+    last_verified_at?: string;
+    fallback_notice?: string;
+    matched?: boolean;
+  };
 }
 
 export interface RecoveryCaseUpdateRequest {
   status?: "reported" | "in_progress" | "resolved";
+  completed_step?: string;
+  uncomplete_step?: string;
+  ncrp_ack_number?: string;
+  bank_complaint_ref?: string;
+  fir_number?: string;
   notes?: string;
+  reminders_enabled?: boolean;
+}
+
+export interface GenerateCaseDraftRequest {
+  draft_kind: "bank_email" | "portal_sheet" | "police_letter" | "beneficiary_freeze";
+  language?: "en" | "ml" | "manglish";
+  victim_name?: string;
+  account_number_mask?: string;
+}
+
+export interface RecoveryDraftResponse {
+  draft_kind: string;
+  language: string;
+  needs_review: boolean;
+  subject: string;
+  body: string;
+  recipient_email: string | null;
+  verified_contact: Record<string, unknown>;
+  portal_url: string;
+  helpline: string;
+  mailto_url: string;
+  mailto_truncated: boolean;
+  missing_fields: string[];
+  generated_at: string;
+}
+
+export interface RecoveryReminderItem {
+  id: string;
+  case_id: string;
+  milestone_key: "24h" | "3d" | "7d" | string;
+  scheduled_for: string;
+  sent_at: string | null;
+  is_read: boolean;
+  title: string;
+  body: string;
 }
 
 export interface VerifiedContact {
@@ -275,16 +433,40 @@ export interface VerifiedContact {
 }
 
 // --- Borrow Types ---
+export interface BorrowFactorItem {
+  feature: string;
+  label: string;
+  value: number | null;
+  impact: number;
+  direction: string;
+  description: string;
+}
+
+export interface BorrowRecommendationItem {
+  category: string;
+  title: string;
+  action: string;
+}
+
 export interface BorrowAssessResponse {
-  assessment_id: string;
+  id?: string;
+  assessment_id?: string;
+  mode?: string;
+  model_version?: string;
+  feature_version?: string;
+  default_probability?: number;
   readiness_band: "Tier 1 - Strong" | "Tier 2 - Moderate" | "Tier 3 - Building" | string;
   readiness_score?: number;
-  summary: string;
-  positive_factors: string[];
-  areas_for_improvement: string[];
-  recommended_actions: string[];
+  summary?: string;
+  top_factors?: BorrowFactorItem[];
+  positive_factors: Array<BorrowFactorItem | string>;
+  negative_factors?: Array<BorrowFactorItem | string>;
+  recommendations?: BorrowRecommendationItem[];
+  areas_for_improvement?: string[];
+  recommended_actions?: string[];
   legal_disclaimer: string;
-  assessed_at: string;
+  assessed_at?: string;
+  created_at?: string;
 }
 
 // --- Assistant & RAG Types ---
@@ -873,6 +1055,49 @@ export interface SavedSipScenarioItem {
   params: Record<string, unknown>;
   projected_corpus_paise: number;
   created_at: string;
+}
+
+export interface SmsConfigResponse {
+  parser_version: string;
+  sender_allowlist: string[];
+}
+
+export interface SmsConsentResponse {
+  consent_type: string;
+  granted: boolean;
+  consent_version: string;
+  granted_at?: string | null;
+  revoked_at?: string | null;
+}
+
+export interface SmsTransactionIn {
+  dedupe_key?: string;
+  bank_name: string;
+  account_last4: string;
+  amount_paise: number;
+  direction: "debit" | "credit";
+  transaction_at: string;
+  counterparty: string;
+  channel: "UPI" | "card" | "NEFT" | "IMPS" | "ATM" | "EMI-ECS" | "other";
+  reference_id?: string | null;
+  status: "posted" | "failed" | "declined" | "reversal" | "refund";
+  category?: string;
+  reported_balance_paise?: number | null;
+  confidence_score?: number;
+  parser_version?: string;
+}
+
+export interface SmsBatchIngestResponse {
+  total_received: number;
+  imported_count: number;
+  duplicates_skipped: number;
+  accounts_matched_or_created: number;
+  recurring_matched: number;
+}
+
+export interface SmsPurgeResponse {
+  deleted_transactions: number;
+  deleted_imports: number;
 }
 
 export interface NotificationItemResponse {

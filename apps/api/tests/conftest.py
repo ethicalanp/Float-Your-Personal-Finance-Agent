@@ -33,10 +33,11 @@ from app.models.budget import BudgetPlan
 from app.models.conversations import Conversation, Message
 from app.models.goals import EmergencyFundConfig, Goal
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
-from app.models.plan import Account, Transaction, TransactionImport
+from app.models.plan import Account, MerchantCategoryRule, Transaction, TransactionImport, UserCategory
 from app.models.protect import (
     AuditTrail,
     RecoveryCase,
+    RecoveryReminder,
     ScamCheckLog,
     ScamSample,
     VerifiedContact,
@@ -70,11 +71,14 @@ APP_TABLES = [
     Account.__table__,
     TransactionImport.__table__,
     Transaction.__table__,
+    UserCategory.__table__,
+    MerchantCategoryRule.__table__,
     ScamCheckLog.__table__,
     RecoveryCase.__table__,
     VerifiedContact.__table__,
     ScamSample.__table__,
     AuditTrail.__table__,
+    RecoveryReminder.__table__,
     RecurringCommitment.__table__,
     RecurringOccurrence.__table__,
     RecurringNotification.__table__,
@@ -203,10 +207,12 @@ def force_test_environment_and_fake_ai(request: pytest.FixtureRequest) -> Genera
     old_env = os.environ.get("PFA_APP_ENV")
     os.environ["PFA_APP_ENV"] = "test"
     from app.core.config import get_settings
+    from app.core.rate_limit import rate_limiter
     from app.services.auth_lockout import lockout_tracker
 
     get_settings.cache_clear()
     lockout_tracker.reset()
+    rate_limiter.reset()
 
     if not is_real:
         fake_embedder = FakeEmbedder()

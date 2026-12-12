@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { FloatApiClient } from "@float/api-client";
 import { resolveApiBaseUrl } from "./security";
@@ -6,11 +7,63 @@ import { resolveApiBaseUrl } from "./security";
 const ACCESS_TOKEN_KEY = "float_access_token";
 const REFRESH_TOKEN_KEY = "float_refresh_token";
 
+export interface UpdateRequiredInfo {
+  updateUrl: string;
+  minSupportedVersion?: string;
+  latestVersion?: string;
+}
+
+export interface ClientVersionConfig {
+  min_supported_version: string;
+  latest_version: string;
+  update_url: string;
+}
+
 let refreshPromise: Promise<string | null> | null = null;
 let sessionExpiredHandler: (() => void) | null = null;
+let updateRequiredHandler: ((info: UpdateRequiredInfo) => void) | null = null;
 
 export function setSessionExpiredHandler(fn: () => void): void {
   sessionExpiredHandler = fn;
+}
+
+export function setUpdateRequiredHandler(fn: (info: UpdateRequiredInfo) => void): void {
+  updateRequiredHandler = fn;
+}
+
+export function getAppVersion(): string {
+  return Constants.expoConfig?.version || "1.0.0";
+}
+
+export function isVersionBelow(current: string, minimum: string): boolean {
+  const parse = (v: string) =>
+    v
+      .split(".")
+      .slice(0, 3)
+      .map((n) => Number.parseInt(n.replace(/\D.*$/, ""), 10) || 0);
+  const a = parse(current);
+  const b = parse(minimum);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] ?? 0) < (b[i] ?? 0)) return true;
+    if ((a[i] ?? 0) > (b[i] ?? 0)) return false;
+  }
+  return false;
+}
+
+export async function fetchClientConfig(): Promise<ClientVersionConfig | null> {
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/meta/client-config`, {
+      headers: { "X-Float-App-Version": getAppVersion() },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data && typeof data.min_supported_version === "string" && typeof data.update_url === "string") {
+      return data as ClientVersionConfig;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function getApiBaseUrl(): string {
@@ -81,6 +134,9 @@ export async function mobileFetch(input: RequestInfo | URL, init?: RequestInit):
     if (token && !headers.has("Authorization")) {
       headers.set("Authorization", `Bearer ${token}`);
     }
+    if (!headers.has("X-Float-App-Version")) {
+      headers.set("X-Float-App-Version", getAppVersion());
+    }
     return { ...reqInit, headers };
   };
 
@@ -99,6 +155,17 @@ export async function mobileFetch(input: RequestInfo | URL, init?: RequestInit):
         } else {
           sessionExpiredHandler?.();
         }
+      }
+
+      if (res.status === 426) {
+        const clone = res.clone();
+        const body = await clone.json().catch(() => null);
+        const cfg = await fetchClientConfig();
+        updateRequiredHandler?.({
+          updateUrl: body?.error?.update_url || cfg?.update_url || "https://float.money/download",
+          minSupportedVersion: cfg?.min_supported_version,
+          latestVersion: cfg?.latest_version,
+        });
       }
 
       if (isSafeGet && [502, 503, 504].includes(res.status) && attempt < maxRetries) {

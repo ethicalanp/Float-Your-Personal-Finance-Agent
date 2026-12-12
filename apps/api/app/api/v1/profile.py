@@ -13,8 +13,8 @@ from app.core.errors import ConflictException, ValidationException
 from app.models.borrow import BorrowAssessment
 from app.models.conversations import Conversation, Message
 from app.models.enums import AuthAuditEventType, AuthProvider, ConsentType
-from app.models.plan import Account, Transaction
-from app.models.protect import AuditTrail, ScamCheckLog
+from app.models.plan import Account, MerchantCategoryRule, Transaction, TransactionImport, UserCategory
+from app.models.protect import AuditTrail, RecoveryCase, RecoveryReminder, ScamCheckLog
 from app.models.recurring import RecurringCommitment
 from app.models.subscriptions_networth import (
     NetWorthItem,
@@ -199,6 +199,10 @@ async def export_my_data(
     )
     borrow = (await db.execute(select(BorrowAssessment).where(BorrowAssessment.user_id == user.id))).scalars().all()
     scam_logs = (await db.execute(select(ScamCheckLog).where(ScamCheckLog.user_id == user.id))).scalars().all()
+    recovery_cases = (await db.execute(select(RecoveryCase).where(RecoveryCase.user_id == user.id))).scalars().all()
+    recovery_reminders = (
+        (await db.execute(select(RecoveryReminder).where(RecoveryReminder.user_id == user.id))).scalars().all()
+    )
     conversations = (await db.execute(select(Conversation).where(Conversation.user_id == user.id))).scalars().all()
     conv_ids = [c.id for c in conversations]
     messages = (
@@ -209,6 +213,12 @@ async def export_my_data(
     nw_items = (await db.execute(select(NetWorthItem).where(NetWorthItem.user_id == user.id))).scalars().all()
     nw_snapshots = (
         (await db.execute(select(NetWorthSnapshot).where(NetWorthSnapshot.user_id == user.id))).scalars().all()
+    )
+    user_categories = (await db.execute(select(UserCategory).where(UserCategory.user_id == user.id))).scalars().all()
+    merchant_rules = (
+        (await db.execute(select(MerchantCategoryRule).where(MerchantCategoryRule.user_id == user.id)))
+        .scalars()
+        .all()
     )
 
     db.add(
@@ -272,9 +282,28 @@ async def export_my_data(
                 "amount": str(t.amount),
                 "transaction_type": t.transaction_type.value,
                 "category": t.category,
+                "source": t.source.value,
+                "channel": t.channel,
                 "transaction_date": t.transaction_date.isoformat(),
             }
             for t in transactions
+        ],
+        "user_categories": [
+            {
+                "id": str(uc.id),
+                "name": uc.name,
+                "bucket": uc.bucket,
+                "is_archived": uc.is_archived,
+            }
+            for uc in user_categories
+        ],
+        "merchant_category_rules": [
+            {
+                "id": str(mr.id),
+                "merchant_display": mr.merchant_display,
+                "category": mr.category,
+            }
+            for mr in merchant_rules
         ],
         "recurring_commitments": [
             {"id": str(r.id), "name": r.name, "is_active": r.is_active} for r in recurring
@@ -323,6 +352,31 @@ async def export_my_data(
             }
             for s in nw_snapshots
         ],
+        "recovery_cases": [
+            {
+                "id": str(rc.id),
+                "scam_type": rc.scam_type,
+                "amount_lost": float(rc.amount_lost),
+                "channel": rc.channel,
+                "bank_name": rc.bank_name,
+                "status": rc.status.value,
+                "ncrp_ack_number": rc.ncrp_ack_number,
+                "bank_complaint_ref": rc.bank_complaint_ref,
+                "fir_number": rc.fir_number,
+                "created_at": rc.created_at.isoformat(),
+            }
+            for rc in recovery_cases
+        ],
+        "recovery_reminders": [
+            {
+                "id": str(rr.id),
+                "case_id": str(rr.case_id),
+                "milestone_key": rr.milestone_key,
+                "scheduled_for": rr.scheduled_for.isoformat(),
+                "sent_at": rr.sent_at.isoformat() if rr.sent_at else None,
+            }
+            for rr in recovery_reminders
+        ],
     }
 
 
@@ -353,10 +407,18 @@ async def request_account_deletion(
         await db.execute(delete(Message).where(Message.conversation_id.in_(conv_ids)))
         await db.execute(delete(Conversation).where(Conversation.id.in_(conv_ids)))
 
-    # 2b. Purge sensitive net worth & subscription leak decisions
+    # 2b. Purge sensitive net worth, subscription leak decisions & SMS-sourced transactions
+    await db.execute(delete(Transaction).where(Transaction.user_id == user.id, Transaction.source == "sms"))
+    await db.execute(
+        delete(TransactionImport).where(TransactionImport.user_id == user.id, TransactionImport.source == "sms")
+    )
     await db.execute(delete(NetWorthSnapshot).where(NetWorthSnapshot.user_id == user.id))
     await db.execute(delete(NetWorthItem).where(NetWorthItem.user_id == user.id))
     await db.execute(delete(SubscriptionLeakDecision).where(SubscriptionLeakDecision.user_id == user.id))
+    await db.execute(delete(RecoveryReminder).where(RecoveryReminder.user_id == user.id))
+    await db.execute(delete(RecoveryCase).where(RecoveryCase.user_id == user.id))
+    await db.execute(delete(MerchantCategoryRule).where(MerchantCategoryRule.user_id == user.id))
+    await db.execute(delete(UserCategory).where(UserCategory.user_id == user.id))
 
     # 3. Anonymize audit identifiers
     await db.execute(

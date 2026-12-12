@@ -49,7 +49,14 @@ export function Skeleton({ height = 20, width = "100%", style, testID }: Skeleto
       testID={testID}
       style={[
         styles.bar,
-        { height, width, backgroundColor: palette.soft, opacity: pulse },
+        {
+          height,
+          width,
+          backgroundColor: palette.cardSoft,
+          borderWidth: 1,
+          borderColor: palette.cardLine,
+          opacity: pulse,
+        },
         style,
       ]}
     />

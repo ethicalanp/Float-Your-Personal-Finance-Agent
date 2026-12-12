@@ -26,10 +26,10 @@ set PFA_APP_ENV=test
 set PFA_DATABASE_URL=postgresql+psycopg://float:float_dev_password_change_me@localhost:5432/float_ci
 
 set PYTHON_CMD=python
-if defined VIRTUAL_ENV (
+if exist "%~dp0..\venv\Scripts\python.exe" (
+    set PYTHON_CMD="%~dp0..\venv\Scripts\python.exe"
+) else if defined VIRTUAL_ENV (
     if exist "%VIRTUAL_ENV%\Scripts\python.exe" set PYTHON_CMD="%VIRTUAL_ENV%\Scripts\python.exe"
-) else (
-    if exist "%~dp0..\venv\Scripts\python.exe" set PYTHON_CMD="%~dp0..\venv\Scripts\python.exe"
 )
 
 echo [Step 1/5] python -m ruff check .

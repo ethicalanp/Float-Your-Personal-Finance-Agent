@@ -174,8 +174,33 @@ test.describe("Profile, Settings & App-wide Bug Sweep E2E", () => {
     await page.route("**/api/auth/sessions", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ sessions: [] }) })
     );
+    await page.route("**/api/backend/api/v1/protect/recovery-cases*", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) })
+    );
+    await page.route("**/api/backend/api/v1/protect/recovery-reminders*", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) })
+    );
+    await page.route("**/api/backend/api/v1/protect/verified-contacts*", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) })
+    );
     await page.route("**/api/backend/**", (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ accounts: [], transactions: [], commitments: [], alerts: [], contacts: [], cases: [] }) })
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          accounts: [],
+          transactions: [],
+          commitments: [],
+          alerts: [],
+          contacts: [],
+          cases: [],
+          categories: [],
+          recent: [],
+          monthly_breakdown: [],
+          top_categories: [],
+          factors: [],
+        }),
+      })
     );
 
     const consoleErrors: string[] = [];

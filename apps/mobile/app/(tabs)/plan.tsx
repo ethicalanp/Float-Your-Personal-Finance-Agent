@@ -1,110 +1,93 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import {
-  Calculator,
-  CalendarClock,
-  PiggyBank,
-  Repeat,
-  Target,
-  TrendingUp,
-  Upload,
-} from "lucide-react-native";
+import * as Haptics from "expo-haptics";
+import { Calculator, CalendarClock, PiggyBank, Target, TrendingUp } from "lucide-react-native";
 import { FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
+import type { CashFlowSummary } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { formatINR } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
-import {
-  Button,
-  Card,
-  EmptyState,
-  ListRow,
-  Screen,
-  ScreenHeader,
-  SectionTitle,
-  Skeleton,
-} from "@/components/ui";
+import { CashFlowBarsChart, CategoryBreakdownBars } from "@/components/CompactCharts";
+import { StatementUploadCard } from "@/components/StatementUploadCard";
+import { Button, Card, EmptyState, ListRow, Screen, ScreenHeader, SectionTitle, Sheet, Skeleton } from "@/components/ui";
 
-const PLAN_ROUTES = [
+const PLAN_MODULES = [
   {
     key: "budget",
-    route: "/plan/budget" as const,
+    route: "/plan/budget",
     title: "Monthly Budget",
-    description: "INR income, 50/30/20 touch sliders & plan vs actual.",
+    description: "50/30/20 allocation, category buckets & merchant rules.",
     Icon: PiggyBank,
   },
   {
     key: "recurring",
-    route: "/plan/recurring" as const,
+    route: "/plan/recurring",
     title: "Recurring & Bills",
-    description: "Due-soon strip, commitments, match tags & inbox.",
+    description: "Commitments, upcoming reminders & statement matching.",
     Icon: CalendarClock,
   },
   {
     key: "goals",
-    route: "/plan/goals" as const,
-    title: "Goals & Emergency Fund",
-    description: "Target rings, priorities & 6-month runway.",
+    route: "/plan/goals",
+    title: "Goals & Emergency",
+    description: "Target milestones and 6-month runway progress.",
     Icon: Target,
   },
   {
-    key: "subscriptions",
-    route: "/plan/subscriptions" as const,
-    title: "Subscription Leaks",
-    description: "Spot recurring leaks and decide what to keep.",
-    Icon: Repeat,
-  },
-  {
     key: "networth",
-    route: "/plan/net-worth" as const,
-    title: "Net Worth & Snapshots",
-    description: "Assets, liabilities, trend chart & stale checks.",
+    route: "/plan/networth",
+    title: "Subscriptions & Net Worth",
+    description: "Assets, liabilities, snapshots & subscription leak audit.",
     Icon: TrendingUp,
   },
   {
     key: "calculators",
-    route: "/plan/calculators" as const,
-    title: "Calculators",
-    description: "SIP forward/reverse, insurance gap & tax regimes.",
+    route: "/plan/calculators",
+    title: "SIP, Insurance & Tax Calculators",
+    description: "Step-up/reverse SIP chart, insurance gap & tax regime compare.",
     Icon: Calculator,
   },
-  {
-    key: "upload",
-    route: "/plan/upload" as const,
-    title: "Import Statement",
-    description: "Upload CSV statements up to 10 MB with dedup.",
-    Icon: Upload,
-  },
-];
+] as const;
 
 export default function PlanTabScreen() {
   const router = useRouter();
-  const { palette, hideAmounts } = useApp();
+  const { palette, hideAmounts, t } = useApp();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [incomePaise, setIncomePaise] = useState<number | null>(null);
-  const [dueCount, setDueCount] = useState(0);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [cashFlow, setCashFlow] = useState<CashFlowSummary | null>(null);
+  const [bucketCats, setBucketCats] = useState<{ category: string; total_amount: number; count: number }[]>([]);
+  const [notifOpen, setNotifOpen] = useState(false);
 
-  const loadSummary = useCallback(async (isRefresh = false) => {
+  const loadPlan = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setErrorMsg(null);
     try {
       const api = getMobileApiClient();
-      const [budgetRes, remRes, notifs] = await Promise.all([
-        api.plan.getBudget().catch((e) => {
-          setErrorMsg(mapApiError(e).message);
-          return null;
-        }),
-        api.recurring.getReminders().catch(() => null),
-        api.recurring.listNotifications().catch(() => []),
+      const [res, flow] = await Promise.all([
+        api.plan.getBudget(),
+        api.plan.getCashFlow().catch(() => null),
       ]);
-      setIncomePaise(budgetRes?.plan?.monthly_income_paise ?? null);
-      setDueCount(remRes?.due_soon?.length ?? 0);
-      setUnreadCount(Array.isArray(notifs) ? notifs.filter((n) => !n.is_read).length : 0);
+      setIncomePaise(res?.plan?.monthly_income_paise ?? null);
+      setCashFlow(flow);
+      if (res?.actuals) {
+        const needs = (res.actuals.actual_needs_paise ?? 0) / 100;
+        const wants = (res.actuals.actual_wants_paise ?? 0) / 100;
+        const savings = (res.actuals.actual_savings_paise ?? 0) / 100;
+        setBucketCats(
+          [
+            { category: "Needs", total_amount: needs, count: 1 },
+            { category: "Wants", total_amount: wants, count: 1 },
+            { category: "Savings", total_amount: savings, count: 1 },
+          ].filter((b) => b.total_amount > 0)
+        );
+      }
+    } catch (err) {
+      setErrorMsg(mapApiError(err).message);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -113,18 +96,17 @@ export default function PlanTabScreen() {
 
   useEffect(() => {
     const id = setTimeout(() => {
-      void loadSummary(false);
+      void loadPlan(false);
     }, 0);
     return () => clearTimeout(id);
-  }, [loadSummary]);
+  }, [loadPlan]);
 
   return (
-    <Screen refreshing={refreshing} onRefresh={() => loadSummary(true)}>
+    <Screen refreshing={refreshing} onRefresh={() => void loadPlan(true)}>
       <ScreenHeader
-        title="Plan Hub"
-        subtitle="Budget, bills, goals, net worth & calculators"
-        unreadCount={unreadCount}
-        onPressBell={() => router.push("/notifications")}
+        title={t.plan.title}
+        subtitle={t.plan.subtitle}
+        onPressBell={() => setNotifOpen(true)}
       />
 
       {loading && (
@@ -140,51 +122,62 @@ export default function PlanTabScreen() {
           <Text accessibilityRole="alert" style={{ color: palette.bad, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily }}>
             {errorMsg}
           </Text>
+          <View style={{ marginTop: 8 }}>
+            <Button label="Retry" variant="ghost" onPress={() => void loadPlan(true)} />
+          </View>
         </Card>
       )}
 
-      {!loading && incomePaise === null && (
+      {!loading && !errorMsg && incomePaise === null && (
         <Card testID="plan-empty">
           <EmptyState
-            title="No budget plan saved yet"
-            body="Set your monthly take-home income and 50/30/20 split to track your waterline."
+            title={t.plan.emptyBudgetTitle}
+            body={t.plan.emptyBudgetBody}
             mascotState="thinking"
           />
-          <View style={{ marginTop: FLOAT_SPACING.sm }}>
-            <Button
-              label="Set Monthly Budget"
-              onPress={() => router.push("/plan/budget")}
-              testID="plan-setup-budget-btn"
-            />
-          </View>
         </Card>
       )}
 
       {!loading && incomePaise !== null && (
         <Card>
           <Text style={[styles.caption, { color: palette.cardMute }]}>Monthly planned income</Text>
-          <Text style={[styles.figure, { color: palette.cardInk }]}>
+          <Text style={[styles.amount, { color: palette.ink }]}>
             {formatINR(incomePaise / 100, { hideAmount: hideAmounts })}
-          </Text>
-          <Text style={[styles.sub, { color: palette.cardMute }]}>
-            {dueCount > 0 ? `${dueCount} bill(s) due in next 7 days` : "No bills due in next 7 days"}
           </Text>
         </Card>
       )}
 
-      <SectionTitle>Tools & Planners</SectionTitle>
+      {!loading && <StatementUploadCard onUploaded={() => void loadPlan(true)} />}
+
+      {!loading && cashFlow && (
+        <CashFlowBarsChart series={cashFlow.monthly_breakdown ?? []} hideAmounts={hideAmounts} />
+      )}
+
+      {!loading && bucketCats.length > 0 && (
+        <CategoryBreakdownBars categories={bucketCats} hideAmounts={hideAmounts} title="50/30/20 Bucket Actuals" />
+      )}
+
       <View style={styles.stack}>
-        {PLAN_ROUTES.map(({ key, route, title, description, Icon }) => (
+        <SectionTitle>{t.plan.planningTools}</SectionTitle>
+        {PLAN_MODULES.map(({ key, route, title, description, Icon }) => (
           <ListRow
             key={key}
             title={title}
             description={description}
-            icon={<Icon size={20} color={palette.accent} />}
-            onPress={() => router.push(route)}
-            testID={`plan-nav-${key}`}
+            icon={<Icon size={20} color={palette.ocean} strokeWidth={2} />}
+            onPress={() => {
+              void Haptics.selectionAsync().catch(() => undefined);
+              router.push(route as never);
+            }}
           />
         ))}
       </View>
+
+      <Sheet visible={notifOpen} title="Notifications" onClose={() => setNotifOpen(false)}>
+        <Text style={{ color: palette.cardMute, fontSize: 13, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily }}>
+          Open Recurring &amp; Bills to view due-soon and overdue reminders.
+        </Text>
+      </Sheet>
     </Screen>
   );
 }
@@ -192,6 +185,10 @@ export default function PlanTabScreen() {
 const styles = StyleSheet.create({
   stack: { gap: FLOAT_SPACING.sm },
   caption: { fontSize: 12, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily },
-  figure: { fontSize: 24, fontWeight: "700", fontVariant: ["tabular-nums"], marginTop: 4 },
-  sub: { fontSize: 12, marginTop: 4, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily },
+  amount: {
+    fontSize: 24,
+    fontWeight: "700",
+    fontFamily: FLOAT_TYPOGRAPHY.displayFamily,
+    fontVariant: ["tabular-nums"],
+  },
 });

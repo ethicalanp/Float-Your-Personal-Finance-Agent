@@ -14,6 +14,7 @@ import numpy as np
 from sklearn.metrics import classification_report, f1_score, precision_score, recall_score
 from sklearn.model_selection import train_test_split
 
+from app.mlops.tracking import register_scam_classifier_model
 from app.services.scam_classifier import ScamClassifier
 from app.services.scam_detector import analyze_scam_message
 
@@ -446,6 +447,21 @@ def train_and_compare_scam_models(output_dir: Path) -> dict[str, Any]:
     model_path = output_dir / "scam_tfidf_model.joblib"
     classifier.save(model_path)
     logger.info("Saved comparison to %s and model to %s", comparison_path, model_path)
+
+    reg = register_scam_classifier_model(
+        pipeline=classifier.pipeline,
+        run_name="scam-tfidf-logreg",
+        params={"dataset_size": len(texts), "test_size": len(x_test), "classifier": "LogisticRegression+TFIDF"},
+        metrics={
+            "tfidf_precision": round(tfidf_precision, 4),
+            "tfidf_recall": round(tfidf_recall, 4),
+            "tfidf_f1": round(tfidf_f1, 4),
+            "rule_f1": round(rule_f1, 4),
+        },
+        artifacts=[comparison_path, model_path],
+    )
+    comparison["mlflow_registration"] = reg
+    logger.info("MLflow scam classifier registration: %s", reg)
 
     return comparison
 

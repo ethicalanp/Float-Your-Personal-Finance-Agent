@@ -1,0 +1,123 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-float}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in /opt/float/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-float}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - float_net
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-float} -d ${POSTGRES_DB:-float}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging: *default-logging
+
+  api:
+    image: ${ECR_REGISTRY:?set ECR_REGISTRY}/float-api:${IMAGE_TAG:-latest}
+    pull_policy: always
+    restart: unless-stopped
+    env_file:
+      - ${FLOAT_ENV_FILE:-/opt/float/.env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - float_net
+    mem_limit: 2048m
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    logging: *default-logging
+
+  web:
+    image: ${ECR_REGISTRY:?set ECR_REGISTRY}/float-web:${IMAGE_TAG:-latest}
+    pull_policy: always
+    restart: unless-stopped
+    env_file:
+      - ${FLOAT_ENV_FILE:-/opt/float/.env}
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - float_net
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging: *default-logging
+
+  worker:
+    image: ${ECR_REGISTRY:?set ECR_REGISTRY}/float-api:${IMAGE_TAG:-latest}
+    pull_policy: always
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    env_file:
+      - ${FLOAT_ENV_FILE:-/opt/float/.env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - float_net
+    mem_limit: 512m
+    logging: *default-logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      FLOAT_WEB_DOMAIN: ${FLOAT_WEB_DOMAIN:?set FLOAT_WEB_DOMAIN}
+      FLOAT_API_DOMAIN: ${FLOAT_API_DOMAIN:?set FLOAT_API_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:-ops@example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    networks:
+      - float_net
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *default-logging
+
+networks:
+  float_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

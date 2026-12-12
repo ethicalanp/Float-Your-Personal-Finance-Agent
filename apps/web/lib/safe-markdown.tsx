@@ -1,5 +1,5 @@
 import React from "react";
-import { sanitizeHref } from "./markdown-utils";
+import { sanitizeAssistantDisplayText, sanitizeHref } from "./markdown-utils";
 
 export { sanitizeHref };
 
@@ -60,7 +60,7 @@ function renderInline(text: string): React.ReactNode[] {
 }
 
 export function SafeMarkdown({ content }: { content: string }) {
-  const lines = content.split("\n");
+  const lines = sanitizeAssistantDisplayText(content).split("\n");
   const elements: React.ReactNode[] = [];
   let i = 0;
   let blockKey = 0;

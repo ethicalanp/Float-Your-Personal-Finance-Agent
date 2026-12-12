@@ -1,5 +1,7 @@
-from datetime import date, datetime, time, timezone
+import re
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from functools import lru_cache
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -166,9 +168,13 @@ class CategoryBreakdownData(BaseModel):
     categories: list[CategoryItem]
     other_amount: Decimal
     other_percentage: Decimal
+    bucket_totals: dict[str, Decimal] = Field(default_factory=dict)
 
 
 async def handle_category_breakdown(ctx: ToolContext, args: CategoryBreakdownInput) -> ToolResult:
+    from app.models.plan import UserCategory
+    from app.services.category_service import build_bucket_map
+
     start_dt, end_dt = _to_utc_range(args.start_date, args.end_date)
     period_str = f"{args.start_date} to {args.end_date}"
 
@@ -180,9 +186,21 @@ async def handle_category_breakdown(ctx: ToolContext, args: CategoryBreakdownInp
     )
     result = await _execute(ctx.session, query)
     txns: list[Transaction] = list(result.scalars().all())
+    try:
+        uc_res = await _execute(ctx.session, select(UserCategory).where(UserCategory.user_id == ctx.user_id))
+        uc_rows = list(uc_res.scalars().all())
+    except Exception:
+        uc_rows = []
+    bucket_map = build_bucket_map(uc_rows)
 
     cat_totals: dict[str, Decimal] = {}
     cat_counts: dict[str, int] = {}
+    bucket_totals: dict[str, Decimal] = {
+        "needs": Decimal("0.00"),
+        "wants": Decimal("0.00"),
+        "savings": Decimal("0.00"),
+        "income": Decimal("0.00"),
+    }
     overall_spending = Decimal("0.00")
 
     for t in txns:
@@ -192,6 +210,8 @@ async def handle_category_breakdown(ctx: ToolContext, args: CategoryBreakdownInp
         cat = t.category or "Other"
         cat_totals[cat] = cat_totals.get(cat, Decimal("0.00")) + amt
         cat_counts[cat] = cat_counts.get(cat, 0) + 1
+        b = bucket_map.get(cat.strip().lower(), "wants")
+        bucket_totals[b] = bucket_totals.get(b, Decimal("0.00")) + amt
         overall_spending += amt
 
     overall_spending = quantize_currency(overall_spending)
@@ -248,6 +268,19 @@ async def handle_category_breakdown(ctx: ToolContext, args: CategoryBreakdownInp
         else Decimal("0.00")
     )
 
+    quantized_buckets = {k: quantize_currency(v) for k, v in bucket_totals.items()}
+    for b_name, b_amt in quantized_buckets.items():
+        if b_amt > Decimal("0.00"):
+            facts.append(
+                Fact(
+                    id=f"spending_bucket_{b_name}",
+                    label=f"Spending in {b_name} bucket",
+                    value=str(b_amt),
+                    unit="INR",
+                    period=period_str,
+                )
+            )
+
     data = CategoryBreakdownData(
         start_date=args.start_date,
         end_date=args.end_date,
@@ -256,6 +289,7 @@ async def handle_category_breakdown(ctx: ToolContext, args: CategoryBreakdownInp
         categories=categories_list,
         other_amount=other_amount,
         other_percentage=other_pct,
+        bucket_totals=quantized_buckets,
     )
 
     return ToolResult(
@@ -1577,6 +1611,95 @@ async def handle_get_recovery_cases(ctx: ToolContext, _args: RecoveryCasesToolIn
     )
 
 
+class RecoveryNextStepsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: str | None = Field(default=None, max_length=64, description="Optional recovery case UUID")
+
+
+class RecoveryNextStepsData(BaseModel):
+    has_active_case: bool
+    case_status: str | None = None
+    next_step_id: str | None = None
+    next_step_title: str | None = None
+    completed_steps: int = 0
+    total_steps: int = 0
+    helpline: str = "1930"
+    portal_url: str = "https://cybercrime.gov.in"
+    user_action_note: str = (
+        "Float prepares checklists and drafts only; you must call 1930, submit on cybercrime.gov.in, "
+        "or send the email from your own email app."
+    )
+
+
+async def handle_get_recovery_next_steps(ctx: ToolContext, args: RecoveryNextStepsInput) -> ToolResult:
+    import uuid as _uuid
+
+    from app.models.protect import RecoveryCase
+    from app.services.recovery_service import compute_next_step
+
+    stmt = (
+        select(RecoveryCase)
+        .where(RecoveryCase.user_id == ctx.user_id)
+        .order_by(RecoveryCase.created_at.desc())
+        .limit(1)
+    )
+    if args.case_id:
+        try:
+            c_uuid = _uuid.UUID(args.case_id)
+        except (ValueError, TypeError):
+            return ToolResult(
+                ok=True,
+                tool="get_recovery_next_steps",
+                data=RecoveryNextStepsData(has_active_case=False).model_dump(),
+                facts=[Fact(id="recovery_case_found", label="Recovery Case Found", value="false", unit="bool")],
+                row_count=0,
+            )
+        stmt = select(RecoveryCase).where(RecoveryCase.id == c_uuid, RecoveryCase.user_id == ctx.user_id)
+
+    case = (await _execute(ctx.session, stmt)).scalar_one_or_none()
+    if case is None:
+        return ToolResult(
+            ok=True,
+            tool="get_recovery_next_steps",
+            data=RecoveryNextStepsData(has_active_case=False).model_dump(),
+            facts=[
+                Fact(id="recovery_case_found", label="Recovery Case Found", value="false", unit="bool"),
+                Fact(id="emergency_helpline", label="Cybercrime Helpline", value="1930", unit="phone"),
+            ],
+            row_count=0,
+        )
+
+    checklist = case.steps_completed or []
+    completed = sum(1 for item in checklist if item.get("status") == "completed")
+    nxt = compute_next_step(checklist)
+    data = RecoveryNextStepsData(
+        has_active_case=True,
+        case_status=case.status.value,
+        next_step_id=nxt["step"] if nxt else None,
+        next_step_title=nxt["title"] if nxt else None,
+        completed_steps=completed,
+        total_steps=len(checklist),
+    )
+    facts = [
+        Fact(id="recovery_case_status", label="Recovery Case Status", value=case.status.value, unit="status"),
+        Fact(id="recovery_steps_completed", label="Completed Steps", value=str(completed), unit="count"),
+        Fact(id="recovery_steps_total", label="Total Steps", value=str(len(checklist)), unit="count"),
+        Fact(
+            id="recovery_next_step",
+            label="Next Step",
+            value=nxt["title"] if nxt else "All checklist steps completed",
+            unit="step",
+        ),
+    ]
+    return ToolResult(
+        ok=True,
+        tool="get_recovery_next_steps",
+        data=data.model_dump(),
+        facts=facts,
+        row_count=1,
+    )
+
+
 class EmiAffordabilityToolInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     monthly_income_inr: Decimal = Field(
@@ -1652,6 +1775,164 @@ async def handle_get_notifications_summary(ctx: ToolContext, _args: Notification
         data=NotificationsSummaryToolData(unread_count=unread, total_count=len(rows)).model_dump(),
         facts=facts,
         row_count=len(rows),
+    )
+
+
+class SearchTransactionsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: str | None = Field(default=None, max_length=100, description="Optional merchant, category, or keyword")
+    category: str | None = Field(default=None, max_length=64, description="Optional exact category filter")
+    transaction_type: Literal["debit", "credit"] | None = Field(default=None, description="Optional debit/credit")
+    start_date: date | None = Field(default=None, description="Optional start date (YYYY-MM-DD)")
+    end_date: date | None = Field(default=None, description="Optional end date (YYYY-MM-DD)")
+    limit: int = Field(default=10, ge=1, le=25, description="Max transactions to return")
+
+
+class SearchTransactionsItem(BaseModel):
+    date: str
+    amount_inr: str
+    transaction_type: str
+    category: str
+    merchant_or_desc: str
+
+
+class SearchTransactionsData(BaseModel):
+    matching_count: int
+    total_amount_inr: str
+    items: list[SearchTransactionsItem]
+
+
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
+_HTML_TAG_RE = re.compile(r"<[^>]*>")
+
+
+def _sanitize_untrusted_text(val: str | None, max_len: int = 80) -> str:
+    """Strip control characters and HTML tags, mask PII, and cap length for untrusted text."""
+    from app.ai.security.masking import mask_pii
+
+    cleaned = _CONTROL_CHARS_RE.sub(" ", val or "")
+    cleaned = _HTML_TAG_RE.sub(" ", cleaned).replace("<", " ").replace(">", " ").strip()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    masked = mask_pii(cleaned)
+    return masked[:max_len]
+
+
+@lru_cache(maxsize=2048)
+def _cached_embed_passage(embedder_id: int, model_name: str, passage: str, embedder: Any) -> tuple[float, ...]:
+    return tuple(embedder.embed_passage(passage))
+
+
+async def handle_search_transactions(ctx: ToolContext, args: SearchTransactionsInput) -> ToolResult:
+    today = get_ist_today()
+    eff_start = args.start_date or (today - timedelta(days=365))
+    eff_end = args.end_date or today
+
+    stmt = (
+        select(Transaction)
+        .where(
+            Transaction.user_id == ctx.user_id,
+            Transaction.transaction_date >= datetime.combine(eff_start, time.min, tzinfo=timezone.utc),
+            Transaction.transaction_date <= datetime.combine(eff_end, time.max, tzinfo=timezone.utc),
+        )
+        .order_by(Transaction.transaction_date.desc())
+        .limit(500)
+    )
+    if args.transaction_type is not None:
+        t_enum = TransactionType.CREDIT if args.transaction_type == "credit" else TransactionType.DEBIT
+        stmt = stmt.where(Transaction.transaction_type == t_enum)
+
+    rows = list((await _execute(ctx.session, stmt)).scalars().all())
+
+    q_norm = (args.query or "").strip().lower()
+    cat_norm = (args.category or "").strip().lower()
+    scoped_rows = [r for r in rows if not cat_norm or (r.category or "").lower() == cat_norm]
+    filtered: list[Transaction] = []
+    for row in scoped_rows:
+        if q_norm:
+            haystack = " ".join(
+                filter(None, [row.merchant, row.category, row.description_cleaned])
+            ).lower()
+            if q_norm not in haystack:
+                continue
+        filtered.append(row)
+
+    # Token-overlap fallback before dense embedding similarity
+    if q_norm and not filtered and scoped_rows:
+        tokens = [tok for tok in q_norm.split() if len(tok) >= 3]
+        if tokens:
+            for row in scoped_rows:
+                haystack = " ".join(
+                    filter(None, [row.merchant, row.category, row.description_cleaned])
+                ).lower()
+                if any(tok in haystack for tok in tokens):
+                    filtered.append(row)
+
+    # Semantic fallback over PII-masked descriptions for the authenticated user only (capped at 100 rows)
+    if q_norm and not filtered and scoped_rows:
+        from math import sqrt
+
+        from app.ai.rag.dependencies import get_embedder
+
+        candidates = scoped_rows[:100]
+        passages = [
+            " ".join(filter(None, [r.category, r.merchant, r.description_cleaned])).strip() or "Transaction"
+            for r in candidates
+        ]
+        embedder = get_embedder()
+        q_vec = embedder.embed_query(q_norm)
+        p_vecs = [_cached_embed_passage(id(embedder), embedder.model_name, p, embedder) for p in passages]
+        q_norm_val = sqrt(sum(x * x for x in q_vec)) or 1.0
+        scored: list[tuple[float, Transaction]] = []
+        for r, p_vec in zip(candidates, p_vecs, strict=False):
+            p_norm_val = sqrt(sum(x * x for x in p_vec)) or 1.0
+            sim = sum(a * b for a, b in zip(q_vec, p_vec, strict=False)) / (q_norm_val * p_norm_val)
+            if sim >= 0.25:
+                scored.append((sim, r))
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        filtered = [r for _, r in scored]
+
+    total_dec = sum((Decimal(str(r.amount)) for r in filtered), Decimal("0.00"))
+    total_str = str(quantize_currency(total_dec))
+    top_rows = filtered[: args.limit]
+    items = [
+        SearchTransactionsItem(
+            date=r.transaction_date.date().isoformat(),
+            amount_inr=str(quantize_currency(Decimal(str(r.amount)))),
+            transaction_type=r.transaction_type.value,
+            category=_sanitize_untrusted_text(r.category or "Other", max_len=40) or "Other",
+            merchant_or_desc=_sanitize_untrusted_text(
+                r.merchant or r.description_cleaned or r.category or "Transaction", max_len=80
+            )
+            or "Transaction",
+        )
+        for r in top_rows
+    ]
+
+    facts = [
+        Fact(id="matching_transactions_count", label="Matching Transactions", value=str(len(filtered)), unit="count"),
+        Fact(id="matching_transactions_total", label="Matching Total", value=total_str, unit="INR"),
+    ]
+    for idx, item in enumerate(items[:5], 1):
+        facts.append(
+            Fact(
+                id=f"tx_{idx}",
+                label=f"{item.date} {item.merchant_or_desc} ({item.transaction_type})",
+                value=item.amount_inr,
+                unit="INR",
+                period=item.category,
+            )
+        )
+
+    return ToolResult(
+        ok=True,
+        tool="search_transactions",
+        data=SearchTransactionsData(
+            matching_count=len(filtered),
+            total_amount_inr=total_str,
+            items=items,
+        ).model_dump(),
+        facts=facts,
+        row_count=len(items),
     )
 
 
@@ -1859,6 +2140,16 @@ def register_financial_tools() -> None:
             handler=handle_get_recovery_cases,
         ),
         Tool(
+            name="get_recovery_next_steps",
+            description=(
+                "Read-only next-step guidance for the user's fraud recovery checklist. "
+                "Float never sends reports on the user's behalf."
+            ),
+            input_model=RecoveryNextStepsInput,
+            output_model=RecoveryNextStepsData,
+            handler=handle_get_recovery_next_steps,
+        ),
+        Tool(
             name="calculate_emi_affordability",
             description="Deterministic EMI-to-income affordability indicator in INR/paise (educational only).",
             input_model=EmiAffordabilityToolInput,
@@ -1871,6 +2162,16 @@ def register_financial_tools() -> None:
             input_model=NotificationsSummaryToolInput,
             output_model=NotificationsSummaryToolData,
             handler=handle_get_notifications_summary,
+        ),
+        Tool(
+            name="search_transactions",
+            description=(
+                "Search or list the user's imported statement and cash transactions (PII-masked) "
+                "with deterministic count and INR total."
+            ),
+            input_model=SearchTransactionsInput,
+            output_model=SearchTransactionsData,
+            handler=handle_search_transactions,
         ),
     ]
 

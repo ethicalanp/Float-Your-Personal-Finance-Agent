@@ -1,239 +1,816 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Linking, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
-import { useRouter } from "expo-router";
-import { FLOAT_RADII, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
-import type { RecoveryCaseResponse, ScamCheckResponse, VerifiedContact } from "@float/api-client";
+import React, { memo, useCallback, useEffect, useState } from "react";
+import { FlatList, Linking, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { ExternalLink, FileText, Mail, PhoneCall, PlusCircle, Search, Share2, ShieldAlert, ShieldCheck } from "lucide-react-native";
+import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
+import type {
+  RecoveryCaseResponse,
+  RecoveryDraftResponse,
+  RecoveryReminderItem,
+  ScamCheckResponse,
+  VerifiedContact,
+} from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
 import { mapApiError } from "@/lib/errors";
-import { analyzeUpiOrLinkOffline, type OfflineUpiCheckResult } from "@/lib/protect-offline";
-import { Badge, Button, Card, EmptyState, Screen, ScreenHeader, SectionTitle, Skeleton } from "@/components/ui";
+import { hapticError, hapticSelect, hapticSuccess } from "@/lib/haptics";
+import { formatINR } from "@/lib/format";
+import {
+  Badge,
+  Button,
+  Card,
+  Chip,
+  EmptyState,
+  ListRow,
+  Screen,
+  ScreenHeader,
+  SectionTitle,
+  Sheet,
+  Skeleton,
+} from "@/components/ui";
 
-export default function ProtectScreen() {
-  const router = useRouter();
-  const { palette, language } = useApp();
-  const [messageText, setMessageText] = useState("");
-  const [checking, setChecking] = useState(false);
-  const [scamResult, setScamResult] = useState<ScamCheckResponse | null>(null);
+const INCIDENT_TYPES = [
+  { key: "upi_fraud", label: "UPI Fraud" },
+  { key: "phishing", label: "Phishing" },
+  { key: "card_fraud", label: "Card Fraud" },
+  { key: "loan_app", label: "Loan App" },
+  { key: "other", label: "Other" },
+] as const;
 
-  const [upiInput, setUpiInput] = useState("");
-  const [upiResult, setUpiResult] = useState<OfflineUpiCheckResult | null>(null);
+const VerifiedContactRow = memo(function VerifiedContactRow({
+  ct,
+  palette,
+}: {
+  ct: VerifiedContact;
+  palette: ReturnType<typeof useApp>["palette"];
+}) {
+  return (
+    <Card>
+      <Text style={{ color: palette.ink, fontSize: 14, fontWeight: "600" }}>{ct.institution_name}</Text>
+      <Text style={{ color: palette.cardMute, fontSize: 12 }}>
+        {ct.helpline_type} ({ct.category})
+      </Text>
+      <View style={styles.actionRow}>
+        {ct.official_phone ? (
+          <Pressable
+            onPress={() => void Linking.openURL(`tel:${ct.official_phone}`)}
+            accessibilityRole="button"
+            style={[styles.pillBtn, { borderColor: palette.cardLine, backgroundColor: palette.cardSoft }]}
+          >
+            <PhoneCall size={13} color={palette.accent} />
+            <Text style={{ color: palette.ink, fontSize: 12 }}>{ct.official_phone}</Text>
+          </Pressable>
+        ) : null}
+        {ct.official_portal ? (
+          <Pressable
+            onPress={() => void Linking.openURL(ct.official_portal!)}
+            accessibilityRole="link"
+            style={[styles.pillBtn, { borderColor: palette.cardLine, backgroundColor: palette.cardSoft }]}
+          >
+            <ExternalLink size={13} color={palette.accent} />
+            <Text style={{ color: palette.ink, fontSize: 12 }}>Portal</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </Card>
+  );
+});
 
-  const [contacts, setContacts] = useState<VerifiedContact[]>([]);
-  const [cases, setCases] = useState<RecoveryCaseResponse[]>([]);
-  const [loadingLists, setLoadingLists] = useState(true);
+const RecoveryCaseRow = memo(function RecoveryCaseRow({
+  c,
+  palette,
+  hideAmounts,
+  onPress,
+}: {
+  c: RecoveryCaseResponse;
+  palette: ReturnType<typeof useApp>["palette"];
+  hideAmounts: boolean;
+  onPress: () => void;
+}) {
+  const done = c.progress?.completed ?? 0;
+  const total = c.progress?.total ?? c.checklist?.length ?? 5;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button">
+      <Card>
+        <View style={styles.rowBetween}>
+          <Text style={[styles.title, { color: palette.ink, textTransform: "capitalize" }]}>
+            {c.scam_type.replace(/_/g, " ")}
+          </Text>
+          <Badge label={`${c.status.replace(/_/g, " ")} (${done}/${total})`} tone="warn" />
+        </View>
+        <Text style={{ color: palette.accent, fontSize: 13, fontFamily: FLOAT_TYPOGRAPHY.headingFamily }}>
+          {c.next_step ? `Next: ${c.next_step.title}` : "All recovery steps completed"}
+        </Text>
+        <View style={styles.rowBetween}>
+          <Text style={[styles.caption, { color: palette.cardMute }]}>
+            {formatINR(c.amount_lost ?? 0, { hideAmount: hideAmounts })}
+          </Text>
+          <Text style={[styles.caption, { color: palette.cardMute }]}>
+            {c.bank_name || c.channel || "UPI"}
+          </Text>
+        </View>
+      </Card>
+    </Pressable>
+  );
+});
+
+export default function ProtectTabScreen() {
+  const { palette, hideAmounts, language, t } = useApp();
+  const params = useLocalSearchParams<{ sharedText?: string }>();
+  const [activeTab, setActiveTab] = useState<"check" | "recovery" | "contacts">("check");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [cases, setCases] = useState<RecoveryCaseResponse[]>([]);
+  const [reminders, setReminders] = useState<RecoveryReminderItem[]>([]);
+  const [notifOpen, setNotifOpen] = useState(false);
 
-  const [bankName, setBankName] = useState("SBI");
-  const [txnAmount, setTxnAmount] = useState("5000");
-  const [txnRef, setTxnRef] = useState("UTR123456");
-  const [draftText, setDraftText] = useState<string | null>(null);
+  // Scam / UPI / Link Check state
+  const [checkText, setCheckText] = useState(typeof params.sharedText === "string" ? params.sharedText : "");
+  const [checkingScam, setCheckingScam] = useState(false);
+  const [scamResult, setScamResult] = useState<ScamCheckResponse | null>(null);
+  const [scamError, setScamError] = useState<string | null>(null);
 
-  const loadProtectData = useCallback(async () => {
-    setLoadingLists(true);
+  // Verified Contacts state
+  const [contacts, setContacts] = useState<VerifiedContact[]>([]);
+  const [contactQuery, setContactQuery] = useState("");
+  const [searchingContacts, setSearchingContacts] = useState(false);
+
+  // Create incident sheet
+  const [createOpen, setCreateOpen] = useState(false);
+  const [scamType, setScamType] = useState("upi_fraud");
+  const [amountText, setAmountText] = useState("");
+  const [channelText, setChannelText] = useState("UPI");
+  const [bankText, setBankText] = useState("");
+  const [utrText, setUtrText] = useState("");
+  const [benefText, setBenefText] = useState("");
+  const [summaryText, setSummaryText] = useState("");
+  const [remindersEnabled, setRemindersEnabled] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // Detail & draft sheet
+  const [selectedCase, setSelectedCase] = useState<RecoveryCaseResponse | null>(null);
+  const [ackNcrp, setAckNcrp] = useState("");
+  const [ackBank, setAckBank] = useState("");
+  const [ackFir, setAckFir] = useState("");
+  const [updating, setUpdating] = useState(false);
+  const [draftLang, setDraftLang] = useState<"en" | "ml" | "manglish">("en");
+  const [activeDraft, setActiveDraft] = useState<RecoveryDraftResponse | null>(null);
+  const [generatingDraft, setGeneratingDraft] = useState(false);
+
+  const loadProtect = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setErrorMsg(null);
     try {
       const api = getMobileApiClient();
-      const [cList, rList] = await Promise.all([
-        api.protect.getVerifiedContacts().catch(() => []),
-        api.protect.getRecoveryCases().catch(() => []),
+      const [caseList, remList, contactList] = await Promise.all([
+        api.protect.getRecoveryCases(),
+        api.protect.listRecoveryReminders().catch(() => [] as RecoveryReminderItem[]),
+        api.protect.getVerifiedContacts().catch(() => [] as VerifiedContact[]),
       ]);
-      setContacts(Array.isArray(cList) ? cList : []);
-      setCases(Array.isArray(rList) ? rList : []);
+      setCases(Array.isArray(caseList) ? caseList : []);
+      setReminders(Array.isArray(remList) ? remList : []);
+      setContacts(Array.isArray(contactList) ? contactList : []);
+    } catch (err) {
+      setErrorMsg(mapApiError(err).message);
     } finally {
-      setLoadingLists(false);
+      setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
     const id = setTimeout(() => {
-      void loadProtectData();
+      void loadProtect(false);
     }, 0);
     return () => clearTimeout(id);
-  }, [loadProtectData]);
+  }, [loadProtect]);
 
-  const handleCheckMessage = async () => {
-    if (checking || !messageText.trim()) return;
-    setChecking(true);
-    setErrorMsg(null);
+  const openDetail = (c: RecoveryCaseResponse) => {
+    setSelectedCase(c);
+    setAckNcrp(c.ncrp_ack_number || "");
+    setAckBank(c.bank_complaint_ref || "");
+    setAckFir(c.fir_number || "");
+    setActiveDraft(null);
+  };
+
+  const handleCreate = async () => {
+    if (submitting) return;
+    if (!summaryText.trim()) {
+      setFormError("Please enter a brief incident summary.");
+      return;
+    }
+    setSubmitting(true);
+    setFormError(null);
     try {
-      setScamResult(await getMobileApiClient().protect.checkScam(messageText.trim(), language));
+      const created = await getMobileApiClient().protect.createRecoveryCase({
+        scam_type: scamType,
+        amount_lost: amountText ? Number(amountText) : 0,
+        channel: channelText.trim() || "UPI",
+        bank_name: bankText.trim() || undefined,
+        transaction_reference: utrText.trim() || undefined,
+        beneficiary_vpa_or_account: benefText.trim() || undefined,
+        reminders_enabled: remindersEnabled,
+        incident_summary: summaryText.trim(),
+      });
+      setCases((prev) => [created, ...prev]);
+      setCreateOpen(false);
+      setAmountText("");
+      setBankText("");
+      setUtrText("");
+      setBenefText("");
+      setSummaryText("");
+      openDetail(created);
+    } catch (err) {
+      setFormError(mapApiError(err).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleStep = async (c: RecoveryCaseResponse, stepId: string, done: boolean) => {
+    if (updating) return;
+    setUpdating(true);
+    try {
+      const updated = await getMobileApiClient().protect.updateRecoveryCase(
+        c.id,
+        done ? { uncomplete_step: stepId } : { completed_step: stepId }
+      );
+      setCases((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setSelectedCase(updated);
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
     } finally {
-      setChecking(false);
+      setUpdating(false);
     }
   };
 
-  const handleDraftComplaint = async () => {
-    setErrorMsg(null);
+  const handleSaveRefs = async (c: RecoveryCaseResponse, nextRem?: boolean) => {
+    if (updating) return;
+    setUpdating(true);
     try {
-      const res = await getMobileApiClient().protect.draftComplaint({
-        bank_name: bankName || "Bank",
-        account_number_mask: "XXXX-1234",
-        transaction_reference: txnRef || "UTR-UNKNOWN",
-        transaction_amount: Math.max(1, Number(txnAmount) || 1),
-        description: "Unauthorized UPI/bank debit reported within golden hour.",
+      const updated = await getMobileApiClient().protect.updateRecoveryCase(c.id, {
+        ncrp_ack_number: ackNcrp,
+        bank_complaint_ref: ackBank,
+        fir_number: ackFir,
+        reminders_enabled: nextRem,
       });
-      setDraftText(res.draft_text);
-      await Share.share({ message: res.draft_text }).catch(() => undefined);
+      setCases((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setSelectedCase(updated);
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
+    } finally {
+      setUpdating(false);
     }
   };
 
-  const openVerifiedContact = (c: VerifiedContact) => {
-    // Only allow calling or opening URLs that come directly from the verified list
-    if (c.official_phone) {
-      void Linking.openURL(`tel:${c.official_phone.replace(/[^+\d]/g, "")}`).catch(() => undefined);
-    } else if (c.official_portal && c.official_portal.startsWith("https://")) {
-      void Linking.openURL(c.official_portal).catch(() => undefined);
+  const handleGenerateDraft = async (
+    c: RecoveryCaseResponse,
+    kind: "bank_email" | "portal_sheet" | "police_letter" | "beneficiary_freeze"
+  ) => {
+    if (generatingDraft) return;
+    setGeneratingDraft(true);
+    try {
+      const draft = await getMobileApiClient().protect.generateRecoveryDraft(c.id, {
+        draft_kind: kind,
+        language: draftLang,
+      });
+      setActiveDraft(draft);
+      hapticSelect();
+    } catch (err) {
+      setErrorMsg(mapApiError(err).message);
+    } finally {
+      setGeneratingDraft(false);
     }
   };
+
+  const handleCheckScam = async () => {
+    const clean = checkText.trim();
+    if (!clean || checkingScam) return;
+    setCheckingScam(true);
+    setScamError(null);
+    try {
+      const res = await getMobileApiClient().protect.checkScam(clean, language);
+      setScamResult(res);
+      const isRisk = res.analysis.risk_tier === "HIGH" || res.analysis.risk_tier === "CRITICAL";
+      if (isRisk) hapticError();
+      else hapticSuccess();
+    } catch (err) {
+      setScamError(mapApiError(err).message);
+    } finally {
+      setCheckingScam(false);
+    }
+  };
+
+  const handleSearchContacts = async (q: string) => {
+    setContactQuery(q);
+    setSearchingContacts(true);
+    try {
+      const api = getMobileApiClient();
+      const out = q.trim()
+        ? await api.protect.searchVerifiedContacts(q.trim())
+        : await api.protect.getVerifiedContacts();
+      setContacts(Array.isArray(out) ? out : []);
+    } catch (err) {
+      setErrorMsg(mapApiError(err).message);
+    } finally {
+      setSearchingContacts(false);
+    }
+  };
+
+  useEffect(() => {
+    const sub = Linking.addEventListener("url", ({ url }) => {
+      try {
+        const parsed = new URL(url.replace("float://", "https://float.local/"));
+        const shared = parsed.searchParams.get("sharedText") || parsed.searchParams.get("text");
+        if (shared) {
+          setCheckText(shared);
+          setActiveTab("check");
+        }
+      } catch {
+        // Ignore malformed deep links
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  const unreadReminders = reminders.filter((r) => !r.is_read).length;
 
   return (
-    <Screen>
+    <Screen refreshing={refreshing} onRefresh={() => loadProtect(true)} keyboardAvoiding>
       <ScreenHeader
-        title="Protect"
-        subtitle="Scam check, UPI/link audit & 1930 golden hour"
-        onPressBell={() => router.push("/notifications")}
+        title={t.protect.title}
+        subtitle={t.protect.subtitle}
+        unreadCount={unreadReminders}
+        onPressBell={() => setNotifOpen(true)}
       />
 
-      <Card style={{ borderColor: palette.warn, backgroundColor: palette.soft }}>
-        <View style={styles.rowBetween}>
-          <SectionTitle>Golden Hour: Call 1930</SectionTitle>
-          <Badge label="Always Free" tone="ok" />
-        </View>
-        <Text style={[styles.body, { color: palette.ink }]}>
-          The first 60 minutes are critical to freeze fraudulent transfers. Call 1930 or report at cybercrime.gov.in immediately.
-        </Text>
-        <View style={styles.rowGap}>
-          <Button label="Call 1930" onPress={() => void Linking.openURL("tel:1930")} testID="protect-call-1930" />
-          <Button label="cybercrime.gov.in" variant="secondary" onPress={() => void Linking.openURL("https://cybercrime.gov.in")} />
-        </View>
-      </Card>
+      <View style={styles.actionRow}>
+        <Chip label="Scam & UPI Check" active={activeTab === "check"} onPress={() => setActiveTab("check")} />
+        <Chip label="1930 & Recovery" active={activeTab === "recovery"} onPress={() => setActiveTab("recovery")} />
+        <Chip label="Verified Contacts" active={activeTab === "contacts"} onPress={() => setActiveTab("contacts")} />
+      </View>
 
-      {errorMsg && (
-        <Card style={{ borderColor: palette.bad, backgroundColor: palette.soft }}>
-          <Text accessibilityRole="alert" style={{ color: palette.bad }}>{errorMsg}</Text>
+      {activeTab === "check" && (
+        <Card testID="scam-check-card">
+          <SectionTitle>{t.protect.checkTitle}</SectionTitle>
+          <Text style={[styles.caption, { color: palette.cardMute }]}>
+            Paste suspicious SMS/WhatsApp text, UPI ID, or use Android &quot;Share to Float&quot;. Free &amp; deterministic.
+          </Text>
+          <TextInput
+            value={checkText}
+            onChangeText={setCheckText}
+            multiline
+            placeholder="Paste SMS, WhatsApp forward, UPI ID, or link..."
+            placeholderTextColor={palette.cardMute}
+            accessibilityLabel="Suspicious message or link input"
+            testID="scam-check-input"
+            style={[styles.input, { borderColor: palette.cardLine, color: palette.ink, minHeight: 88, textAlignVertical: "top" }]}
+          />
+          <View style={styles.actionRow}>
+            <Button
+              label={checkingScam ? "Checking..." : t.protect.checkScam}
+              onPress={() => void handleCheckScam()}
+              disabled={checkingScam || !checkText.trim()}
+              testID="scam-check-btn"
+            />
+            {checkText.length > 0 && (
+              <Button label="Clear" variant="ghost" onPress={() => { setCheckText(""); setScamResult(null); }} />
+            )}
+          </View>
+          {scamError && (
+            <Text accessibilityRole="alert" style={{ color: palette.bad, fontSize: 12 }}>
+              {scamError}
+            </Text>
+          )}
+          {scamResult && (
+            <View style={styles.stack} testID="scam-check-result">
+              <View style={styles.rowBetween}>
+                <Badge
+                  label={`${scamResult.analysis.risk_tier} (${scamResult.analysis.risk_score}/100)`}
+                  tone={
+                    scamResult.analysis.risk_tier === "CRITICAL" || scamResult.analysis.risk_tier === "HIGH"
+                      ? "bad"
+                      : scamResult.analysis.risk_tier === "MEDIUM"
+                        ? "warn"
+                        : "ok"
+                  }
+                />
+                <ShieldCheck size={16} color={palette.accent} />
+              </View>
+              {scamResult.analysis.summary && (
+                <Text style={{ color: palette.ink, fontSize: 13 }}>{scamResult.analysis.summary}</Text>
+              )}
+              {(scamResult.analysis.reasons ?? []).map((r, i) => (
+                <Text key={i} style={{ color: palette.cardMute, fontSize: 12 }}>
+                  • {r}
+                </Text>
+              ))}
+              {(scamResult.analysis.recommendations ?? []).map((rec, i) => (
+                <Text key={i} style={{ color: palette.ink, fontSize: 12 }}>
+                  → {rec}
+                </Text>
+              ))}
+              {(scamResult.analysis.risk_tier === "HIGH" || scamResult.analysis.risk_tier === "CRITICAL") && (
+                <Button
+                  label="Open 1930 Recovery Case"
+                  onPress={() => {
+                    setSummaryText(checkText.slice(0, 240));
+                    setActiveTab("recovery");
+                    setCreateOpen(true);
+                  }}
+                />
+              )}
+            </View>
+          )}
         </Card>
       )}
 
-      <Card>
-        <SectionTitle>Message Scam Checker</SectionTitle>
-        <TextInput
-          value={messageText}
-          onChangeText={setMessageText}
-          multiline
-          placeholder="Paste suspicious SMS / WhatsApp message..."
-          placeholderTextColor={palette.mute}
-          style={[styles.textarea, { color: palette.ink, borderColor: palette.line }]}
-          testID="protect-message-input"
-        />
-        <Button label={checking ? "Checking..." : "Check Message"} onPress={handleCheckMessage} loading={checking} testID="protect-check-btn" />
-        {scamResult && (
-          <View style={{ marginTop: 10, gap: 4 }} testID="protect-scam-result">
-            <Badge
-              label={`Risk: ${scamResult.analysis.risk_tier} (${scamResult.analysis.risk_score}/100)`}
-              tone={
-                scamResult.analysis.risk_tier === "HIGH" || scamResult.analysis.risk_tier === "CRITICAL"
-                  ? "bad"
-                  : scamResult.analysis.risk_tier === "MEDIUM"
-                    ? "warn"
-                    : "ok"
-              }
+      {activeTab === "contacts" && (
+        <Card testID="verified-contacts-card">
+          <SectionTitle>Verified Official Contacts</SectionTitle>
+          <View style={styles.rowBetween}>
+            <Search size={16} color={palette.cardMute} />
+            <TextInput
+              value={contactQuery}
+              onChangeText={(q) => void handleSearchContacts(q)}
+              placeholder="Search bank, RBI, or 1930..."
+              placeholderTextColor={palette.cardMute}
+              accessibilityLabel="Search verified contacts"
+              testID="contacts-search-input"
+              style={[styles.input, { flex: 1, borderColor: palette.cardLine, color: palette.ink }]}
             />
-            {scamResult.analysis.reasons.map((r, i) => (
-              <Text key={i} style={[styles.caption, { color: palette.ink }]}>• {r}</Text>
-            ))}
           </View>
-        )}
-      </Card>
-
-      <Card>
-        <SectionTitle>UPI / Link Checker (Offline)</SectionTitle>
-        <TextInput
-          value={upiInput}
-          onChangeText={setUpiInput}
-          placeholder="Paste UPI handle or URL (works offline)"
-          placeholderTextColor={palette.mute}
-          style={[styles.input, { color: palette.ink, borderColor: palette.line }]}
-          testID="protect-upi-input"
-        />
-        <Button label="Check UPI / Link" variant="secondary" onPress={() => setUpiResult(analyzeUpiOrLinkOffline(upiInput))} testID="protect-upi-btn" />
-        {upiResult && (
-          <View style={{ marginTop: 8, gap: 4 }}>
-            <Badge
-              label={`Offline Risk: ${upiResult.riskTier.toUpperCase()} (${upiResult.score}/100)`}
-              tone={upiResult.riskTier === "high" ? "bad" : upiResult.riskTier === "medium" ? "warn" : "ok"}
+          {searchingContacts ? (
+            <Skeleton height={64} />
+          ) : contacts.length === 0 ? (
+            <EmptyState
+              title="No matching verified contacts"
+              body="For urgent fraud, dial 1930 or visit https://cybercrime.gov.in."
+              mascotState="idle"
             />
-            <Text style={[styles.caption, { color: palette.ink }]}>{upiResult.guidance}</Text>
-          </View>
-        )}
-      </Card>
-
-      <Card>
-        <SectionTitle>1930 Complaint Summary Draft</SectionTitle>
-        <View style={styles.rowGap}>
-          <TextInput value={bankName} onChangeText={setBankName} placeholder="Bank" placeholderTextColor={palette.mute} style={[styles.input, { flex: 1, color: palette.ink, borderColor: palette.line }]} />
-          <TextInput value={txnAmount} onChangeText={setTxnAmount} keyboardType="numeric" placeholder="Amount INR" placeholderTextColor={palette.mute} style={[styles.input, { flex: 1, color: palette.ink, borderColor: palette.line }]} />
-        </View>
-        <TextInput value={txnRef} onChangeText={setTxnRef} placeholder="UTR / Reference ID" placeholderTextColor={palette.mute} style={[styles.input, { color: palette.ink, borderColor: palette.line }]} />
-        <Button label="Generate & Share Summary Draft" variant="secondary" onPress={handleDraftComplaint} />
-        {draftText && <Text style={[styles.caption, { color: palette.mute, marginTop: 8 }]}>{draftText}</Text>}
-      </Card>
-
-      <SectionTitle>Recovery Tracker</SectionTitle>
-      <Button
-        label="Log New Recovery Case"
-        variant="secondary"
-        onPress={async () => {
-          await getMobileApiClient().protect.createRecoveryCase({
-            scam_type: "unauthorized_upi",
-            incident_summary: `Reported ${bankName} txn ${txnRef}`,
-            amount_lost: Number(txnAmount) || 0,
-            bank_name: bankName,
-          });
-          await loadProtectData();
-        }}
-      />
-      {loadingLists ? (
-        <Skeleton height={80} />
-      ) : cases.length === 0 ? (
-        <Card><EmptyState title="No recovery cases logged" body="Log a 1930 / bank dispute case to track follow-up steps." /></Card>
-      ) : (
-        cases.map((c) => (
-          <Card key={c.id}>
-            <View style={styles.rowBetween}>
-              <Text style={[styles.title, { color: palette.ink }]}>{c.scam_type || "Dispute Case"}</Text>
-              <Badge label={c.status} tone="neutral" />
-            </View>
-            <Text style={[styles.caption, { color: palette.mute }]}>{c.incident_summary}</Text>
-          </Card>
-        ))
+          ) : (
+            <FlatList
+              data={contacts}
+              scrollEnabled={false}
+              keyExtractor={(ct) => ct.id}
+              initialNumToRender={10}
+              maxToRenderPerBatch={10}
+              windowSize={5}
+              renderItem={({ item: ct }) => <VerifiedContactRow ct={ct} palette={palette} />}
+            />
+          )}
+        </Card>
       )}
 
-      <SectionTitle>Verified Official Contacts</SectionTitle>
-      {contacts.map((c) => (
-        <Pressable key={c.id} onPress={() => openVerifiedContact(c)} accessibilityRole="button">
-          <Card>
-            <View style={styles.rowBetween}>
-              <Text style={[styles.title, { color: palette.ink }]}>{c.institution_name}</Text>
-              <Badge label={c.official_phone || "Official Link"} tone="ok" />
+      <Card style={{ borderColor: palette.bad, backgroundColor: palette.soft }}>
+        <View style={styles.rowBetween}>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <Text style={[styles.title, { color: palette.ink }]}>{t.protect.helpline1930}</Text>
+            <Text style={[styles.caption, { color: palette.cardMute }]}>
+              {t.protect.disclaimer}
+            </Text>
+          </View>
+          <Button
+            label={t.protect.call1930}
+            onPress={() => void Linking.openURL("tel:1930")}
+            accessibilityLabel="Call 1930 helpline"
+          />
+        </View>
+        <View style={styles.actionRow}>
+          <Pressable
+            onPress={() => void Linking.openURL("https://cybercrime.gov.in")}
+            accessibilityRole="link"
+            style={[styles.pillBtn, { borderColor: palette.cardLine, backgroundColor: palette.card }]}
+          >
+            <ExternalLink size={14} color={palette.accent} />
+            <Text style={{ color: palette.ink, fontSize: 12, fontFamily: FLOAT_TYPOGRAPHY.headingFamily }}>
+              Open cybercrime.gov.in
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setCreateOpen(true)}
+            accessibilityRole="button"
+            testID="report-incident-btn"
+            style={[styles.pillBtn, { borderColor: palette.accent, backgroundColor: palette.accent }]}
+          >
+            <PlusCircle size={14} color="#FFFFFF" />
+            <Text style={{ color: "#FFFFFF", fontSize: 12, fontFamily: FLOAT_TYPOGRAPHY.headingFamily }}>
+              Report Incident
+            </Text>
+          </Pressable>
+        </View>
+      </Card>
+
+      {loading && (
+        <View style={styles.stack} testID="protect-skeleton">
+          <Skeleton height={110} />
+          <Skeleton height={68} />
+        </View>
+      )}
+
+      {errorMsg && (
+        <Card style={{ borderColor: palette.bad, backgroundColor: palette.soft }}>
+          <Text accessibilityRole="alert" style={{ color: palette.bad, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily }}>
+            {errorMsg}
+          </Text>
+          <Button label="Retry" onPress={() => void loadProtect(true)} />
+        </Card>
+      )}
+
+      {!loading && !errorMsg && cases.length === 0 && (
+        <Card testID="protect-empty">
+          <View style={styles.caseHeader}>
+            <Badge label="All clear" tone="ok" />
+          </View>
+          <EmptyState
+            title="No active recovery cases"
+            body="Suspect fraud? Tap Report Incident to build your checklist and official drafts."
+            mascotState="alert"
+          />
+        </Card>
+      )}
+
+      {!loading && cases.length > 0 && (
+        <View style={styles.stack}>
+          <SectionTitle>{`Recovery Incidents (${cases.length})`}</SectionTitle>
+          <FlatList
+            data={cases}
+            scrollEnabled={false}
+            keyExtractor={(c) => c.id}
+            initialNumToRender={10}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            renderItem={({ item: c }) => (
+              <RecoveryCaseRow c={c} palette={palette} hideAmounts={hideAmounts} onPress={() => openDetail(c)} />
+            )}
+          />
+        </View>
+      )}
+
+      <View style={styles.stack}>
+        <SectionTitle>Official Channels &amp; Evidence</SectionTitle>
+        <ListRow
+          title="National Cybercrime Helpline: 1930"
+          description="Available 24x7 for immediate financial fraud freeze across India."
+          icon={<PhoneCall size={20} color={palette.accent} strokeWidth={2} />}
+          onPress={() => void Linking.openURL("tel:1930")}
+        />
+        <ListRow
+          title="Evidence Checklist (Keep Safe)"
+          description="Screenshots, bank/UPI SMS, UTR, and call logs — stored on your device only."
+          icon={<ShieldAlert size={20} color={palette.ocean} strokeWidth={2} />}
+        />
+      </View>
+
+      {/* Create Incident Sheet */}
+      <Sheet visible={createOpen} title="Report Fraud Incident" onClose={() => setCreateOpen(false)}>
+        <View style={styles.actionRow}>
+          {INCIDENT_TYPES.map((t) => (
+            <Pressable
+              key={t.key}
+              onPress={() => setScamType(t.key)}
+              style={[
+                styles.chip,
+                {
+                  borderColor: scamType === t.key ? palette.accent : palette.cardLine,
+                  backgroundColor: scamType === t.key ? palette.cardSoft : palette.card,
+                },
+              ]}
+            >
+              <Text style={{ color: palette.ink, fontSize: 12 }}>{t.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <TextInput
+          value={amountText}
+          onChangeText={setAmountText}
+          keyboardType="numeric"
+          placeholder="Amount lost (INR)"
+          placeholderTextColor={palette.cardMute}
+          style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+        />
+        <TextInput
+          value={channelText}
+          onChangeText={setChannelText}
+          placeholder="Channel (UPI / Card / NetBanking)"
+          placeholderTextColor={palette.cardMute}
+          style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+        />
+        <TextInput
+          value={bankText}
+          onChangeText={setBankText}
+          placeholder="Bank name (e.g. SBI, HDFC, Federal)"
+          placeholderTextColor={palette.cardMute}
+          style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+        />
+        <TextInput
+          value={utrText}
+          onChangeText={setUtrText}
+          placeholder="Transaction ID / UTR"
+          placeholderTextColor={palette.cardMute}
+          style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+        />
+        <TextInput
+          value={benefText}
+          onChangeText={setBenefText}
+          placeholder="Beneficiary VPA or account"
+          placeholderTextColor={palette.cardMute}
+          style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+        />
+        <TextInput
+          value={summaryText}
+          onChangeText={setSummaryText}
+          multiline
+          placeholder="Brief incident summary"
+          placeholderTextColor={palette.cardMute}
+          style={[styles.input, { borderColor: palette.cardLine, color: palette.ink, minHeight: 68 }]}
+        />
+        <View style={styles.rowBetween}>
+          <Text style={{ color: palette.ink, fontSize: 12 }}>Follow-up reminders (24h, 3d, 7d)</Text>
+          <Switch value={remindersEnabled} onValueChange={setRemindersEnabled} />
+        </View>
+        {formError && <Text style={{ color: palette.bad, fontSize: 12 }}>{formError}</Text>}
+        <Button label={submitting ? "Saving..." : "Save Incident"} onPress={() => void handleCreate()} loading={submitting} />
+      </Sheet>
+
+      {/* Incident Detail & Report Pack Sheet */}
+      <Sheet
+        visible={selectedCase !== null}
+        title="Recovery Report Pack"
+        onClose={() => setSelectedCase(null)}
+      >
+        {selectedCase && (
+          <View style={styles.stack}>
+            <Text style={[styles.title, { color: palette.ink, textTransform: "capitalize" }]}>
+              {selectedCase.scam_type.replace(/_/g, " ")} •{" "}
+              {formatINR(selectedCase.amount_lost ?? 0, { hideAmount: hideAmounts })}
+            </Text>
+            <Text style={{ color: palette.accent, fontSize: 12 }}>
+              {selectedCase.next_step ? `Next: ${selectedCase.next_step.title}` : "All steps completed"}
+            </Text>
+
+            <SectionTitle>Checklist</SectionTitle>
+            {(selectedCase.checklist ?? []).map((step) => {
+              const done = step.status === "completed";
+              return (
+                <Pressable
+                  key={step.step}
+                  onPress={() => void handleToggleStep(selectedCase, step.step, done)}
+                  style={[styles.checkRow, { borderColor: palette.cardLine, backgroundColor: palette.cardSoft }]}
+                >
+                  <Text style={{ color: done ? palette.ok : palette.ink, fontSize: 13 }}>
+                    {done ? "✓" : "○"} {step.title}
+                  </Text>
+                </Pressable>
+              );
+            })}
+
+            <TextInput
+              value={ackNcrp}
+              onChangeText={setAckNcrp}
+              placeholder="NCRP Acknowledgment No."
+              placeholderTextColor={palette.cardMute}
+              style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+            />
+            <TextInput
+              value={ackBank}
+              onChangeText={setAckBank}
+              placeholder="Bank Complaint Ref"
+              placeholderTextColor={palette.cardMute}
+              style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+            />
+            <TextInput
+              value={ackFir}
+              onChangeText={setAckFir}
+              placeholder="FIR Number (if filed)"
+              placeholderTextColor={palette.cardMute}
+              style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+            />
+            <Button label="Save References" onPress={() => void handleSaveRefs(selectedCase)} loading={updating} />
+
+            <SectionTitle>Drafts (You Send Yourself)</SectionTitle>
+            <View style={styles.actionRow}>
+              {(["en", "ml", "manglish"] as const).map((lng) => (
+                <Pressable
+                  key={lng}
+                  onPress={() => setDraftLang(lng)}
+                  style={[
+                    styles.chip,
+                    {
+                      borderColor: draftLang === lng ? palette.accent : palette.cardLine,
+                      backgroundColor: draftLang === lng ? palette.cardSoft : palette.card,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: palette.ink, fontSize: 11 }}>
+                    {lng === "en" ? "EN" : `${lng} (needsReview)`}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
-            <Text style={[styles.caption, { color: palette.mute }]}>{c.category} • Tap to open verified channel</Text>
-          </Card>
-        </Pressable>
-      ))}
+            <View style={styles.actionRow}>
+              {(
+                [
+                  ["bank_email", "Bank Email"],
+                  ["portal_sheet", "Portal Sheet"],
+                  ["police_letter", "Police Letter"],
+                  ["beneficiary_freeze", "Freeze Req"],
+                ] as const
+              ).map(([kind, lbl]) => (
+                <Pressable
+                  key={kind}
+                  onPress={() => void handleGenerateDraft(selectedCase, kind)}
+                  disabled={generatingDraft}
+                  style={[styles.pillBtn, { borderColor: palette.cardLine, backgroundColor: palette.cardSoft }]}
+                >
+                  <FileText size={13} color={palette.ink} />
+                  <Text style={{ color: palette.ink, fontSize: 11 }}>{lbl}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {activeDraft && (
+              <Card>
+                <Text style={[styles.title, { color: palette.ink, fontSize: 13 }]}>{activeDraft.subject}</Text>
+                {activeDraft.needs_review && <Badge label="needsReview" tone="warn" />}
+                <Text style={{ color: palette.cardMute, fontSize: 11 }}>{activeDraft.body}</Text>
+                <View style={styles.actionRow}>
+                  <Pressable
+                    onPress={() => void Share.share({ title: activeDraft.subject, message: activeDraft.body })}
+                    style={[styles.pillBtn, { borderColor: palette.cardLine, backgroundColor: palette.cardSoft }]}
+                  >
+                    <Share2 size={13} color={palette.ink} />
+                    <Text style={{ color: palette.ink, fontSize: 12 }}>Share / Copy</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => void Linking.openURL(activeDraft.mailto_url)}
+                    style={[styles.pillBtn, { borderColor: palette.accent, backgroundColor: palette.accent }]}
+                  >
+                    <Mail size={13} color="#FFFFFF" />
+                    <Text style={{ color: "#FFFFFF", fontSize: 12 }}>Email App</Text>
+                  </Pressable>
+                </View>
+              </Card>
+            )}
+          </View>
+        )}
+      </Sheet>
+
+      {/* Reminders Sheet */}
+      <Sheet visible={notifOpen} title="Follow-Up Reminders" onClose={() => setNotifOpen(false)}>
+        {reminders.length === 0 ? (
+          <Text style={{ color: palette.cardMute, fontSize: 13, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily }}>
+            No recovery follow-up reminders right now.
+          </Text>
+        ) : (
+          reminders.map((r) => (
+            <Card key={r.id}>
+              <Text style={[styles.title, { color: palette.ink, fontSize: 13 }]}>{r.title}</Text>
+              <Text style={[styles.caption, { color: palette.cardMute }]}>{r.body}</Text>
+            </Card>
+          ))
+        )}
+      </Sheet>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  rowGap: { flexDirection: "row", gap: 8, marginTop: 8 },
-  title: { fontSize: 15, fontWeight: "700", fontFamily: FLOAT_TYPOGRAPHY.headingFamily },
-  body: { fontSize: 13, lineHeight: 19, marginTop: 4, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily },
-  caption: { fontSize: 12, marginTop: 3, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily },
-  input: { borderWidth: 1, borderRadius: FLOAT_RADII.sm, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, marginTop: 8 },
-  textarea: { borderWidth: 1, borderRadius: FLOAT_RADII.sm, padding: 12, minHeight: 90, textAlignVertical: "top", fontSize: 14, marginVertical: 8 },
+  stack: { gap: FLOAT_SPACING.sm },
+  caseHeader: { flexDirection: "row" },
+  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  actionRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
+  title: { fontSize: 14, fontFamily: FLOAT_TYPOGRAPHY.headingFamily },
+  caption: { fontSize: 12, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily },
+  pillBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    minHeight: FLOAT_SPACING.minTouchTarget,
+    borderRadius: FLOAT_RADII.md,
+    borderWidth: 1,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    minHeight: FLOAT_SPACING.minTouchTarget,
+    justifyContent: "center",
+    borderRadius: FLOAT_RADII.md,
+    borderWidth: 1,
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: FLOAT_RADII.md,
+    padding: 10,
+    minHeight: FLOAT_SPACING.minTouchTarget,
+    fontSize: 13,
+  },
+  checkRow: {
+    borderWidth: 1,
+    borderRadius: FLOAT_RADII.md,
+    padding: 10,
+  },
 });

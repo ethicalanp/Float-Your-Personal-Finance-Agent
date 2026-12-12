@@ -24,11 +24,14 @@ dependencies = [
     "sqladmin>=0.20.1",
     "itsdangerous>=2.2.0",
     "wtforms>=3.1.0",
+    "pypdf>=5.0.0",
+    "python-multipart>=0.0.9",
+    "httpx>=0.27.0",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "httpx>=0.27.0",
+    "langsmith>=0.4.0,<0.4.53", # 0.4.53+ requires uuid-utils (.pyd blocked by Windows Application Control)
     "mypy==2.4.1",
     "pytest==9.2.0",
     "pytest-asyncio>=0.24.0",
@@ -45,6 +48,9 @@ mcp = [
 evals = [
     "matplotlib>=3.9.0",
 ]
+embeddings = [
+    "sentence-transformers>=3.3.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -59,7 +65,7 @@ markers = [
     "real_embedder: marks tests requiring the real e5 embedding model (excluded from default CI)",
     "live: marks tests calling live external services",
 ]
-addopts = "-m 'not real_embedder and not slow and not live'"
+addopts = "-m 'not real_embedder and not slow and not live' -p no:langsmith_plugin"
 
 [tool.ruff]
 line-length = 120
@@ -91,6 +97,8 @@ module = [
     "pandas.*",
     "mlflow",
     "mlflow.*",
+    "langsmith",
+    "langsmith.*",
     "torch",
     "transformers",
 ]

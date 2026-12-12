@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { X, Smartphone, ArrowDownToLine } from "lucide-react";
+import { ArrowDownToLine, Smartphone, X } from "lucide-react";
+import { getApkReleaseInfo, isIosUserAgent } from "@/lib/apk";
+import { getActiveLanguage, getTranslation } from "@/lib/i18n";
 
 const EXCLUDED_ROUTES = [
   "/download",
@@ -16,152 +18,270 @@ const EXCLUDED_ROUTES = [
   "/verify-email",
 ];
 
+const AUTHENTICATED_ROUTE_PREFIXES = [
+  "/home",
+  "/protect",
+  "/borrow",
+  "/assistant",
+  "/settings",
+  "/plan",
+  "/transactions",
+  "/profile",
+];
+
 const DISMISS_KEY = "float_get_app_dismissed_until";
 const SESSION_SHOWN_KEY = "float_get_app_session_shown";
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 
-export function GetAppPrompt() {
-  const pathname = usePathname();
-  const [isVisible, setIsVisible] = useState(false);
-  const initialMountPath = useRef<string | null>(null);
+function isExcludedRoute(path: string | null): boolean {
+  if (!path) return true;
+  return EXCLUDED_ROUTES.some((excluded) => path === excluded || path.startsWith(`${excluded}/`));
+}
 
-  // Check exclusion rules
-  const isExcludedRoute = (path: string | null) => {
-    if (!path) return true;
-    return EXCLUDED_ROUTES.some((excluded) => path === excluded || path.startsWith(`${excluded}/`));
-  };
+function isAuthenticatedRoute(path: string | null): boolean {
+  if (!path) return false;
+  return AUTHENTICATED_ROUTE_PREFIXES.some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`)
+  );
+}
+
+export function getVersionSeenKey(version: string): string {
+  return `float_apk_prompt_seen_v_${version}`;
+}
+
+export interface GetAppPromptProps {
+  /** Optional override for unit tests to evaluate a route without Next router */
+  testPathname?: string;
+  /** Optional override for unit tests to simulate iOS user agent */
+  testIsIos?: boolean;
+  /** Optional override for unit tests to bypass initial-mount skip */
+  testImmediate?: boolean;
+}
+
+export function GetAppPrompt({
+  testPathname,
+  testIsIos,
+  testImmediate = false,
+}: GetAppPromptProps = {}) {
+  const routerPathname = usePathname();
+  const pathname = testPathname ?? routerPathname;
+  const [isVisible, setIsVisible] = useState(false);
+  const [isIos, setIsIos] = useState(false);
+  const [lang, setLang] = useState<"en" | "ml" | "manglish">("en");
+  const initialMountPath = useRef<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const inMemorySeenRef = useRef<Set<string>>(new Set());
+
+  // Reads NEXT_PUBLIC_APK_URL, NEXT_PUBLIC_APK_VERSION, NEXT_PUBLIC_APK_SHA256, NEXT_PUBLIC_APK_SIZE_MB
+  const apk = getApkReleaseInfo();
+  const t = getTranslation(lang).appDownload;
 
   useEffect(() => {
-    // Record the first screen of the visit (StrictMode-safe: ignore re-runs on the same initial path)
-    if (initialMountPath.current === null) {
-      initialMountPath.current = pathname;
-      return; // Do NOT show on the first screen of a visit
+    setLang(getActiveLanguage());
+    setIsIos(testIsIos ?? isIosUserAgent());
+  }, [testIsIos]);
+
+  const handleDismiss = useCallback(() => {
+    const versionKey = getVersionSeenKey(apk.version);
+    inMemorySeenRef.current.add(versionKey);
+    setIsVisible(false);
+    try {
+      window.localStorage.setItem(versionKey, "1");
+      window.localStorage.setItem(DISMISS_KEY, (Date.now() + FOURTEEN_DAYS_MS).toString());
+    } catch {
+      // localStorage unavailable; in-memory state still prevents re-showing
     }
-    if (pathname === initialMountPath.current) {
-      return;
+    if (previousFocusRef.current && typeof previousFocusRef.current.focus === "function") {
+      previousFocusRef.current.focus();
+    }
+  }, [apk.version]);
+
+  useEffect(() => {
+    if (!testImmediate) {
+      if (initialMountPath.current === null) {
+        initialMountPath.current = pathname;
+        return;
+      }
+      if (pathname === initialMountPath.current) {
+        return;
+      }
     }
 
-    // Don't show if route is excluded or user stayed on the same initial path
-    if (isExcludedRoute(pathname)) {
+    if (isExcludedRoute(pathname) || !isAuthenticatedRoute(pathname)) {
       setIsVisible(false);
       return;
     }
 
-    // Check 14-day dismissal in localStorage (safe try/catch)
+    const versionKey = getVersionSeenKey(apk.version);
+    if (inMemorySeenRef.current.has(versionKey)) {
+      return;
+    }
+
     try {
-      const dismissedUntil = localStorage.getItem(DISMISS_KEY);
+      if (window.localStorage.getItem(versionKey) === "1") {
+        return;
+      }
+      const dismissedUntil = window.localStorage.getItem(DISMISS_KEY);
       if (dismissedUntil && Number(dismissedUntil) > Date.now()) {
         return;
       }
     } catch {
-      // localStorage unavailable / sandboxed
+      // Render cleanly even if localStorage throws
     }
 
-    // Check session limit (at most once per session)
     try {
-      const alreadyShown = sessionStorage.getItem(SESSION_SHOWN_KEY);
-      if (alreadyShown === "true") {
+      if (window.sessionStorage.getItem(SESSION_SHOWN_KEY) === "true") {
         return;
       }
+      window.sessionStorage.setItem(SESSION_SHOWN_KEY, "true");
     } catch {
-      // sessionStorage unavailable
+      // Ignore sessionStorage errors
     }
 
-    // If all checks pass, show prompt and mark session as shown
+    inMemorySeenRef.current.add(versionKey);
     try {
-      sessionStorage.setItem(SESSION_SHOWN_KEY, "true");
+      window.localStorage.setItem(versionKey, "1");
     } catch {
-      // ignore
+      // Ignore storage write errors
     }
-    setIsVisible(true);
-  }, [pathname]);
 
-  // Keyboard accessibility: Escape closes the prompt
+    previousFocusRef.current =
+      typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    setIsVisible(true);
+  }, [pathname, apk.version, testImmediate]);
+
   useEffect(() => {
     if (!isVisible) return;
 
+    const dialog = dialogRef.current;
+    if (dialog) {
+      const focusable = dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (focusable.length > 0) {
+        focusable[0].focus();
+      } else {
+        dialog.focus();
+      }
+    }
+
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
+        e.preventDefault();
         handleDismiss();
+        return;
+      }
+
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isVisible]);
-
-  function handleDismiss() {
-    setIsVisible(false);
-    try {
-      localStorage.setItem(DISMISS_KEY, (Date.now() + FOURTEEN_DAYS_MS).toString());
-    } catch {
-      // ignore
-    }
-  }
+  }, [isVisible, handleDismiss]);
 
   if (!isVisible) return null;
 
-  const androidApkUrl = process.env.NEXT_PUBLIC_APK_URL || process.env.NEXT_PUBLIC_ANDROID_APK_URL;
-
   return (
-    <aside
-      aria-label="Get the Float mobile app"
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="get-app-modal-title"
+      aria-describedby="get-app-modal-desc"
+      tabIndex={-1}
       data-testid="get-app-prompt"
-      className="fixed bottom-0 inset-x-0 z-50 p-4 sm:p-6 pointer-events-none flex justify-center motion-reduce:transition-none"
+      className="fixed bottom-4 right-4 z-50 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-card/95 backdrop-blur-md p-5 shadow-2xl space-y-4 transition-all duration-300 ease-out motion-reduce:transition-none focus:outline-none"
     >
-      <div className="pointer-events-auto w-full max-w-lg rounded-2xl border border-line bg-card/95 backdrop-blur-md p-4 sm:p-5 shadow-2xl transition-all duration-300 ease-out flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
-              <Smartphone className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-ink">Get the Float App</h3>
-              <p className="text-xs text-mute mt-0.5">
-                Financial planning, scam alerts &amp; borrow readiness on your phone.
-              </p>
-            </div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
+            <Smartphone className="h-5 w-5" />
           </div>
-          <button
-            type="button"
-            onClick={handleDismiss}
-            aria-label="Dismiss app prompt"
-            className="rounded-lg p-1.5 text-mute hover:bg-soft hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div>
+            <h2 id="get-app-modal-title" className="text-base font-semibold text-ink">
+              {t.kicker}
+            </h2>
+            <p id="get-app-modal-desc" className="text-xs text-mute mt-0.5 leading-relaxed">
+              {t.leadMessage}
+            </p>
+          </div>
         </div>
-
-        <div className="flex items-center gap-2 pt-1 border-t border-line/60">
-          {androidApkUrl ? (
-            <a
-              href={androidApkUrl}
-              download
-              className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-ink text-bg px-3.5 py-2 text-xs font-semibold hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <ArrowDownToLine className="h-3.5 w-3.5" />
-              <span>Download APK</span>
-            </a>
-          ) : (
-            <button
-              type="button"
-              disabled
-              className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-soft text-mute px-3.5 py-2 text-xs font-medium cursor-not-allowed"
-            >
-              <span>Android: Coming soon</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            disabled
-            className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-soft text-mute px-3.5 py-2 text-xs font-medium cursor-not-allowed"
-          >
-            <span>iOS: Coming soon</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleDismiss}
+          aria-label={t.dismissLabel}
+          className="rounded-lg p-1.5 text-mute hover:bg-soft hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <X className="h-4 w-4" />
+        </button>
       </div>
-    </aside>
+
+      <div className="rounded-xl border border-line bg-soft/40 p-3 text-xs text-mute space-y-1">
+        {isIos ? (
+          <p data-testid="get-app-ios-only" className="font-medium text-ink">
+            Android only
+          </p>
+        ) : apk.isAvailable ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {t.versionLabel}: <strong className="text-ink">v{apk.version}</strong>
+            </span>
+            {apk.sizeMb ? (
+              <span>
+                {t.sizeLabel}: <strong className="text-ink">{apk.sizeMb} MB</strong>
+              </span>
+            ) : null}
+          </div>
+        ) : (
+          <p data-testid="get-app-coming-soon" className="font-medium text-ink">
+            {t.comingSoon}
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+        {!isIos && apk.isAvailable ? (
+          <a
+            href={apk.url}
+            download
+            data-testid="get-app-download-link"
+            className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-ink text-bg px-4 py-2.5 text-xs font-semibold hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <ArrowDownToLine className="h-3.5 w-3.5" />
+            <span>{t.downloadCta}</span>
+          </a>
+        ) : null}
+
+        <button
+          type="button"
+          onClick={handleDismiss}
+          data-testid="get-app-maybe-later"
+          className="flex-1 inline-flex items-center justify-center rounded-xl border border-line bg-soft/60 text-ink px-4 py-2.5 text-xs font-semibold hover:bg-soft transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          {t.maybeLater}
+        </button>
+      </div>
+    </div>
   );
 }
 

@@ -5,7 +5,7 @@ import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient, saveTokens } from "@/lib/api";
 import { mapApiError } from "@/lib/errors";
-import { Button, Card, Screen } from "@/components/ui";
+import { Button, Card, Screen, Sheet } from "@/components/ui";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -14,6 +14,13 @@ export default function LoginScreen() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [phoneSheetOpen, setPhoneSheetOpen] = useState(false);
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [phoneOtp, setPhoneOtp] = useState("");
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [phoneStatus, setPhoneStatus] = useState<string | null>(null);
+  const [googleSheetOpen, setGoogleSheetOpen] = useState(false);
+  const [googleIdToken, setGoogleIdToken] = useState("");
 
   const fontDisplay = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamBold : FLOAT_TYPOGRAPHY.displayFamily;
   const fontBody = language === "ml" ? FLOAT_TYPOGRAPHY.malayalamRegular : FLOAT_TYPOGRAPHY.bodyFamily;
@@ -90,7 +97,10 @@ export default function LoginScreen() {
           label={t.auth.googleSignIn}
           variant="secondary"
           testID="login-google"
-          onPress={() => setErrorMsg("Google Sign-In requires an Android/iOS dev build OAuth client ID.")}
+          onPress={() => {
+            setErrorMsg(null);
+            setGoogleSheetOpen(true);
+          }}
         />
       )}
 
@@ -99,9 +109,120 @@ export default function LoginScreen() {
           label={t.auth.phoneSignIn}
           variant="secondary"
           testID="login-phone"
-          onPress={() => setErrorMsg("Phone OTP sign-in is enabled on the backend; enter your +91 number in dev build.")}
+          onPress={() => {
+            setErrorMsg(null);
+            setPhoneSheetOpen(true);
+          }}
         />
       )}
+
+      <Sheet visible={phoneSheetOpen} title={t.phoneAuth.title} onClose={() => setPhoneSheetOpen(false)}>
+        <Text style={[styles.label, { color: palette.mute, fontFamily: fontSemiBold }]}>{t.phoneAuth.phoneLabel}</Text>
+        <TextInput
+          accessibilityLabel={t.phoneAuth.phoneLabel}
+          testID="phone-number-input"
+          value={phoneNumber}
+          onChangeText={setPhoneNumber}
+          keyboardType="phone-pad"
+          placeholder="+919876543210"
+          placeholderTextColor={palette.faint}
+          style={[styles.input, { backgroundColor: palette.bg, borderColor: palette.line, color: palette.ink, fontFamily: fontBody }]}
+        />
+        <Button
+          label={t.phoneAuth.sendOtp}
+          testID="phone-send-otp"
+          loading={loading}
+          onPress={async () => {
+            setLoading(true);
+            setErrorMsg(null);
+            try {
+              await getMobileApiClient().auth.requestPhoneOtp({ phone_number: phoneNumber.trim() });
+              setOtpRequested(true);
+              setPhoneStatus(t.phoneAuth.otpSent);
+            } catch (err) {
+              setErrorMsg(mapApiError(err).message);
+            } finally {
+              setLoading(false);
+            }
+          }}
+        />
+        {phoneStatus && <Text style={{ color: palette.ok, fontSize: 12, fontFamily: fontBody }}>{phoneStatus}</Text>}
+        {otpRequested && (
+          <>
+            <Text style={[styles.label, { color: palette.mute, fontFamily: fontSemiBold }]}>{t.phoneAuth.otpLabel}</Text>
+            <TextInput
+              accessibilityLabel={t.phoneAuth.otpLabel}
+              testID="phone-otp-input"
+              value={phoneOtp}
+              onChangeText={setPhoneOtp}
+              keyboardType="number-pad"
+              placeholder="123456"
+              placeholderTextColor={palette.faint}
+              style={[styles.input, { backgroundColor: palette.bg, borderColor: palette.line, color: palette.ink, fontFamily: fontBody }]}
+            />
+            <Button
+              label={t.phoneAuth.verifyCta}
+              testID="phone-verify-otp"
+              loading={loading}
+              onPress={async () => {
+                setLoading(true);
+                setErrorMsg(null);
+                try {
+                  const res = await getMobileApiClient().auth.verifyPhoneOtp({
+                    phone_number: phoneNumber.trim(),
+                    otp: phoneOtp.trim(),
+                  });
+                  await saveTokens(res.access_token, res.refresh_token);
+                  setPhoneSheetOpen(false);
+                  markAuthenticated();
+                  router.replace("/(tabs)/home");
+                } catch (err) {
+                  setErrorMsg(mapApiError(err).message);
+                } finally {
+                  setLoading(false);
+                }
+              }}
+            />
+          </>
+        )}
+      </Sheet>
+
+      <Sheet visible={googleSheetOpen} title={t.auth.googleSignIn} onClose={() => setGoogleSheetOpen(false)}>
+        <Text style={{ color: palette.mute, fontSize: 12, fontFamily: fontBody }}>
+          Sign in with your Google ID token from the Android OAuth client.
+        </Text>
+        <TextInput
+          accessibilityLabel="Google ID Token"
+          testID="google-id-token-input"
+          value={googleIdToken}
+          onChangeText={setGoogleIdToken}
+          autoCapitalize="none"
+          placeholder="Google ID token"
+          placeholderTextColor={palette.faint}
+          style={[styles.input, { backgroundColor: palette.bg, borderColor: palette.line, color: palette.ink, fontFamily: fontBody }]}
+        />
+        <Button
+          label={t.auth.googleSignIn}
+          testID="google-submit-token"
+          loading={loading}
+          onPress={async () => {
+            if (!googleIdToken.trim()) return;
+            setLoading(true);
+            setErrorMsg(null);
+            try {
+              const res = await getMobileApiClient().auth.google({ id_token: googleIdToken.trim() });
+              await saveTokens(res.access_token, res.refresh_token);
+              setGoogleSheetOpen(false);
+              markAuthenticated();
+              router.replace("/(tabs)/home");
+            } catch (err) {
+              setErrorMsg(mapApiError(err).message);
+            } finally {
+              setLoading(false);
+            }
+          }}
+        />
+      </Sheet>
 
       <View style={styles.linksRow}>
         <Pressable

@@ -1,0 +1,136 @@
+schema: '2.0'
+stages:
+  build_kb_chunks:
+    cmd: python -m scripts.mlops_pipeline build_kb_chunks
+    deps:
+    - path: app/ai/rag/chunker.py
+      hash: md5
+      md5: c0b5d1b5b4daccf60ada728cfe12178b
+      size: 7338
+    - path: scripts/mlops_pipeline.py
+      hash: md5
+      md5: 78fe651802a5f1d7fcf24166b9eda9bd
+      size: 24465
+    params:
+      ../../params.yaml:
+        chunking:
+          max_tokens: 800
+          overlap_tokens: 80
+          target_tokens: 300
+    outs:
+    - path: ../../evals/artifacts/kb_chunks.json
+      hash: md5
+      md5: be2b7ea29bf2c6cb861b2b57b631d446
+      size: 48821
+  embed:
+    cmd: python -m scripts.mlops_pipeline embed
+    deps:
+    - path: ../../evals/artifacts/kb_chunks.json
+      hash: md5
+      md5: be2b7ea29bf2c6cb861b2b57b631d446
+      size: 48821
+    - path: app/ai/rag/embedder/fake.py
+      hash: md5
+      md5: bd8cbb13d96666c95fe8126c3dda022d
+      size: 1877
+    params:
+      ../../params.yaml:
+        embed:
+          batch_size: 32
+          fake_dim: 768
+          model: intfloat/multilingual-e5-base
+    outs:
+    - path: ../../evals/artifacts/kb_embeddings.json
+      hash: md5
+      md5: b19fbe08d4ca1df87b3843ad9fcd27cc
+      size: 279468
+  retrieval_eval:
+    cmd: python -m scripts.mlops_pipeline retrieval_eval
+    deps:
+    - path: ../../evals/artifacts/kb_embeddings.json
+      hash: md5
+      md5: b19fbe08d4ca1df87b3843ad9fcd27cc
+      size: 279468
+    params:
+      ../../params.yaml:
+        retrieval:
+          top_k: 8
+          rrf_k: 60
+          reranker: true
+          ml_query_normalize: true
+          abstention_threshold: 0.42
+          abstention_thresholds:
+            en: 0.12
+            ml: 0.04
+            manglish: 0.04
+          eval_split: dev
+    outs:
+    - path: ../../evals/metrics/retrieval_metrics.json
+      hash: md5
+      md5: 5971220f457ed78b9eee6d212bbf69d1
+      size: 895
+    - path: ../../evals/plots/retrieval_by_lang.json
+      hash: md5
+      md5: 0e7d44ebdf4ea95ef089010ba3f4bd54
+      size: 210
+  scam_rules_eval:
+    cmd: python -m scripts.mlops_pipeline scam_rules_eval
+    deps:
+    - path: app/services/scam_detector.py
+      hash: md5
+      md5: 314e535bdc2eb4543afb830c50664bc0
+      size: 5289
+    params:
+      ../../params.yaml:
+        scam_eval:
+          min_precision: 0.9
+          min_recall: 0.85
+    outs:
+    - path: ../../evals/metrics/scam_metrics.json
+      hash: md5
+      md5: fbb456c80cf07212fa1504ff5202ce18
+      size: 79
+    - path: ../../evals/plots/scam_confusion.json
+      hash: md5
+      md5: 1419a9fe30bcf2bc2e86e6cdf6bbaafd
+      size: 187
+  tool_selection_eval:
+    cmd: python -m scripts.mlops_pipeline tool_selection_eval
+    deps:
+    - path: app/ai/agent/planner.py
+      hash: md5
+      md5: e05e03c067f17cba1f74e102fc760345
+      size: 22453
+    params:
+      ../../params.yaml:
+        tool_selection_eval:
+          min_accuracy: 0.85
+    outs:
+    - path: ../../evals/metrics/tool_metrics.json
+      hash: md5
+      md5: 9e85d62c9d47063e7da9bdc36085926e
+      size: 56
+  borrow_train:
+    cmd: python -m scripts.mlops_pipeline borrow_train
+    deps:
+    - path: scripts/mlops_pipeline.py
+      hash: md5
+      md5: 78fe651802a5f1d7fcf24166b9eda9bd
+      size: 24465
+    params:
+      ../../params.yaml:
+        borrow_train:
+          n_samples: 400
+          seed: 42
+          shadow_only: true
+          max_fairness_gap: 0.1
+    outs:
+    - path: ../../evals/artifacts/borrow_shadow
+      hash: md5
+      md5: af46f5f87675354b7b21601d2fa3776b.dir
+      size: 71
+      nfiles: 1
+    - path: ../../evals/metrics/borrow_metrics.json
+      hash: md5
+      md5: a8dae741120240a22ad020a5588aea41
+      size: 75

@@ -1,17 +1,26 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import { History, Send, Sparkles, Square, SquarePen } from "lucide-react-native";
-import { fetch as expoFetch } from "expo/fetch";
+import { ArrowUpRight, CheckCircle2, History, Send, Sparkles, Square, SquarePen, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SHADOWS, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
-import type { AssistantAction, AssistantChatResponse, CitationItem } from "@float/api-client";
+import type { AssistantAction, AssistantChatResponse, CitationItem, ScreenRouteKey } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getAccessToken, getApiBaseUrl, getMobileApiClient } from "@/lib/api";
 import { getGreetingKey } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
-import { ChatActionsList } from "@/components/ChatActions";
+import { hapticSelect, hapticSuccess } from "@/lib/haptics";
 import { FloatMascot } from "@/components/FloatMascot";
-import { Card, Chip, EmptyState, IconButton, ListRow, Screen, SectionTitle, Sheet } from "@/components/ui";
+import { Button, Card, Chip, EmptyState, IconButton, ListRow, Screen, SectionTitle, Sheet, Skeleton } from "@/components/ui";
+
+const SCREEN_ROUTE_MAP: Record<ScreenRouteKey, string> = {
+  plan: "/plan",
+  protect: "/protect",
+  borrow: "/borrow",
+  profile: "/profile",
+  goals: "/plan/goals",
+  recurring: "/plan/recurring",
+  budget: "/plan/budget",
+};
 
 const CAPABILITY_CHIPS = ["Budget", "Scam check", "Loan readiness", "SIP"];
 
@@ -45,6 +54,8 @@ interface ChatTurn {
   citations?: CitationItem[];
   actions?: AssistantAction[];
   why?: string;
+  traceId?: string;
+  feedback?: "up" | "down";
 }
 
 export default function ChatScreen() {
@@ -58,7 +69,10 @@ export default function ChatScreen() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [retryCountdown, setRetryCountdown] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [refreshingHistory, setRefreshingHistory] = useState(false);
   const [whyTurn, setWhyTurn] = useState<ChatTurn | null>(null);
+  const [confirmedDrafts, setConfirmedDrafts] = useState<Record<string, boolean>>({});
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -67,18 +81,38 @@ export default function ChatScreen() {
     return () => clearInterval(id);
   }, [retryCountdown]);
 
+  const loadConversations = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshingHistory(true);
+    else setLoadingHistory(true);
+    try {
+      const token = await getAccessToken().catch(() => null);
+      if (token) {
+        const res = await fetch(`${getApiBaseUrl()}/api/v1/assistant/conversations`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }).catch(() => null);
+        if (res?.ok) {
+          const list = await res.json().catch(() => []);
+          if (Array.isArray(list)) setConversations(list);
+        }
+      }
+    } finally {
+      setLoadingHistory(false);
+      setRefreshingHistory(false);
+    }
+  }, []);
+
   const bootstrap = useCallback(async () => {
     try {
       const api = getMobileApiClient();
       const me = await api.auth.getProfile().catch(() => null);
-      const consentVal = (me as any)?.consent?.ai_data_processing_consent ?? (me as any)?.ai_data_processing_consent;
+      const consentVal = (me as { consent?: { ai_data_processing_consent?: boolean }; ai_data_processing_consent?: boolean } | null)?.consent?.ai_data_processing_consent
+        ?? (me as { ai_data_processing_consent?: boolean } | null)?.ai_data_processing_consent;
       setHasConsent(Boolean(consentVal));
-      const list = await (api.assistant as any).getConversations?.().catch(() => []);
-      if (Array.isArray(list)) setConversations(list);
+      await loadConversations(false);
     } catch {
       setHasConsent(false);
     }
-  }, []);
+  }, [loadConversations]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -87,11 +121,66 @@ export default function ChatScreen() {
     return () => clearTimeout(id);
   }, [bootstrap]);
 
+  async function handleConfirmDraft(turnId: string, idx: number, action: Extract<AssistantAction, { type: "draft_card" }>) {
+    const key = `${turnId}-${idx}`;
+    if (confirmedDrafts[key]) return;
+    try {
+      const api = getMobileApiClient();
+      if (action.draft_kind === "goal") {
+        await api.plan.createGoal(action.payload as never);
+      } else if (action.draft_kind === "recurring") {
+        await api.recurring.createCommitment(action.payload as never);
+      } else if (action.draft_kind === "budget") {
+        await api.plan.upsertBudget(action.payload as never);
+      }
+      setConfirmedDrafts((prev) => ({ ...prev, [key]: true }));
+      hapticSuccess();
+    } catch (err) {
+      setErrorMsg(mapApiError(err).message);
+    }
+  }
+
+  async function handleFeedback(turn: ChatTurn, rating: "up" | "down") {
+    setTurns((prev) => prev.map((item) => (item.id === turn.id ? { ...item, feedback: rating } : item)));
+    hapticSelect();
+    try {
+      const token = await getAccessToken().catch(() => null);
+      if (!token) return;
+      await fetch(`${getApiBaseUrl()}/api/v1/assistant/feedback`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ trace_id: turn.traceId, rating }),
+      });
+    } catch {
+      // Non-critical feedback failure
+    }
+  }
+
+  async function handleDeleteConversation(id: string) {
+    setConversations((prev) => prev.filter((c) => c.id !== id));
+    if (conversationId === id) {
+      setConversationId(undefined);
+      setTurns([]);
+    }
+    try {
+      const token = await getAccessToken().catch(() => null);
+      if (token) {
+        await fetch(`${getApiBaseUrl()}/api/v1/assistant/conversations/${id}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    } catch {
+      // Ignore network errors on delete
+    }
+  }
+
   async function sendMessage(overrideText?: string) {
     const q = (overrideText ?? chatDraft).trim();
     if (!q || sending || retryCountdown > 0) return;
 
     const userTurn: ChatTurn = { id: `u-${Date.now()}`, role: "user", text: q };
+    const assistantId = `a-${Date.now() + 1}`;
     setTurns((prev) => [...prev, userTurn]);
     if (!overrideText) setChatDraft("");
     setErrorMsg(null);
@@ -99,91 +188,91 @@ export default function ChatScreen() {
     abortRef.current = new AbortController();
 
     try {
-      const api = getMobileApiClient();
-      const baseUrl = getApiBaseUrl();
-      const token = await getAccessToken();
-      let handledByStream = false;
+      const token = await getAccessToken().catch(() => null);
+      if (token && typeof ReadableStream !== "undefined") {
+        const streamRes = await fetch(`${getApiBaseUrl()}/api/v1/assistant/chat/stream`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            question: q,
+            language_hint: language,
+            ...(conversationId ? { conversation_id: conversationId } : {}),
+          }),
+          signal: abortRef.current.signal,
+        }).catch(() => null);
 
-      if (token && typeof expoFetch === "function") {
-        try {
-          const streamRes = await expoFetch(`${baseUrl}/api/v1/assistant/chat/stream`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              question: q,
-              ...(conversationId ? { conversation_id: conversationId } : {}),
-            }),
-            signal: abortRef.current.signal,
-          });
-          if (streamRes.ok && streamRes.body) {
-            handledByStream = true;
-            const pendingId = `a-${Date.now()}`;
-            setTurns((prev) => [...prev, { id: pendingId, role: "assistant", text: "" }]);
-            const reader = streamRes.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = "";
-            let partialText = "";
-            while (true) {
-              const { value, done } = await reader.read();
-              if (done) break;
-              buffer += decoder.decode(value, { stream: true });
-              const frames = buffer.split("\n\n");
-              buffer = frames.pop() || "";
-              for (const frame of frames) {
-                const lines = frame.split("\n");
-                const ev = lines.find((l) => l.startsWith("event:"))?.slice(6).trim();
-                const dataRaw = lines.find((l) => l.startsWith("data:"))?.slice(5).trim();
-                if (!dataRaw) continue;
-                const payload = JSON.parse(dataRaw);
-                if (ev === "delta") {
-                  partialText += payload.delta || "";
-                  setTurns((prev) => prev.map((tItem) => (tItem.id === pendingId ? { ...tItem, text: partialText } : tItem)));
-                } else if (ev === "done") {
-                  if (payload.conversation_id) setConversationId(payload.conversation_id);
-                  setTurns((prev) =>
-                    prev.map((tItem) =>
-                      tItem.id === pendingId
-                        ? {
-                            ...tItem,
-                            text: payload.answer || partialText,
-                            citations: payload.citations,
-                            actions: payload.actions,
-                            why: `Status: ${payload.status}${payload.route ? ` · Route: ${payload.route}` : ""}${payload.confidence ? ` · Confidence: ${payload.confidence}` : ""}`,
-                          }
-                        : tItem,
-                    ),
-                  );
+        if (streamRes?.ok && streamRes.body?.getReader) {
+          const reader = streamRes.body.getReader();
+          const decoder = new TextDecoder();
+          let streamedText = "";
+          let finalPayload: AssistantChatResponse | null = null;
+          setTurns((prev) => [...prev, { id: assistantId, role: "assistant", text: "" }]);
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            const chunk = decoder.decode(value, { stream: true });
+            for (const line of chunk.split(/\r?\n/)) {
+              if (!line.startsWith("data:")) continue;
+              const raw = line.slice(5).trim();
+              if (!raw || raw === "[DONE]") continue;
+              try {
+                const evt = JSON.parse(raw) as { delta?: string; answer?: string } & Partial<AssistantChatResponse>;
+                if (evt.delta) {
+                  streamedText += evt.delta;
+                  setTurns((prev) => prev.map((tItem) => (tItem.id === assistantId ? { ...tItem, text: streamedText } : tItem)));
                 }
+                if (evt.answer) {
+                  finalPayload = evt as AssistantChatResponse;
+                }
+              } catch {
+                // Ignore partial SSE JSON chunks
               }
             }
           }
-        } catch {
-          // Fall back cleanly to non-streaming /chat when streaming is disabled or unavailable
+
+          if (finalPayload) {
+            setTurns((prev) =>
+              prev.map((tItem) =>
+                tItem.id === assistantId
+                  ? {
+                      ...tItem,
+                      text: finalPayload!.answer || streamedText,
+                      citations: finalPayload!.citations,
+                      actions: finalPayload!.actions,
+                      traceId: finalPayload!.trace_id,
+                      why: `Status: ${finalPayload!.status}`,
+                    }
+                  : tItem
+              )
+            );
+            return;
+          }
+          if (streamedText) return;
         }
       }
 
-      if (!handledByStream) {
-        const res: AssistantChatResponse = await api.assistant.chat({
-          question: q,
-          ...(conversationId ? { conversation_id: conversationId } : {}),
-        } as any);
-        const anyRes = res as any;
-        if (anyRes.conversation_id) setConversationId(anyRes.conversation_id);
-        setTurns((prev) => [
-          ...prev,
-          {
-            id: `a-${Date.now()}`,
-            role: "assistant",
-            text: res.answer,
-            citations: res.citations,
-            actions: res.actions,
-            why: `Status: ${res.status}${anyRes.route ? ` · Route: ${anyRes.route}` : ""}${anyRes.confidence ? ` · Confidence: ${anyRes.confidence}` : ""}`,
-          },
-        ]);
-      }
+      const api = getMobileApiClient();
+      const res: AssistantChatResponse = await api.assistant.chat({
+        question: q,
+        language_hint: language,
+        ...(conversationId ? { conversation_id: conversationId } : {}),
+      } as never);
+      const anyRes = res as AssistantChatResponse & { conversation_id?: string; route?: string; confidence?: string };
+      if (anyRes.conversation_id) setConversationId(anyRes.conversation_id);
+      setTurns((prev) => [
+        ...prev,
+        {
+          id: assistantId,
+          role: "assistant",
+          text: res.answer,
+          citations: res.citations,
+          actions: res.actions,
+          traceId: res.trace_id,
+          why: `Status: ${res.status}${anyRes.route ? ` · Route: ${anyRes.route}` : ""}${anyRes.confidence ? ` · Confidence: ${anyRes.confidence}` : ""}`,
+        },
+      ]);
+      hapticSelect();
     } catch (err) {
       const mapped = mapApiError(err);
       setErrorMsg(mapped.message);
@@ -290,7 +379,7 @@ export default function ChatScreen() {
               </View>
             </Card>
             <View style={styles.promptStack}>
-              <SectionTitle>Suggested prompts</SectionTitle>
+              <SectionTitle>{t.chat.suggestedPrompts}</SectionTitle>
               {suggestedPrompts.map((prompt) => (
                 <ListRow
                   key={prompt}
@@ -337,13 +426,68 @@ export default function ChatScreen() {
                 ))}
               </View>
             )}
-            <ChatActionsList actions={item.actions} />
-            {item.why && (
-              <Pressable accessibilityRole="button" onPress={() => setWhyTurn(item)} style={styles.whyBtn}>
-                <Text style={{ color: palette.ocean, fontSize: 12, fontWeight: "600", fontFamily: fontSemiBold }}>
-                  {t.chat.whyAnswer}
-                </Text>
-              </Pressable>
+            {item.actions && item.actions.length > 0 && (
+              <View style={styles.actionStack}>
+                {item.actions.map((act, idx) =>
+                  act.type === "open_screen" ? (
+                    <Pressable
+                      key={`act-${idx}`}
+                      accessibilityRole="button"
+                      onPress={() => router.push((SCREEN_ROUTE_MAP[act.route_key] || "/home") as never)}
+                      style={[styles.actionBtn, { borderColor: palette.accent, backgroundColor: palette.cardSoft }]}
+                    >
+                      <Text style={{ color: palette.accent, fontSize: 12, fontFamily: fontSemiBold }}>{act.label}</Text>
+                      <ArrowUpRight size={14} color={palette.accent} />
+                    </Pressable>
+                  ) : (
+                    <Card key={`act-${idx}`}>
+                      <Text style={{ color: palette.ink, fontSize: 13, fontFamily: fontSemiBold }}>{act.title}</Text>
+                      <Text style={{ color: palette.cardMute, fontSize: 12, fontFamily: fontBody }}>{act.summary}</Text>
+                      <View style={{ marginTop: 6 }}>
+                        {confirmedDrafts[`${item.id}-${idx}`] ? (
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                            <CheckCircle2 size={14} color={palette.ok} />
+                            <Text style={{ color: palette.ok, fontSize: 12, fontFamily: fontSemiBold }}>Saved</Text>
+                          </View>
+                        ) : (
+                          <Button
+                            label="Confirm & Save"
+                            onPress={() => void handleConfirmDraft(item.id, idx, act)}
+                            testID={`confirm-draft-${idx}`}
+                          />
+                        )}
+                      </View>
+                    </Card>
+                  )
+                )}
+              </View>
+            )}
+            {item.role === "assistant" && (
+              <View style={styles.citeRow}>
+                {item.why && (
+                  <Pressable accessibilityRole="button" onPress={() => setWhyTurn(item)} style={styles.whyBtn}>
+                    <Text style={{ color: palette.ocean, fontSize: 12, fontWeight: "600", fontFamily: fontSemiBold }}>
+                      {t.chat.whyAnswer}
+                    </Text>
+                  </Pressable>
+                )}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Helpful response"
+                  onPress={() => void handleFeedback(item, "up")}
+                  style={styles.feedbackBtn}
+                >
+                  <ThumbsUp size={14} color={item.feedback === "up" ? palette.ok : palette.cardMute} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Unhelpful response"
+                  onPress={() => void handleFeedback(item, "down")}
+                  style={styles.feedbackBtn}
+                >
+                  <ThumbsDown size={14} color={item.feedback === "down" ? palette.bad : palette.cardMute} />
+                </Pressable>
+              </View>
             )}
           </View>
         )}
@@ -388,24 +532,47 @@ export default function ChatScreen() {
       </View>
 
       <Sheet visible={drawerOpen} title="Conversations" onClose={() => setDrawerOpen(false)}>
-        {conversations.length === 0 ? (
+        {loadingHistory ? (
+          <View style={{ gap: 8 }} testID="chat-drawer-skeleton">
+            <Skeleton height={52} />
+            <Skeleton height={52} />
+            <Skeleton height={52} />
+          </View>
+        ) : conversations.length === 0 ? (
           <EmptyState title="No saved conversations yet" body="Start a chat to see your history here." mascotState="idle" />
         ) : (
-          conversations.map((c) => (
-            <Pressable
-              key={c.id}
-              accessibilityRole="button"
-              onPress={() => {
-                setConversationId(c.id);
-                setDrawerOpen(false);
-              }}
-              style={[styles.drawerItem, { backgroundColor: palette.cardSoft }]}
-            >
-              <Text style={{ color: palette.ink, fontWeight: "600", fontFamily: fontSemiBold }}>
-                {c.title || "Conversation"}
-              </Text>
-            </Pressable>
-          ))
+          <FlatList
+            data={conversations}
+            keyExtractor={(c) => c.id}
+            style={{ maxHeight: 340 }}
+            refreshControl={
+              <RefreshControl refreshing={refreshingHistory} onRefresh={() => void loadConversations(true)} />
+            }
+            renderItem={({ item: c }) => (
+              <View style={[styles.drawerRow, { backgroundColor: palette.cardSoft }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setConversationId(c.id);
+                    setDrawerOpen(false);
+                  }}
+                  style={styles.drawerItem}
+                >
+                  <Text style={{ color: palette.ink, fontWeight: "600", fontFamily: fontSemiBold }}>
+                    {c.title || "Conversation"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete conversation ${c.title || c.id}`}
+                  onPress={() => void handleDeleteConversation(c.id)}
+                  style={styles.feedbackBtn}
+                >
+                  <Trash2 size={15} color={palette.bad} />
+                </Pressable>
+              </View>
+            )}
+          />
         )}
       </Sheet>
 
@@ -473,10 +640,32 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: FLOAT_SPACING.md,
   },
-  drawerItem: {
-    minHeight: FLOAT_SPACING.minTouchTarget,
+  drawerRow: {
+    flexDirection: "row",
+    alignItems: "center",
     borderRadius: FLOAT_RADII.sm,
+    paddingRight: FLOAT_SPACING.xs,
+  },
+  drawerItem: {
+    flex: 1,
+    minHeight: FLOAT_SPACING.minTouchTarget,
     paddingHorizontal: FLOAT_SPACING.md,
+    justifyContent: "center",
+  },
+  actionStack: { gap: FLOAT_SPACING.xs, marginTop: FLOAT_SPACING.xs },
+  actionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: FLOAT_SPACING.minTouchTarget,
+    paddingHorizontal: FLOAT_SPACING.md,
+    borderRadius: FLOAT_RADII.sm,
+    borderWidth: 1,
+  },
+  feedbackBtn: {
+    minWidth: FLOAT_SPACING.minTouchTarget,
+    minHeight: FLOAT_SPACING.minTouchTarget,
+    alignItems: "center",
     justifyContent: "center",
   },
 });

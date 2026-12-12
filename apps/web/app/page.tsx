@@ -5,6 +5,7 @@ import { HowItWorks } from "@/components/HowItWorks";
 import { LiveScamDemo } from "@/components/LiveScamDemo";
 import { SecuritySection } from "@/components/SecuritySection";
 import { FaqSection } from "@/components/FaqSection";
+import { DownloadSection } from "@/components/DownloadSection";
 import { Footer } from "@/components/Footer";
 
 export default function LandingPage() {
@@ -31,6 +32,9 @@ export default function LandingPage() {
 
         {/* Accessible FAQ Accordion */}
         <FaqSection />
+
+        {/* Android APK Download Section */}
+        <DownloadSection />
       </main>
 
       {/* Final CTA & Footer with Mandatory Legal Disclaimer */}

@@ -1,5 +1,6 @@
 import os
 import traceback
+import zlib
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -10,6 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.types import ASGIApp
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app import __version__
@@ -17,6 +19,7 @@ from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import AppException, PlanLimitException, format_error_response
 from app.core.middleware import (
+    ClientVersionGateMiddleware,
     RequestContextMiddleware,
     StatementUploadLimitMiddleware,
     setup_json_logging,
@@ -45,6 +48,68 @@ async def app_lifespan(app_instance: FastAPI) -> AsyncGenerator[None, None]:
     yield
 
 
+class GzipRequestMiddleware:
+    """Safely decompress Content-Encoding: gzip request bodies (capped at 2 MB)."""
+
+    def __init__(self, app: ASGIApp, max_decompressed_bytes: int = 2 * 1024 * 1024) -> None:
+        self.app = app
+        self.max_decompressed_bytes = max_decompressed_bytes
+
+    async def __call__(self, scope: dict, receive: object, send: object) -> None:  # type: ignore[type-arg]
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)  # type: ignore[arg-type]
+            return
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        if headers.get(b"content-encoding", b"").lower() != b"gzip":
+            await self.app(scope, receive, send)  # type: ignore[arg-type]
+            return
+
+        chunks: list[bytes] = []
+        more_body = True
+        while more_body:
+            msg = await receive()  # type: ignore[operator]
+            chunks.append(msg.get("body", b""))
+            more_body = bool(msg.get("more_body", False))
+
+        raw = b"".join(chunks)
+        try:
+            decomp_obj = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            decomp = decomp_obj.decompress(raw, self.max_decompressed_bytes)
+            if decomp_obj.unconsumed_tail:
+                resp = JSONResponse(
+                    status_code=413,
+                    content={"detail": "Decompressed payload exceeds 2 MB limit."},
+                )
+                await resp(scope, receive, send)  # type: ignore[arg-type]
+                return
+            decomp += decomp_obj.flush()
+        except zlib.error:
+            resp = JSONResponse(status_code=400, content={"detail": "Invalid gzip payload."})
+            await resp(scope, receive, send)  # type: ignore[arg-type]
+            return
+
+        if len(decomp) > self.max_decompressed_bytes:
+            resp = JSONResponse(status_code=413, content={"detail": "Decompressed payload exceeds 2 MB limit."})
+            await resp(scope, receive, send)  # type: ignore[arg-type]
+            return
+
+        new_headers = [
+            (k, v) for k, v in scope.get("headers", []) if k.lower() not in (b"content-encoding", b"content-length")
+        ]
+        new_headers.append((b"content-length", str(len(decomp)).encode("ascii")))
+        scope["headers"] = new_headers
+        sent = False
+
+        async def _receive() -> dict[str, object]:
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": decomp, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        await self.app(scope, _receive, send)  # type: ignore[arg-type]
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the application. Tests pass their own settings; production uses the environment."""
     settings = settings or get_settings()
@@ -68,23 +133,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.settings = settings
 
-    # Mount Statement Upload Limit, Request Context, CORS, TrustedHost, and ProxyHeaders Middlewares
+    # Mount Gzip Request, Statement Upload Limit, Request Context, CORS, TrustedHost, and ProxyHeaders Middlewares
+    application.add_middleware(GzipRequestMiddleware)
     application.add_middleware(StatementUploadLimitMiddleware)
+    application.add_middleware(ClientVersionGateMiddleware)
     application.add_middleware(RequestContextMiddleware)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Content-Encoding",
+            "X-Request-ID",
+            "X-Float-App-Version",
+        ],
     )
     application.add_middleware(
         TrustedHostMiddleware,
         allowed_hosts=settings.allowed_hosts_list or ["localhost", "127.0.0.1"],
-    )
-    application.add_middleware(
-        ProxyHeadersMiddleware,
-        trusted_hosts=settings.trusted_proxy_hosts_list or ["127.0.0.1"],
     )
 
     # Global Exception Handlers for Unified Error Format
@@ -174,8 +243,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     from app.api.v1.auth import get_auth_capabilities
     from app.api.v1.health import readiness_check
+    from app.api.v1.meta import ClientConfigResponse, get_client_config
 
     application.add_api_route("/ready", readiness_check, methods=["GET"], tags=["Health"])
+    application.add_api_route(
+        "/meta/client-config",
+        get_client_config,
+        methods=["GET"],
+        response_model=ClientConfigResponse,
+        tags=["Meta"],
+    )
     application.add_api_route(
         "/auth/capabilities",
         get_auth_capabilities,
@@ -202,6 +279,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allowed_ips=settings.admin_allowed_ips,
         )
         setup_admin_panel(application, settings)
+
+    # Mount ProxyHeadersMiddleware last so it runs outermost (before TrustedHost & AdminIPAllowlist)
+    application.add_middleware(
+        ProxyHeadersMiddleware,
+        trusted_hosts=settings.trusted_proxy_hosts_list or ["127.0.0.1"],
+    )
 
     return application
 

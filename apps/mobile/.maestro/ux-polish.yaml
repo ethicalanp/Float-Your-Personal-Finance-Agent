@@ -1,0 +1,14 @@
+appId: in.floatfinance.app
+name: "M-C UX Polish - Motion, Gestures, Chart Scrub & Settings Haptics"
+---
+- launchApp
+- assertVisible:
+    id: "mobile-cashflow-chart"
+- tapOn:
+    id: "mobile-cashflow-chart"
+- tapOn:
+    id: "header-avatar-btn"
+- assertVisible:
+    id: "profile-haptics-switch"
+- tapOn:
+    id: "profile-haptics-switch"

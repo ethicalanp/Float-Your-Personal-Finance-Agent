@@ -1,0 +1,8 @@
+appId: in.floatfinance.app
+---
+- launchApp
+- tapOn: "Protect"
+- assertVisible: "Emergency Helpline: 1930"
+- tapOn:
+    id: "report-incident-btn"
+- assertVisible: "Report Fraud Incident"

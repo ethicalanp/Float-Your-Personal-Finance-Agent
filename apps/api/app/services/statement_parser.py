@@ -1,10 +1,14 @@
 import csv
 import io
+import os
 import re
+import subprocess
+import sys
 import time
 import zlib
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 
 from app.services.categorizer import categorize_transaction
@@ -14,6 +18,13 @@ from app.services.deduplication import compute_transaction_fingerprint
 MAX_CSV_BYTES = 10 * 1024 * 1024
 MAX_CSV_ROWS = 60_000
 CSV_PARSE_TIMEOUT_SECONDS = 30.0
+MAX_PDF_BYTES = 10 * 1024 * 1024
+MAX_PDF_PAGES = 100
+MAX_PDF_STREAM_BYTES = 2 * 1024 * 1024
+MAX_PDF_TEXT_BYTES = 10 * 1024 * 1024
+MAX_PDF_ROWS = 60_000
+PDF_PARSE_TIMEOUT_SECONDS = 20.0
+PDF_SUBPROCESS_MEMORY_MB = 512
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
@@ -269,7 +280,7 @@ def parse_csv_statement_with_diagnostics(
             errors.append(f"Row {offset}: invalid date '{raw_date}'.")
             continue
 
-        raw_desc = raw_desc_cell or "Bank Transaction"
+        raw_desc = escape_csv_formula(raw_desc_cell) if raw_desc_cell else "Bank Transaction"
         debit_val = 0.0
         credit_val = 0.0
 
@@ -333,6 +344,7 @@ def parse_csv_statement_with_diagnostics(
             cached_cat = categorize_transaction(raw_desc, t_type)
             cat_cache[cat_key] = cached_cat
         category, merchant = cached_cat
+        safe_merchant = escape_csv_formula(merchant) if merchant else merchant
 
         masked_desc = mask_cache.get(raw_desc)
         if masked_desc is None:
@@ -349,7 +361,7 @@ def parse_csv_statement_with_diagnostics(
                 "category": category,
                 "description": raw_desc,
                 "description_cleaned": masked_desc,
-                "merchant": merchant,
+                "merchant": safe_merchant,
                 "fingerprint": fingerprint,
                 "source": "csv_upload",
                 "is_recurring": False,
@@ -374,48 +386,225 @@ def parse_csv_statement(content_str: str, account_id: str) -> list[dict[str, Any
     return res.transactions
 
 
-def parse_pdf_statement(pdf_bytes: bytes, account_id: str) -> StatementParseResult:
-    """Parse a text-based PDF bank statement safely without external dependencies."""
+def _extract_pdf_text_pypdf(
+    pdf_bytes: bytes,
+    parse_start: float,
+    max_pages: int = MAX_PDF_PAGES,
+    timeout_seconds: float = PDF_PARSE_TIMEOUT_SECONDS,
+    max_text_bytes: int = MAX_PDF_TEXT_BYTES,
+) -> str:
+    """Extract layout-preserving text from a PDF using pypdf with page, size, and time caps."""
+    from pypdf import PdfReader
+    from pypdf.errors import PdfReadError
+
+    try:
+        reader = PdfReader(io.BytesIO(pdf_bytes))
+    except PdfReadError as err:
+        raise StatementParseError(["Invalid or corrupted PDF file."]) from err
+
+    if reader.is_encrypted:
+        raise StatementParseError(["PDF is password-protected; please export an unlocked PDF or CSV."])
+
+    if len(reader.pages) > max_pages:
+        raise StatementParseError([f"PDF page count ({len(reader.pages)}) exceeds maximum allowed {max_pages} pages."])
+
+    pages_text: list[str] = []
+    total_text_bytes = 0
+    for page in reader.pages:
+        if time.monotonic() - parse_start > timeout_seconds:
+            raise StatementParseError(["PDF parsing timed out."])
+        try:
+            txt = page.extract_text(extraction_mode="layout") or page.extract_text() or ""
+        except Exception:
+            txt = page.extract_text() or ""
+        if txt.strip():
+            total_text_bytes += len(txt.encode("utf-8", errors="ignore"))
+            if total_text_bytes > max_text_bytes:
+                raise StatementParseError(["Extracted PDF text exceeds maximum allowed size (decompression limit)."])
+            pages_text.append(txt)
+    return "\n".join(pages_text)
+
+
+def _extract_pdf_text_subprocess(
+    pdf_bytes: bytes,
+    parse_start: float,
+    max_pages: int = MAX_PDF_PAGES,
+    timeout_seconds: float = PDF_PARSE_TIMEOUT_SECONDS,
+    max_text_bytes: int = MAX_PDF_TEXT_BYTES,
+    max_memory_mb: int = PDF_SUBPROCESS_MEMORY_MB,
+) -> str:
+    """Run pypdf extraction in an isolated, killable subprocess with timeout and memory caps."""
+    elapsed = time.monotonic() - parse_start
+    remaining = max(0.05, timeout_seconds - elapsed)
+    api_root = str(Path(__file__).resolve().parents[2])
+    env = dict(os.environ)
+    existing_pp = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{api_root}{os.pathsep}{existing_pp}" if existing_pp else api_root
+
+    cmd = [
+        sys.executable,
+        "-m",
+        "app.services._pdf_extract_worker",
+        "--max-pages",
+        str(max_pages),
+        "--max-text-bytes",
+        str(max_text_bytes),
+        "--timeout",
+        str(timeout_seconds),
+        "--max-memory-mb",
+        str(max_memory_mb),
+    ]
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+    )
+    try:
+        stdout_bytes, stderr_bytes = proc.communicate(input=pdf_bytes, timeout=remaining)
+    except subprocess.TimeoutExpired as err:
+        proc.kill()
+        proc.communicate()
+        raise StatementParseError(["PDF parsing timed out."]) from err
+
+    if proc.returncode == 2:
+        msg = stderr_bytes.decode("utf-8", errors="replace").strip() or "PDF parsing failed."
+        raise StatementParseError([msg])
+    if proc.returncode != 0:
+        msg = stderr_bytes.decode("utf-8", errors="replace").strip() or "PDF parser subprocess failed."
+        raise StatementParseError([msg])
+
+    return stdout_bytes.decode("utf-8", errors="replace")
+
+
+def _extract_pdf_text_fallback(
+    pdf_bytes: bytes,
+    parse_start: float,
+    timeout_seconds: float = PDF_PARSE_TIMEOUT_SECONDS,
+    max_stream_bytes: int | None = None,
+    max_text_bytes: int | None = None,
+) -> str:
+    """Fallback regex extractor for minimal synthetic PDFs with decompression-bomb and time caps."""
+    stream_cap = max_stream_bytes if max_stream_bytes is not None else MAX_PDF_STREAM_BYTES
+    text_cap = max_text_bytes if max_text_bytes is not None else MAX_PDF_TEXT_BYTES
+    extracted_lines: list[str] = []
+    total_text_bytes = 0
+    for match in PDF_STREAM_RE.finditer(pdf_bytes):
+        if time.monotonic() - parse_start > timeout_seconds:
+            raise StatementParseError(["PDF parsing timed out."])
+        raw_stream = match.group(1)
+        try:
+            decomp = zlib.decompressobj()
+            decompressed = decomp.decompress(raw_stream, stream_cap)
+            if decomp.unconsumed_tail:
+                raise StatementParseError(["PDF stream exceeds decompression limit (possible zip bomb)."])
+            decoded_stream = decompressed.decode("latin-1", errors="ignore")
+        except zlib.error as err:
+            if len(raw_stream) > stream_cap:
+                raise StatementParseError(["PDF stream exceeds maximum allowed size."]) from err
+            decoded_stream = raw_stream.decode("latin-1", errors="ignore")
+
+        for op in PDF_TEXT_OP_RE.finditer(decoded_stream):
+            line = ""
+            if op.group(1) is not None:
+                line = op.group(1).replace("\\(", "(").replace("\\)", ")")
+            elif op.group(2) is not None:
+                parts = PDF_TJ_STR_RE.findall(op.group(2))
+                if parts:
+                    line = "".join(parts).replace("\\(", "(").replace("\\)", ")")
+            if line.strip():
+                total_text_bytes += len(line.encode("utf-8", errors="ignore"))
+                if total_text_bytes > text_cap:
+                    raise StatementParseError(["Extracted PDF text exceeds maximum allowed size."])
+                extracted_lines.append(line.strip())
+
+    return "\n".join(extracted_lines)
+
+
+def parse_pdf_statement(
+    pdf_bytes: bytes,
+    account_id: str,
+    max_bytes: int = MAX_PDF_BYTES,
+    max_pages: int = MAX_PDF_PAGES,
+    max_rows: int = MAX_PDF_ROWS,
+    timeout_seconds: float = PDF_PARSE_TIMEOUT_SECONDS,
+) -> StatementParseResult:
+    """Parse a text-based PDF bank statement safely using pypdf with synthetic fallback."""
+    if len(pdf_bytes) > max_bytes:
+        raise StatementParseError([f"PDF size ({len(pdf_bytes)} bytes) exceeds maximum allowed {max_bytes} bytes."])
     if not pdf_bytes.startswith(b"%PDF-"):
         raise StatementParseError(["Invalid PDF file header."])
     if b"/Encrypt" in pdf_bytes:
         raise StatementParseError(["PDF is password-protected; please export an unlocked PDF or CSV."])
 
-    extracted_lines: list[str] = []
-    for match in PDF_STREAM_RE.finditer(pdf_bytes):
-        raw_stream = match.group(1)
-        try:
-            decoded_stream = zlib.decompress(raw_stream).decode("latin-1", errors="ignore")
-        except zlib.error:
-            decoded_stream = raw_stream.decode("latin-1", errors="ignore")
+    parse_start = time.monotonic()
+    text_blob = ""
+    pypdf_error: Exception | None = None
+    try:
+        text_blob = _extract_pdf_text_subprocess(
+            pdf_bytes,
+            parse_start=parse_start,
+            max_pages=max_pages,
+            timeout_seconds=timeout_seconds,
+        )
+    except StatementParseError as err:
+        err_msg = str(err)
+        if any(k in err_msg for k in ("password-protected", "page count", "timed out", "decompression")):
+            raise
+        pypdf_error = err
+    except Exception as err:
+        pypdf_error = err
 
-        for op in PDF_TEXT_OP_RE.finditer(decoded_stream):
-            if op.group(1) is not None:
-                extracted_lines.append(op.group(1).replace("\\(", "(").replace("\\)", ")"))
-            elif op.group(2) is not None:
-                parts = PDF_TJ_STR_RE.findall(op.group(2))
-                if parts:
-                    extracted_lines.append("".join(parts).replace("\\(", "(").replace("\\)", ")"))
+    if not text_blob.strip():
+        text_blob = _extract_pdf_text_fallback(
+            pdf_bytes,
+            parse_start=parse_start,
+            timeout_seconds=timeout_seconds,
+        )
 
-    # Also support plain-text lines inside uncompressed PDFs without Tj wrappers if present
-    text_blob = "\n".join(line.strip() for line in extracted_lines if line.strip())
-    if not text_blob:
+    if not text_blob.strip():
+        if pypdf_error is not None and not PDF_STREAM_RE.search(pdf_bytes):
+            raise StatementParseError(["Invalid or corrupted PDF file."])
         raise StatementParseError(
             ["Scanned or image-only PDF detected (no selectable text); please upload a text-based PDF or CSV."]
         )
 
-    # Parse extracted PDF lines using CSV/semicolon or whitespace-delimited fallback
-    csv_res = parse_csv_statement_with_diagnostics(text_blob, account_id, raise_on_row_error=False)
+    # 1. Direct CSV / semicolon parse
+    csv_res = parse_csv_statement_with_diagnostics(
+        text_blob, account_id, raise_on_row_error=False, max_rows=max_rows, timeout_seconds=timeout_seconds
+    )
     if csv_res.transactions:
         return csv_res
 
-    # Whitespace/pipe line fallback for PDFs whose table rows are emitted line-by-line across page breaks
+    # 2. Layout-table parse: convert 2+ space column gaps from pypdf layout mode into CSV
+    layout_lines = [
+        ",".join(cell.replace(",", "") for cell in re.split(r"\s{2,}", line.strip()))
+        for line in text_blob.splitlines()
+        if line.strip()
+    ]
+    if layout_lines:
+        layout_res = parse_csv_statement_with_diagnostics(
+            "\n".join(layout_lines),
+            account_id,
+            raise_on_row_error=False,
+            max_rows=max_rows,
+            timeout_seconds=timeout_seconds,
+        )
+        if layout_res.transactions:
+            return layout_res
+
+    # 3. Whitespace/pipe line fallback for PDFs whose table rows are emitted line-by-line across page breaks
     txs: list[dict[str, Any]] = []
     line_re = re.compile(
         r"^(\d{1,2}[/-][A-Za-z0-9]{2,3}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})\s+(.+?)\s+([\d,]+\.\d{2})\s+(DR|CR|DEBIT|CREDIT)\s*$",
         re.IGNORECASE,
     )
-    for line in text_blob.splitlines():
+    for idx, line in enumerate(text_blob.splitlines()):
+        if idx >= max_rows:
+            raise StatementParseError([f"PDF row count exceeds maximum allowed {max_rows} rows."])
+        if (idx & 255) == 0 and time.monotonic() - parse_start > timeout_seconds:
+            raise StatementParseError(["PDF parsing timed out."])
         m = line_re.match(line.strip())
         if not m:
             continue

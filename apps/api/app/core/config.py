@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Personal Finance Agent"
-    app_env: Literal["development", "test", "production"] = "development"
+    app_env: Literal["development", "test", "staging", "production"] = "development"
     debug: bool = False
 
     api_v1_prefix: str = "/api/v1"
@@ -76,6 +76,15 @@ class Settings(BaseSettings):
     # External MCP HTTP server flag (disabled by default in production)
     mcp_enabled: bool = False
 
+    # Mobile client version gate
+    min_supported_app_version: str = "1.0.0"
+    latest_app_version: str = "1.0.0"
+    app_update_url: str = "https://float.money/update"
+
+    # Provider-neutral error tracking (disabled by default)
+    error_tracking_enabled: bool = False
+    sentry_dsn: SecretStr | None = None
+
     # Billing & Payment Provider configuration (disabled by default; fail closed)
     payment_provider: Literal["disabled", "fake", "razorpay"] = "disabled"
     razorpay_key_id: str | None = None
@@ -113,6 +122,15 @@ class Settings(BaseSettings):
     def cors_allowed_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
 
+    @property
+    def admin_allowed_ips_list(self) -> list[str]:
+        return [ip.strip() for ip in self.admin_allowed_ips.split(",") if ip.strip()]
+
+    @property
+    def cookie_secure(self) -> bool:
+        """Cookies must always carry the Secure attribute in staging/production."""
+        return self.app_env in ("staging", "production")
+
     @field_validator("admin_enabled", "debug", "enable_synthetic_ml_demos", mode="before")
     @classmethod
     def _strip_bool_strings(cls, v: Any) -> Any:
@@ -126,8 +144,8 @@ class Settings(BaseSettings):
 
     @property
     def docs_enabled(self) -> bool:
-        """Interactive API docs are switched off in production."""
-        return self.app_env != "production"
+        """Interactive API docs are switched off in staging and production."""
+        return self.app_env not in ("staging", "production")
 
     @model_validator(mode="after")
     def _validate_production_rules(self) -> Self:
@@ -143,7 +161,7 @@ class Settings(BaseSettings):
                     "when PFA_SMS_PROVIDER=msg91 in non-development environments."
                 )
 
-        if self.app_env == "production":
+        if self.app_env in ("staging", "production"):
             if self.payment_provider == "fake":
                 raise ValueError("PFA_PAYMENT_PROVIDER=fake is not permitted in production")
             if self.debug:
@@ -164,9 +182,22 @@ class Settings(BaseSettings):
                 )
             if not self.allowed_hosts_list or "*" in self.allowed_hosts_list:
                 raise ValueError("PFA_ALLOWED_HOSTS must be a non-empty explicit host allowlist in production")
-            if "*" in self.cors_allowed_origins_list:
-                raise ValueError("PFA_CORS_ALLOWED_ORIGINS must not contain wildcard '*' in production")
+            if not self.trusted_proxy_hosts_list or "*" in self.trusted_proxy_hosts_list:
+                raise ValueError(
+                    "PFA_TRUSTED_PROXY_HOSTS must be an explicit proxy allowlist (not empty or '*') in production"
+                )
+            if not self.cors_allowed_origins_list or "*" in self.cors_allowed_origins_list:
+                raise ValueError("PFA_CORS_ALLOWED_ORIGINS must not be empty or contain wildcard '*' in production")
             if self.admin_enabled:
+                if (
+                    not self.admin_allowed_ips_list
+                    or "*" in self.admin_allowed_ips_list
+                    or "0.0.0.0/0" in self.admin_allowed_ips_list
+                ):
+                    raise ValueError(
+                        "PFA_ADMIN_ALLOWED_IPS must be an explicit IP allowlist "
+                        "when PFA_ADMIN_ENABLED=true in production"
+                    )
                 admin_secret = self.admin_session_secret_key.get_secret_value() if self.admin_session_secret_key else ""
                 if not admin_secret or len(admin_secret) < 32 or admin_secret == INSECURE_DEV_JWT_SECRET:
                     raise ValueError(

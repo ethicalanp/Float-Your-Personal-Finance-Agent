@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -345,6 +345,11 @@ async def test_matching_ambiguous_weekend_drift_duplicate_and_protect_isolation(
 def test_skipped_month_two_rules_matching_and_duplicate_debit(client: TestClient) -> None:
     headers, _ = _register_and_consent(client, "edge2")
     h_other, _ = _register_and_consent(client, "edge2_other")
+    today_ist = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+    upcoming_due = today_ist + timedelta(days=2)
+    tx_day_prev = upcoming_due - timedelta(days=1)
+    upcoming_start = min(tx_day_prev, upcoming_due.replace(day=1)).isoformat()
+    past_start = (today_ist - timedelta(days=45)).replace(day=1).isoformat()
 
     # Cross-user isolation on GET /plan/budget, /plan/budget/history, /recurring/reminders
     client.put(
@@ -370,10 +375,10 @@ def test_skipped_month_two_rules_matching_and_duplicate_debit(client: TestClient
             "category": "Utilities",
             "expected_amount": 999,
             "frequency": "monthly",
-            "due_rule_day": 28,
+            "due_rule_day": upcoming_due.day,
             "merchant": "Airtel",
             "merchant_keywords": ["airtel"],
-            "start_date": "2026-11-01",
+            "start_date": upcoming_start,
         },
     ).json()
     c2 = client.post(
@@ -384,10 +389,10 @@ def test_skipped_month_two_rules_matching_and_duplicate_debit(client: TestClient
             "category": "Utilities",
             "expected_amount": 999,
             "frequency": "monthly",
-            "due_rule_day": 28,
+            "due_rule_day": upcoming_due.day,
             "merchant": "Airtel Fiber",
             "merchant_keywords": ["airtel fiber"],
-            "start_date": "2026-11-01",
+            "start_date": upcoming_start,
         },
     ).json()
     assert c1["id"] != c2["id"]
@@ -403,7 +408,7 @@ def test_skipped_month_two_rules_matching_and_duplicate_debit(client: TestClient
             "frequency": "monthly",
             "due_rule_day": 1,
             "merchant": "CultFit",
-            "start_date": "2026-09-01",
+            "start_date": past_start,
         },
     )
     assert past_c.status_code == 201
@@ -425,8 +430,8 @@ def test_skipped_month_two_rules_matching_and_duplicate_debit(client: TestClient
             "format": "csv",
             "content": (
                 "Date,Description,Amount,Type\n"
-                "2026-11-27,Airtel Fiber Bill 1,999,debit\n"
-                "2026-11-28,Airtel Fiber Bill 2,999,debit\n"
+                f"{tx_day_prev.isoformat()},Airtel Fiber Bill 1,999,debit\n"
+                f"{upcoming_due.isoformat()},Airtel Fiber Bill 2,999,debit\n"
             ),
         },
     )

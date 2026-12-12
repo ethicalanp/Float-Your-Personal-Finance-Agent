@@ -20,6 +20,7 @@
 - **End-to-End Suite**: `npm run test:e2e` (requires Playwright browser binaries)
 
 ## Windows & CI Gotchas
+- **Node 22 Required (`.nvmrc`)**: Install Node 22 via `fnm install 22 && fnm use 22` or `nvm install 22 && nvm use 22` (`engines` requires `>=22 <23`).
 - **Transient Node.js EPERM on `.next/static`**: On Windows, file locking during webpack cache directory creation can trigger transient `EPERM: operation not permitted, mkdir`. Rerun the command once; it resolves immediately.
 - **Playwright Browser Binaries**: In sandboxed environments with no external network access, `npx playwright install` cannot fetch browser binaries (Chromium/Firefox/WebKit). Unit and integration tests run via `node --test` with zero external dependencies.
 - **BFF Proxy Path**: In browser contexts, `getApiClient()` routes via `/api/backend/*` to proxy requests with the `float_token` cookie attached, avoiding CORS and token leakage.

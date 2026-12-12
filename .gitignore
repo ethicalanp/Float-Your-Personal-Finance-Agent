@@ -17,6 +17,7 @@ env/
 .env
 .env.*
 !.env.example
+!.env.production.example
 
 # Testing and coverage
 .pytest_cache/
@@ -75,14 +76,24 @@ notebooks/
 evals/reports/
 evals/data/
 evals/.cache/
+evals/artifacts/
+evals/metrics/
+evals/plots/
 apps/api/evals/reports/
 apps/api/evals/data/
 apps/api/evals/.cache/
+mlruns/
+mlflow.db
 
 # Local documents and instructions
 db_design2.dbml
-AGENTS.md
 
 # Temporary files
 *.tmp
 *.bak
+
+# Mobile release artifacts & keystores (never commit)
+*.apk
+*.aab
+*.keystore
+*.jks

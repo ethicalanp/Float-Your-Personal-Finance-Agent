@@ -47,8 +47,10 @@ cd apps/web
 npx tsc --noEmit && npm test
 ```
 
-## Milestone 2 Feature Flows (`apps/mobile/.maestro/`)
-- `plan-journey.yaml`: Plan Hub → Budget (INR income + save) → Recurring & Bills → Calculators (SIP projection)
-- `upload-flow.yaml`: Plan Hub → Import Statement (`expo-document-picker` CSV/PDF/XLSX allowlist + 10 MB guard)
-- `protect-flow.yaml`: Protect → 1930 golden hour → Offline UPI/link check
-- `borrow-flow.yaml`: Borrow → Indicative readiness check + EMI affordability
+## SMS Tracking Testing (`apps/mobile/.maestro/sms-flow.yaml`)
+- Inject synthetic bank SMS on the Android emulator (never use real personal SMS):
+  ```cmd
+  adb emu sms send AX-HDFCBK-S "Rs 1,250.00 debited from A/c XX4321 to UPI/swiggy@okicici Ref 991122"
+  adb emu sms send AX-HDFCBK-S "Your OTP is 482910 for Rs 5000. Do not share OTP."
+  ```
+- Verify the OTP is dropped natively in Kotlin (`SmsFilterTest.kt`), the debit appears in `/sms-scan` preview, and `"Delete my SMS data"` purges all `source="sms"` rows.

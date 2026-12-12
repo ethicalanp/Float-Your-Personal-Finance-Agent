@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "in.floatfinance.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#f7f7f5",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -25,7 +26,10 @@
       "expo-router",
       "expo-secure-store",
       "expo-font",
-      "expo-dev-client"
+      "expo-dev-client",
+      "./plugins/withFloatSmsPermissions",
+      "./plugins/withFloatShareIntent",
+      "./plugins/withFloatReleaseSigning"
     ],
     "extra": {
       "deepLinkAllowlist": [

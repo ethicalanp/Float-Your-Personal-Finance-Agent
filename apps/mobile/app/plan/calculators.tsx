@@ -1,216 +1,258 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import Svg, { Rect } from "react-native-svg";
-import { FLOAT_RADII, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
-import {
-  ApiError,
-  type InsuranceGapResponse,
-  type SipProjectionResponse,
-  type TaxComparisonResponse,
-} from "@float/api-client";
+import * as Haptics from "expo-haptics";
+import { ChevronLeft } from "lucide-react-native";
+import Svg, { Rect, Text as SvgText } from "react-native-svg";
+import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
+import type { InsuranceGapResponse, SipProjectionResponse, TaxComparisonResponse } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getMobileApiClient } from "@/lib/api";
-import { mapApiError } from "@/lib/errors";
 import { formatINR } from "@/lib/format";
-import { UpgradeSheet } from "@/components/UpgradeSheet";
-import { Badge, Button, Card, Screen, ScreenHeader, SectionTitle } from "@/components/ui";
+import { AnimatedNumber } from "@/lib/motion";
+import { mapApiError } from "@/lib/errors";
+import { Button, Card, Chip, Screen, SectionTitle } from "@/components/ui";
+
+type CalcTab = "sip" | "insurance" | "tax";
 
 export default function CalculatorsScreen() {
   const router = useRouter();
-  const { palette, hideAmounts } = useApp();
-  const [tab, setTab] = useState<"sip" | "insurance" | "tax">("sip");
-  const [busy, setBusy] = useState(false);
-  const [errMsg, setErrMsg] = useState<string | null>(null);
-  const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
+  const { palette, hideAmounts, t } = useApp();
+  const [tab, setTab] = useState<CalcTab>("sip");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [running, setRunning] = useState(false);
 
   // SIP state
   const [sipMode, setSipMode] = useState<"forward" | "reverse">("forward");
-  const [monthlyInr, setMonthlyInr] = useState("10000");
-  const [targetCorpusInr, setTargetCorpusInr] = useState("2500000");
+  const [monthlySip, setMonthlySip] = useState("10000");
+  const [targetCorpus, setTargetCorpus] = useState("2500000");
   const [years, setYears] = useState("10");
-  const [rate, setRate] = useState("12");
-  const [stepUp, setStepUp] = useState("5");
+  const [returnPct, setReturnPct] = useState("12");
+  const [stepUpPct, setStepUpPct] = useState("10");
   const [sipRes, setSipRes] = useState<SipProjectionResponse | null>(null);
+  const [selectedYearIdx, setSelectedYearIdx] = useState<number | null>(null);
 
   // Insurance state
-  const [annualIncomeInr, setAnnualIncomeInr] = useState("1200000");
-  const [dependents, setDependents] = useState("2");
-  const [termCoverInr, setTermCoverInr] = useState("2000000");
-  const [healthCoverInr, setHealthCoverInr] = useState("500000");
+  const [annualIncome, setAnnualIncome] = useState("1200000");
+  const [dependants, setDependants] = useState("2");
+  const [lifeCover, setLifeCover] = useState("2500000");
+  const [healthCover, setHealthCover] = useState("500000");
   const [insRes, setInsRes] = useState<InsuranceGapResponse | null>(null);
 
   // Tax state
-  const [grossInr, setGrossInr] = useState("1200000");
-  const [ded80cInr, setDed80cInr] = useState("150000");
-  const [ded80dInr, setDed80dInr] = useState("25000");
+  const [taxGross, setTaxGross] = useState("1500000");
+  const [ded80c, setDed80c] = useState("150000");
+  const [ded80d, setDed80d] = useState("25000");
   const [taxRes, setTaxRes] = useState<TaxComparisonResponse | null>(null);
 
   const runSip = async () => {
-    if (busy) return;
-    setBusy(true);
-    setErrMsg(null);
+    setRunning(true);
+    setErrorMsg(null);
     try {
       const res = await getMobileApiClient().plan.calculateSip({
         mode: sipMode,
-        monthly_sip_paise: sipMode === "forward" ? Math.round((Number(monthlyInr) || 0) * 100) : undefined,
-        target_amount_paise: sipMode === "reverse" ? Math.round((Number(targetCorpusInr) || 0) * 100) : undefined,
-        years: Math.max(1, Math.min(50, Number(years) || 10)),
-        expected_return_pct: Number(rate) || 12,
-        step_up_type: Number(stepUp) > 0 ? "percent" : "none",
-        step_up_percent: Number(stepUp) || 0,
+        monthly_sip_paise: sipMode === "forward" ? Math.round(Number(monthlySip || 0) * 100) : undefined,
+        target_amount_paise: sipMode === "reverse" ? Math.round(Number(targetCorpus || 0) * 100) : undefined,
+        years: Number(years || 10),
+        expected_return_pct: Number(returnPct || 12),
+        step_up_type: Number(stepUpPct || 0) > 0 ? "percent" : "none",
+        step_up_percent: Number(stepUpPct || 0),
       });
       setSipRes(res);
+      setSelectedYearIdx(res.yearly_schedule?.length ? res.yearly_schedule.length - 1 : null);
+      void Haptics.selectionAsync().catch(() => undefined);
     } catch (err) {
-      setErrMsg(mapApiError(err).message);
+      setErrorMsg(mapApiError(err).message);
     } finally {
-      setBusy(false);
-    }
-  };
-
-  const saveScenario = async () => {
-    if (busy || !sipRes) return;
-    setBusy(true);
-    try {
-      await getMobileApiClient().billing.saveSipScenario(`SIP ${years}y @ ${rate}%`, {
-        years: Number(years),
-        rate: Number(rate),
-        step_up: Number(stepUp),
-      });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403 && err.code === "plan_limit_reached") {
-        setUpgradeReason(err.message);
-        setUpgradeOpen(true);
-      } else {
-        setErrMsg(mapApiError(err).message);
-      }
-    } finally {
-      setBusy(false);
+      setRunning(false);
     }
   };
 
   const runInsurance = async () => {
-    if (busy) return;
-    setBusy(true);
-    setErrMsg(null);
+    setRunning(true);
+    setErrorMsg(null);
     try {
-      setInsRes(
-        await getMobileApiClient().plan.calculateInsuranceGap({
-          annual_income_paise: Math.round((Number(annualIncomeInr) || 0) * 100),
-          dependants: Math.max(0, Number(dependents) || 0),
-          existing_life_cover_paise: Math.round((Number(termCoverInr) || 0) * 100),
-          existing_health_cover_paise: Math.round((Number(healthCoverInr) || 0) * 100),
-        }),
-      );
+      const res = await getMobileApiClient().plan.calculateInsuranceGap({
+        annual_income_paise: Math.round(Number(annualIncome || 0) * 100),
+        dependants: Number(dependants || 0),
+        existing_life_cover_paise: Math.round(Number(lifeCover || 0) * 100),
+        existing_health_cover_paise: Math.round(Number(healthCover || 0) * 100),
+      });
+      setInsRes(res);
+      void Haptics.selectionAsync().catch(() => undefined);
     } catch (err) {
-      setErrMsg(mapApiError(err).message);
+      setErrorMsg(mapApiError(err).message);
     } finally {
-      setBusy(false);
+      setRunning(false);
     }
   };
 
   const runTax = async () => {
-    if (busy) return;
-    setBusy(true);
-    setErrMsg(null);
+    setRunning(true);
+    setErrorMsg(null);
     try {
-      setTaxRes(
-        await getMobileApiClient().plan.compareTaxRegimes({
-          gross_income_paise: Math.round((Number(grossInr) || 0) * 100),
-          deduction_80c_paise: Math.round((Number(ded80cInr) || 0) * 100),
-          deduction_80d_paise: Math.round((Number(ded80dInr) || 0) * 100),
-        }),
-      );
+      const res = await getMobileApiClient().plan.compareTaxRegimes({
+        gross_income_paise: Math.round(Number(taxGross || 0) * 100),
+        is_salaried: true,
+        deduction_80c_paise: Math.round(Number(ded80c || 0) * 100),
+        deduction_80d_paise: Math.round(Number(ded80d || 0) * 100),
+      });
+      setTaxRes(res);
+      void Haptics.selectionAsync().catch(() => undefined);
     } catch (err) {
-      setErrMsg(mapApiError(err).message);
+      setErrorMsg(mapApiError(err).message);
     } finally {
-      setBusy(false);
+      setRunning(false);
     }
   };
 
-  return (
-    <Screen>
-      <ScreenHeader
-        title="Financial Calculators"
-        subtitle="Deterministic educational projections"
-        onPressBell={() => router.push("/notifications")}
-      />
+  const schedule = sipRes?.yearly_schedule ?? [];
+  const maxVal = Math.max(...schedule.map((r) => r.nominal_value_paise), 1);
 
-      <View style={styles.tabRow}>
-        {(
-          [
-            { k: "sip" as const, label: "SIP" },
-            { k: "insurance" as const, label: "Insurance" },
-            { k: "tax" as const, label: "Tax Regimes" },
-          ]
-        ).map((item) => (
-          <Pressable
-            key={item.k}
-            onPress={() => setTab(item.k)}
-            style={[
-              styles.pill,
-              {
-                borderColor: tab === item.k ? palette.accent : palette.line,
-                backgroundColor: tab === item.k ? palette.soft : palette.card,
-              },
-            ]}
-          >
-            <Text style={{ color: palette.ink, fontWeight: "700", fontSize: 13 }}>{item.label}</Text>
-          </Pressable>
-        ))}
+  return (
+    <Screen keyboardAvoiding>
+      <View style={styles.topRow}>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" style={styles.backBtn}>
+          <ChevronLeft size={20} color={palette.ink} />
+          <Text style={[styles.title, { color: palette.ink }]}>{t.plan.calculatorsTitle}</Text>
+        </Pressable>
       </View>
 
-      {errMsg && (
+      <View style={styles.chipRow}>
+        <Chip label="SIP" active={tab === "sip"} onPress={() => setTab("sip")} />
+        <Chip label="Insurance Gap" active={tab === "insurance"} onPress={() => setTab("insurance")} />
+        <Chip label="Tax Regime" active={tab === "tax"} onPress={() => setTab("tax")} />
+      </View>
+
+      {errorMsg && (
         <Card style={{ borderColor: palette.bad, backgroundColor: palette.soft }}>
-          <Text accessibilityRole="alert" style={{ color: palette.bad }}>{errMsg}</Text>
+          <Text accessibilityRole="alert" style={{ color: palette.bad, fontSize: 13 }}>{errorMsg}</Text>
         </Card>
       )}
 
       {tab === "sip" && (
         <Card>
-          <View style={styles.tabRow}>
-            <Pressable onPress={() => setSipMode("forward")} style={[styles.pill, { borderColor: sipMode === "forward" ? palette.accent : palette.line }]}>
-              <Text style={{ color: palette.ink, fontSize: 12 }}>Forward (Monthly → Corpus)</Text>
-            </Pressable>
-            <Pressable onPress={() => setSipMode("reverse")} style={[styles.pill, { borderColor: sipMode === "reverse" ? palette.accent : palette.line }]}>
-              <Text style={{ color: palette.ink, fontSize: 12 }}>Reverse (Target → Monthly)</Text>
-            </Pressable>
+          <SectionTitle>SIP Calculator (Step-Up &amp; Reverse)</SectionTitle>
+          <View style={styles.chipRow}>
+            <Chip label="Forward SIP" active={sipMode === "forward"} onPress={() => setSipMode("forward")} />
+            <Chip label="Reverse Goal" active={sipMode === "reverse"} onPress={() => setSipMode("reverse")} />
           </View>
           {sipMode === "forward" ? (
-            <TextInput value={monthlyInr} onChangeText={setMonthlyInr} keyboardType="numeric" placeholder="Monthly SIP INR" placeholderTextColor={palette.mute} style={[styles.input, { color: palette.ink, borderColor: palette.line }]} testID="calc-sip-monthly" />
+            <TextInput
+              value={monthlySip}
+              onChangeText={setMonthlySip}
+              keyboardType="numeric"
+              placeholder="Monthly SIP (INR)"
+              placeholderTextColor={palette.cardMute}
+              accessibilityLabel="Monthly SIP amount"
+              style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+            />
           ) : (
-            <TextInput value={targetCorpusInr} onChangeText={setTargetCorpusInr} keyboardType="numeric" placeholder="Target corpus INR" placeholderTextColor={palette.mute} style={[styles.input, { color: palette.ink, borderColor: palette.line }]} />
+            <TextInput
+              value={targetCorpus}
+              onChangeText={setTargetCorpus}
+              keyboardType="numeric"
+              placeholder="Target Corpus (INR)"
+              placeholderTextColor={palette.cardMute}
+              accessibilityLabel="Target corpus amount"
+              style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+            />
           )}
-          <View style={styles.rowGap}>
-            <TextInput value={years} onChangeText={setYears} keyboardType="numeric" placeholder="Years" placeholderTextColor={palette.mute} style={[styles.input, { flex: 1, color: palette.ink, borderColor: palette.line }]} />
-            <TextInput value={rate} onChangeText={setRate} keyboardType="numeric" placeholder="Return %" placeholderTextColor={palette.mute} style={[styles.input, { flex: 1, color: palette.ink, borderColor: palette.line }]} />
-            <TextInput value={stepUp} onChangeText={setStepUp} keyboardType="numeric" placeholder="Step-up %" placeholderTextColor={palette.mute} style={[styles.input, { flex: 1, color: palette.ink, borderColor: palette.line }]} />
+          <View style={styles.rowInputs}>
+            <TextInput
+              value={years}
+              onChangeText={setYears}
+              keyboardType="numeric"
+              placeholder="Years"
+              placeholderTextColor={palette.cardMute}
+              accessibilityLabel="SIP years"
+              style={[styles.input, { flex: 1, borderColor: palette.cardLine, color: palette.ink }]}
+            />
+            <TextInput
+              value={returnPct}
+              onChangeText={setReturnPct}
+              keyboardType="numeric"
+              placeholder="Return %"
+              placeholderTextColor={palette.cardMute}
+              accessibilityLabel="Expected return percent"
+              style={[styles.input, { flex: 1, borderColor: palette.cardLine, color: palette.ink }]}
+            />
+            <TextInput
+              value={stepUpPct}
+              onChangeText={setStepUpPct}
+              keyboardType="numeric"
+              placeholder="Step-up %"
+              placeholderTextColor={palette.cardMute}
+              accessibilityLabel="Annual step-up percent"
+              style={[styles.input, { flex: 1, borderColor: palette.cardLine, color: palette.ink }]}
+            />
           </View>
-          <Button label={busy ? "Calculating..." : "Calculate SIP"} onPress={runSip} loading={busy} testID="calc-sip-run-btn" />
+          <Button label={running ? "Calculating..." : "Calculate SIP"} onPress={() => void runSip()} disabled={running} testID="run-sip-btn" />
 
           {sipRes && (
-            <View style={{ marginTop: 12, gap: 6 }}>
-              {sipRes.unrealistic_contribution_warning && (
-                <Badge label={sipRes.unrealistic_warning_reason || "High contribution warning"} tone="warn" />
+            <View style={styles.resultBox} testID="sip-result">
+              {sipRes.mode === "reverse" && sipRes.required_starting_sip_paise ? (
+                <Text style={{ color: palette.ink, fontSize: 15, fontWeight: "700" }}>
+                  Required starting SIP: {formatINR(sipRes.required_starting_sip_paise / 100, { hideAmount: hideAmounts })}/mo
+                </Text>
+              ) : (
+                <AnimatedNumber
+                  value={sipRes.projected_nominal_paise / 100}
+                  formatter={(n) => `Projected Corpus: ${formatINR(n, { hideAmount: hideAmounts })}`}
+                  style={{ color: palette.ink, fontSize: 15, fontWeight: "700" }}
+                />
               )}
-              <Text style={[styles.title, { color: palette.ink }]}>
-                Projected Corpus: {formatINR(sipRes.projected_nominal_paise / 100, { compact: true, hideAmount: hideAmounts })}
+              <Text style={{ color: palette.cardMute, fontSize: 12 }}>
+                Invested: {formatINR(sipRes.total_invested_paise / 100, { hideAmount: hideAmounts })} · Returns:{" "}
+                {formatINR(sipRes.estimated_returns_paise / 100, { hideAmount: hideAmounts })}
               </Text>
-              <Text style={[styles.caption, { color: palette.mute }]}>
-                Required/mo: {formatINR((sipRes.required_starting_sip_paise ?? sipRes.monthly_sip_paise) / 100, { hideAmount: hideAmounts })} • Invested:{" "}
-                {formatINR(sipRes.total_invested_paise / 100, { hideAmount: hideAmounts })}
-              </Text>
-              {sipRes.yearly_schedule.length > 0 && (
-                <Svg width={260} height={70} viewBox="0 0 260 70">
-                  {sipRes.yearly_schedule.slice(0, 12).map((row, idx, arr) => {
-                    const maxVal = arr[arr.length - 1]?.nominal_value_paise || 1;
-                    const h = Math.max(4, (row.nominal_value_paise / maxVal) * 58);
-                    return <Rect key={row.year} x={idx * 21 + 4} y={65 - h} width={14} height={h} rx={3} fill={palette.accent} />;
-                  })}
-                </Svg>
+
+              {schedule.length > 0 && (
+                <View style={{ marginTop: 8 }}>
+                  <Svg width={280} height={120}>
+                    {schedule.map((row, idx) => {
+                      const barW = Math.max(8, Math.floor(260 / schedule.length) - 4);
+                      const x = 10 + idx * (barW + 4);
+                      const hTotal = Math.max(8, Math.round((row.nominal_value_paise / maxVal) * 86));
+                      const hInv = Math.max(4, Math.round((row.invested_paise / maxVal) * 86));
+                      return (
+                        <React.Fragment key={row.year}>
+                          <Rect
+                            x={x}
+                            y={96 - hTotal}
+                            width={barW}
+                            height={hTotal}
+                            rx={3}
+                            fill={selectedYearIdx === idx ? palette.accent : palette.ocean}
+                            onPress={() => setSelectedYearIdx(idx)}
+                          />
+                          <Rect
+                            x={x}
+                            y={96 - hInv}
+                            width={barW}
+                            height={hInv}
+                            rx={2}
+                            fill={palette.ink}
+                            opacity={0.35}
+                            onPress={() => setSelectedYearIdx(idx)}
+                          />
+                          <SvgText x={x + barW / 2} y={112} fontSize="9" fill={palette.cardMute} textAnchor="middle">
+                            {row.year}y
+                          </SvgText>
+                        </React.Fragment>
+                      );
+                    })}
+                  </Svg>
+                  {selectedYearIdx !== null && schedule[selectedYearIdx] && (
+                    <Text style={{ color: palette.ink, fontSize: 12 }}>
+                      Year {schedule[selectedYearIdx].year}: Invested{" "}
+                      {formatINR(schedule[selectedYearIdx].invested_paise / 100, { hideAmount: hideAmounts })} → Value{" "}
+                      {formatINR(schedule[selectedYearIdx].nominal_value_paise / 100, { hideAmount: hideAmounts })}
+                    </Text>
+                  )}
+                </View>
               )}
-              <Button label="Save SIP Scenario" variant="secondary" onPress={saveScenario} testID="calc-sip-save-btn" />
+              <Text style={{ color: palette.cardMute, fontSize: 11 }}>{sipRes.disclaimer}</Text>
             </View>
           )}
         </Card>
@@ -218,20 +260,53 @@ export default function CalculatorsScreen() {
 
       {tab === "insurance" && (
         <Card>
-          <SectionTitle>Insurance Gap</SectionTitle>
-          <TextInput value={annualIncomeInr} onChangeText={setAnnualIncomeInr} keyboardType="numeric" placeholder="Annual income INR" placeholderTextColor={palette.mute} style={[styles.input, { color: palette.ink, borderColor: palette.line }]} />
-          <TextInput value={dependents} onChangeText={setDependents} keyboardType="numeric" placeholder="Dependents count" placeholderTextColor={palette.mute} style={[styles.input, { color: palette.ink, borderColor: palette.line }]} />
-          <TextInput value={termCoverInr} onChangeText={setTermCoverInr} keyboardType="numeric" placeholder="Existing term cover INR" placeholderTextColor={palette.mute} style={[styles.input, { color: palette.ink, borderColor: palette.line }]} />
-          <TextInput value={healthCoverInr} onChangeText={setHealthCoverInr} keyboardType="numeric" placeholder="Existing health cover INR" placeholderTextColor={palette.mute} style={[styles.input, { color: palette.ink, borderColor: palette.line }]} />
-          <Button label={busy ? "Calculating..." : "Check Coverage Gap"} onPress={runInsurance} loading={busy} />
+          <SectionTitle>Insurance Gap Check</SectionTitle>
+          <TextInput
+            value={annualIncome}
+            onChangeText={setAnnualIncome}
+            keyboardType="numeric"
+            placeholder="Annual Income (INR)"
+            placeholderTextColor={palette.cardMute}
+            accessibilityLabel="Annual income"
+            style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+          />
+          <TextInput
+            value={dependants}
+            onChangeText={setDependants}
+            keyboardType="numeric"
+            placeholder="Dependants"
+            placeholderTextColor={palette.cardMute}
+            accessibilityLabel="Number of dependants"
+            style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+          />
+          <TextInput
+            value={lifeCover}
+            onChangeText={setLifeCover}
+            keyboardType="numeric"
+            placeholder="Existing Life Cover (INR)"
+            placeholderTextColor={palette.cardMute}
+            accessibilityLabel="Existing life cover"
+            style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+          />
+          <TextInput
+            value={healthCover}
+            onChangeText={setHealthCover}
+            keyboardType="numeric"
+            placeholder="Existing Health Cover (INR)"
+            placeholderTextColor={palette.cardMute}
+            accessibilityLabel="Existing health cover"
+            style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+          />
+          <Button label={running ? "Checking..." : "Check Insurance Gap"} onPress={() => void runInsurance()} disabled={running} testID="run-insurance-btn" />
           {insRes && (
-            <View style={{ marginTop: 10 }}>
-              <Text style={[styles.title, { color: palette.ink }]}>
-                Term Gap: {formatINR(insRes.life_cover_gap_paise / 100, { compact: true, hideAmount: hideAmounts })}
+            <View style={styles.resultBox} testID="insurance-result">
+              <Text style={{ color: palette.ink, fontSize: 13 }}>
+                Life gap: {formatINR(insRes.life_cover_gap_paise / 100, { hideAmount: hideAmounts })} ({insRes.life_status})
               </Text>
-              <Text style={[styles.caption, { color: palette.mute }]}>
-                Health Gap: {formatINR(insRes.health_cover_gap_paise / 100, { compact: true, hideAmount: hideAmounts })}
+              <Text style={{ color: palette.ink, fontSize: 13 }}>
+                Health gap: {formatINR(insRes.health_cover_gap_paise / 100, { hideAmount: hideAmounts })} ({insRes.health_status})
               </Text>
+              <Text style={{ color: palette.cardMute, fontSize: 11 }}>{insRes.disclaimer}</Text>
             </View>
           )}
         </Card>
@@ -239,38 +314,67 @@ export default function CalculatorsScreen() {
 
       {tab === "tax" && (
         <Card>
-          <SectionTitle>Old vs New Tax Regime</SectionTitle>
-          <TextInput value={grossInr} onChangeText={setGrossInr} keyboardType="numeric" placeholder="Annual gross income INR" placeholderTextColor={palette.mute} style={[styles.input, { color: palette.ink, borderColor: palette.line }]} />
-          <TextInput value={ded80cInr} onChangeText={setDed80cInr} keyboardType="numeric" placeholder="80C deductions INR" placeholderTextColor={palette.mute} style={[styles.input, { color: palette.ink, borderColor: palette.line }]} />
-          <TextInput value={ded80dInr} onChangeText={setDed80dInr} keyboardType="numeric" placeholder="80D deductions INR" placeholderTextColor={palette.mute} style={[styles.input, { color: palette.ink, borderColor: palette.line }]} />
-          <Button label={busy ? "Comparing..." : "Compare Regimes"} onPress={runTax} loading={busy} />
+          <SectionTitle>Tax Regime Education (Old vs New)</SectionTitle>
+          <TextInput
+            value={taxGross}
+            onChangeText={setTaxGross}
+            keyboardType="numeric"
+            placeholder="Annual Gross Income (INR)"
+            placeholderTextColor={palette.cardMute}
+            accessibilityLabel="Annual gross income"
+            style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+          />
+          <View style={styles.rowInputs}>
+            <TextInput
+              value={ded80c}
+              onChangeText={setDed80c}
+              keyboardType="numeric"
+              placeholder="80C (INR)"
+              placeholderTextColor={palette.cardMute}
+              accessibilityLabel="Section 80C deductions"
+              style={[styles.input, { flex: 1, borderColor: palette.cardLine, color: palette.ink }]}
+            />
+            <TextInput
+              value={ded80d}
+              onChangeText={setDed80d}
+              keyboardType="numeric"
+              placeholder="80D (INR)"
+              placeholderTextColor={palette.cardMute}
+              accessibilityLabel="Section 80D deductions"
+              style={[styles.input, { flex: 1, borderColor: palette.cardLine, color: palette.ink }]}
+            />
+          </View>
+          <Button label={running ? "Comparing..." : "Compare Regimes"} onPress={() => void runTax()} disabled={running} testID="run-tax-btn" />
           {taxRes && (
-            <View style={{ marginTop: 10, gap: 4 }}>
-              <Text style={[styles.title, { color: palette.ink }]}>
-                Lower Tax: {taxRes.lower_tax_regime.toUpperCase()} (diff {formatINR(taxRes.estimated_difference_paise / 100, { hideAmount: hideAmounts })})
+            <View style={styles.resultBox} testID="tax-result">
+              <Text style={{ color: palette.warn, fontSize: 12 }}>{taxRes.educational_notice}</Text>
+              <Text style={{ color: palette.ink, fontSize: 13 }}>
+                New Regime: {formatINR(taxRes.new_regime.total_tax_paise / 100, { hideAmount: hideAmounts })}
               </Text>
-              <Text style={[styles.caption, { color: palette.mute }]}>
-                Old: {formatINR(taxRes.old_regime.total_tax_paise / 100, { hideAmount: hideAmounts })} • New:{" "}
-                {formatINR(taxRes.new_regime.total_tax_paise / 100, { hideAmount: hideAmounts })}
+              <Text style={{ color: palette.ink, fontSize: 13 }}>
+                Old Regime: {formatINR(taxRes.old_regime.total_tax_paise / 100, { hideAmount: hideAmounts })}
               </Text>
-              <Text style={[styles.caption, { color: palette.mute }]}>
-                FY {taxRes.financial_year} • Source: {taxRes.source_url}
-              </Text>
+              <Text style={{ color: palette.cardMute, fontSize: 11 }}>{taxRes.financial_year}</Text>
             </View>
           )}
         </Card>
       )}
-
-      <UpgradeSheet visible={upgradeOpen} onClose={() => setUpgradeOpen(false)} reason={upgradeReason} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  tabRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
-  rowGap: { flexDirection: "row", gap: 8, marginVertical: 8 },
-  pill: { borderWidth: 1, borderRadius: FLOAT_RADII.pill, paddingHorizontal: 14, paddingVertical: 8 },
-  input: { borderWidth: 1, borderRadius: FLOAT_RADII.sm, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, marginBottom: 8 },
-  title: { fontSize: 15, fontWeight: "700", fontFamily: FLOAT_TYPOGRAPHY.headingFamily },
-  caption: { fontSize: 12, marginTop: 2, fontFamily: FLOAT_TYPOGRAPHY.bodyFamily },
+  topRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  backBtn: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: FLOAT_SPACING.minTouchTarget },
+  title: { fontSize: 18, fontWeight: "700", fontFamily: FLOAT_TYPOGRAPHY.displayFamily },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  rowInputs: { flexDirection: "row", gap: 8 },
+  input: {
+    borderWidth: 1,
+    borderRadius: FLOAT_RADII.sm,
+    paddingHorizontal: 10,
+    minHeight: FLOAT_SPACING.minTouchTarget,
+    fontSize: 14,
+  },
+  resultBox: { gap: 6, marginTop: 8, paddingTop: 8 },
 });
