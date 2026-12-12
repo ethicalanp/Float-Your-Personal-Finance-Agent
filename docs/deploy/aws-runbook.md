@@ -18,17 +18,20 @@
 | **CI/CD Deploy** | Works natively with AWS Systems Manager (`aws ssm send-command`) + GitHub OIDC | Typically requires SSH key / SSM hybrid activation |
 | **Pricing Model** | Pay-as-you-go (On-Demand + EBS + egress) | Flat-rate monthly bundle with included data transfer |
 
-## 3. Server Provisioning (`ap-south-1`, Mumbai)
-1. **Launch EC2**: Ubuntu 24.04 LTS, `t3.medium` (2 vCPU, 4 GB RAM), **30 GB gp3** EBS volume, attach an IAM instance profile with:
-   - `AmazonSSMManagedInstanceCore` (for GitHub Actions SSM deploys without opening SSH)
+## 3. Server Provisioning (`ap-south-1`, Mumbai — Exact Order)
+1. **EBS Encryption by Default**: Enable account-level EBS encryption in `ap-south-1` **before** launching any instance (`EC2 -> Settings -> EBS encryption -> Always encrypt new EBS volumes`, or `aws ec2 enable-ebs-encryption-by-default --region ap-south-1`).
+2. **Encrypted Relaunch (Ubuntu 24.04 LTS x86_64)**: Launch (or relaunch if previously unencrypted) an **Ubuntu 24.04 LTS x86_64** EC2 instance (`t3.medium`, 2 vCPU, 4 GB RAM for `compose.prod.yml`, or 2 GB RAM with `compose.lean.yml`) with an encrypted **30 GB gp3** EBS volume.
+3. **IAM Instance Role**: Attach an IAM instance profile (`docs/deploy/oidc-setup.md`) with:
+   - `AmazonSSMManagedInstanceCore` (for AWS SSM Session Manager without opening SSH)
+   - ECR pull permissions (`ecr:GetAuthorizationToken` + read on `float-api` / `float-web`)
    - Least-privilege S3 write-only/list access to `arn:aws:s3:::<backup-bucket>/postgres/*`
-2. **Elastic IP & Security Group**: Allocate an Elastic IP in `ap-south-1` and associate it with the instance (note: unattached EIPs incur a nominal hourly fee). Security Group inbound rules: **`80/tcp` and `443/tcp` from `0.0.0.0/0`** only (keep `22/tcp` closed if using SSM, or restrict `22/tcp` to your own IP).
-3. **Domain & DNS**: Create DNS `A` records pointing both `app.<your-domain>` and `api.<your-domain>` to the Elastic IP.
-4. **S3 Backup Bucket**: Create a private S3 bucket in `ap-south-1` with **Block Public Access** enabled and a **14-day expiration lifecycle rule** on `postgres/` ([S3 Object Lifecycle](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html)).
+4. **S3 Backup Bucket**: Create a private S3 bucket in `ap-south-1` with **Block Public Access** enabled, SSE-S3/KMS encryption, and a **14-day expiration lifecycle rule** on `postgres/` ([S3 Object Lifecycle](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html)).
+5. **Elastic IP & Security Group**: Allocate an Elastic IP in `ap-south-1` and associate it with the instance. Security Group inbound rules: **`80/tcp` and `443/tcp` from `0.0.0.0/0`** only (keep `22/tcp` closed when using SSM).
+6. **Domain & DNS**: Create DNS `A` records pointing both `app.<your-domain>` and `api.<your-domain>` to the Elastic IP.
 
-## 4. First Deploy & Smoke Test
+## 4. Bootstrap, Preflight, First Deploy, Restore Drill & Rollback
 ```bash
-# On the EC2 instance (via AWS SSM Session Manager or SSH):
+# 7. Bootstrap host (Ubuntu 24.04 LTS x86_64: Docker apt repo, 2 GB swap, unattended-upgrades, sshd hardening, UFW)
 sudo mkdir -p /opt/float
 git clone <your-repo-url> /opt/float/repo
 cd /opt/float/repo
@@ -37,14 +40,21 @@ sudo bash scripts/server/bootstrap.sh
 # Create root-owned /opt/float/.env from deploy/.env.production.example (chmod 600)
 sudo cp deploy/.env.production.example /opt/float/.env
 sudo chmod 600 /opt/float/.env
-sudo nano /opt/float/.env   # Fill domains, DB password, JWT secret, Google client ID, S3 bucket
+sudo nano /opt/float/.env   # Fill domains, DB password, JWT secret, ECR_REGISTRY, Google client ID, S3 bucket
 
-# Build images locally on first boot (or deploy SHA-tagged images from GHCR)
-REGISTRY_PREFIX=ghcr.io/<owner> bash scripts/server/deploy.sh <git-sha>
+# 8. Preflight host & env check (RAM, disk, swap, Docker, ports 80/443, IMDSv2 role, required .env keys)
+sudo bash scripts/server/preflight.sh
+
+# 9. First deploy (logs in to ECR via instance role, pulls SHA-tagged images, runs migrations, verifies /ready)
+ECR_REGISTRY=<acct>.dkr.ecr.ap-south-1.amazonaws.com bash scripts/server/deploy.sh <git-sha>
 
 # Smoke test
 curl -fsS "https://api.<your-domain>/ready"
 curl -fsS "https://api.<your-domain>/meta/client-config"
+
+# 10. Restore drill (see Section 5 below)
+# 11. Rollback to previous SHA if needed:
+ECR_REGISTRY=<acct>.dkr.ecr.ap-south-1.amazonaws.com bash scripts/server/deploy.sh --rollback
 ```
 - **Google OAuth Exact Origins**: In Google Cloud Console → APIs & Services → Credentials, add **exact** Authorized JavaScript Origins (`https://app.<your-domain>`, `https://api.<your-domain>`) and exact Redirect URIs (no wildcards `*`). Keep the Android OAuth client ID unchanged.
 - **Minimum App Version Gate**: Control forced mobile upgrades via `PFA_MIN_SUPPORTED_APP_VERSION`, `PFA_LATEST_APP_VERSION`, and `PFA_APP_UPDATE_URL` in `/opt/float/.env`.
