@@ -70,6 +70,10 @@ import type {
   UploadStatementRequest,
   UserProfileResponse,
   VerifiedContact,
+  NotificationItemResponse,
+  DraftComplaintRequest,
+  DraftComplaintResponse,
+  ProfileUpdateRequest,
 } from "./types.ts";
 
 export interface ClientConfig {
@@ -267,6 +271,28 @@ export class FloatApiClient {
     getProfile: (): Promise<UserProfileResponse> =>
       this.request<UserProfileResponse>("/api/v1/auth/me", {
         method: "GET",
+      }),
+
+    updateProfile: (data: ProfileUpdateRequest): Promise<UserProfileResponse> =>
+      this.request<UserProfileResponse>("/api/v1/me", {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
+
+    exportData: (): Promise<Record<string, unknown>> =>
+      this.request<Record<string, unknown>>("/api/v1/me/export", {
+        method: "POST",
+      }),
+
+    deleteAccount: (confirmationPhrase = "DELETE MY ACCOUNT"): Promise<{ message: string; scheduled_purge_at?: string }> =>
+      this.request<{ message: string; scheduled_purge_at?: string }>("/api/v1/me", {
+        method: "DELETE",
+        body: JSON.stringify({ confirm: true, confirmation_phrase: confirmationPhrase }),
+      }),
+
+    cancelDeleteAccount: (): Promise<UserProfileResponse> =>
+      this.request<UserProfileResponse>("/api/v1/me/delete/cancel", {
+        method: "POST",
       }),
 
     getConsent: (): Promise<ConsentResponse> =>
@@ -614,6 +640,16 @@ export class FloatApiClient {
       this.request<{ matched_count: number }>("/api/v1/recurring/match", {
         method: "POST",
       }),
+
+    listNotifications: (): Promise<NotificationItemResponse[]> =>
+      this.request<NotificationItemResponse[]>("/api/v1/recurring/notifications", {
+        method: "GET",
+      }),
+
+    markNotificationRead: (notificationId: string): Promise<void> =>
+      this.request<void>(`/api/v1/recurring/notifications/${notificationId}/read`, {
+        method: "PATCH",
+      }),
   };
 
   // --- Protect ---
@@ -673,6 +709,12 @@ export class FloatApiClient {
       this.request<VerifiedContact[]>(`/api/v1/protect/verified-contacts?query=${encodeURIComponent(query)}`, {
         method: "GET",
       }),
+
+    draftComplaint: (data: DraftComplaintRequest): Promise<DraftComplaintResponse> =>
+      this.request<DraftComplaintResponse>("/api/v1/protect/draft-complaint", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
   };
 
   // --- Borrow ---
@@ -680,6 +722,11 @@ export class FloatApiClient {
     assess: (): Promise<BorrowAssessResponse> =>
       this.request<BorrowAssessResponse>("/api/v1/borrow/assess", {
         method: "POST",
+      }),
+
+    getLatest: (): Promise<BorrowAssessResponse> =>
+      this.request<BorrowAssessResponse>("/api/v1/borrow/latest", {
+        method: "GET",
       }),
   };
 

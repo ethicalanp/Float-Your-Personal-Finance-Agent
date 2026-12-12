@@ -1099,3 +1099,35 @@ export interface SmsPurgeResponse {
   deleted_transactions: number;
   deleted_imports: number;
 }
+
+export interface NotificationItemResponse {
+  id: string;
+  commitment_id?: string | null;
+  type: string;
+  message: string;
+  due_date?: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface DraftComplaintRequest {
+  bank_name: string;
+  account_number_mask: string;
+  transaction_reference: string;
+  transaction_amount: number;
+  incident_date?: string;
+  description?: string;
+}
+
+export interface DraftComplaintResponse {
+  draft_text: string;
+  helpline: string;
+  portal: string;
+  disclaimer?: string;
+}
+
+export interface ProfileUpdateRequest {
+  full_name?: string;
+  preferred_language?: "en" | "ml" | "manglish";
+  theme_preference?: "light" | "dark" | "system";
+}

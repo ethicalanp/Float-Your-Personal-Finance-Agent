@@ -1,0 +1,7 @@
+appId: in.floatfinance.app
+---
+- tapOn: "Plan"
+- tapOn:
+    id: "plan-nav-upload"
+- assertVisible: "Import Statement"
+- assertVisible: "Choose Statement File (CSV / PDF / XLSX)"
