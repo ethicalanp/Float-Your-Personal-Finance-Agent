@@ -1,0 +1,46 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowEcrGetAuthorizationTokenRequiredStar",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "AllowEcrReadOnlyPullFloatRepositories",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:BatchGetImage"
+      ],
+      "Resource": [
+        "arn:aws:ecr:ap-south-1:ACCOUNT_ID:repository/float-api",
+        "arn:aws:ecr:ap-south-1:ACCOUNT_ID:repository/float-web"
+      ]
+    },
+    {
+      "Sid": "AllowBackupBucketList",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::BACKUP_BUCKET_NAME",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "postgres/*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "AllowBackupBucketPostgresReadWrite",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::BACKUP_BUCKET_NAME/postgres/*"
+    }
+  ]
+}
