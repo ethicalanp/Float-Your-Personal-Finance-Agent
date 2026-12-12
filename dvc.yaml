@@ -1,0 +1,80 @@
+stages:
+  build_kb_chunks:
+    cmd: python -m scripts.mlops_pipeline build_kb_chunks
+    wdir: apps/api
+    deps:
+      - scripts/mlops_pipeline.py
+      - app/ai/rag/chunker.py
+    params:
+      - ../../params.yaml:
+          - chunking
+    outs:
+      - ../../evals/artifacts/kb_chunks.json
+
+  embed:
+    cmd: python -m scripts.mlops_pipeline embed
+    wdir: apps/api
+    deps:
+      - ../../evals/artifacts/kb_chunks.json
+      - app/ai/rag/embedder/fake.py
+    params:
+      - ../../params.yaml:
+          - embed
+    outs:
+      - ../../evals/artifacts/kb_embeddings.json
+
+  retrieval_eval:
+    cmd: python -m scripts.mlops_pipeline retrieval_eval
+    wdir: apps/api
+    deps:
+      - ../../evals/artifacts/kb_embeddings.json
+    params:
+      - ../../params.yaml:
+          - retrieval
+    metrics:
+      - ../../evals/metrics/retrieval_metrics.json:
+          cache: false
+    plots:
+      - ../../evals/plots/retrieval_by_lang.json:
+          cache: false
+
+  scam_rules_eval:
+    cmd: python -m scripts.mlops_pipeline scam_rules_eval
+    wdir: apps/api
+    deps:
+      - app/services/scam_detector.py
+    params:
+      - ../../params.yaml:
+          - scam_eval
+    metrics:
+      - ../../evals/metrics/scam_metrics.json:
+          cache: false
+    plots:
+      - ../../evals/plots/scam_confusion.json:
+          cache: false
+
+  tool_selection_eval:
+    cmd: python -m scripts.mlops_pipeline tool_selection_eval
+    wdir: apps/api
+    deps:
+      - app/ai/agent/planner.py
+    params:
+      - ../../params.yaml:
+          - tool_selection_eval
+    metrics:
+      - ../../evals/metrics/tool_metrics.json:
+          cache: false
+
+  borrow_train:
+    cmd: python -m scripts.mlops_pipeline borrow_train
+    wdir: apps/api
+    deps:
+      - scripts/mlops_pipeline.py
+    params:
+      - ../../params.yaml:
+          - borrow_train
+    outs:
+      - ../../evals/artifacts/borrow_shadow
+    metrics:
+      - ../../evals/metrics/borrow_metrics.json:
+          cache: false

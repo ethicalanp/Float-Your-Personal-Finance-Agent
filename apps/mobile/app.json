@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Float",
+    "slug": "float-personal-finance",
+    "scheme": "float",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "in.float.finance"
+    },
+    "android": {
+      "package": "in.floatfinance.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#f7f7f5",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      "expo-dev-client",
+      "./plugins/withFloatSmsPermissions",
+      "./plugins/withFloatShareIntent",
+      "./plugins/withFloatReleaseSigning"
+    ],
+    "extra": {
+      "deepLinkAllowlist": [
+        "/",
+        "/home",
+        "/plan",
+        "/chat",
+        "/protect",
+        "/borrow",
+        "/profile",
+        "/settings",
+        "/consent",
+        "/login",
+        "/signup"
+      ]
+    }
+  }
+}

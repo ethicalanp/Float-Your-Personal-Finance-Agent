@@ -66,9 +66,7 @@ class ScamCheckLog(Base):
     is_scam: Mapped[bool] = mapped_column(default=False, server_default=sql_text("false"), nullable=False)
     user_feedback_accurate: Mapped[bool | None] = mapped_column()
     user_feedback_notes: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class RecoveryCase(Base):
@@ -86,9 +84,7 @@ class RecoveryCase(Base):
     )
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"), nullable=False)
     scam_check_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
-    incident_date: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    incident_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     scam_type: Mapped[str] = mapped_column(
         String(64), default="phishing", server_default=sql_text("'phishing'"), nullable=False
     )
@@ -108,12 +104,45 @@ class RecoveryCase(Base):
     steps_completed: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default=sql_text("'[]'"), nullable=False
     )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    channel: Mapped[str] = mapped_column(String(64), default="UPI", server_default=sql_text("'UPI'"), nullable=False)
+    bank_name: Mapped[str | None] = mapped_column(String(128))
+    transaction_reference: Mapped[str | None] = mapped_column(String(128))
+    beneficiary_masked: Mapped[str | None] = mapped_column(String(128))
+    ncrp_ack_number: Mapped[str | None] = mapped_column(String(128))
+    bank_complaint_ref: Mapped[str | None] = mapped_column(String(128))
+    fir_number: Mapped[str | None] = mapped_column(String(128))
+    notes_masked: Mapped[str | None] = mapped_column(Text)
+    reminders_enabled: Mapped[bool] = mapped_column(default=True, server_default=sql_text("true"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+class RecoveryReminder(Base):
+    __tablename__ = "recovery_reminders"
+    __table_args__ = (
+        Index("idx_recovery_reminder_user_sched", "user_id", "scheduled_for"),
+        Index("uq_recovery_reminder_case_milestone", "case_id", "milestone_key", unique=True),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=sql_text("gen_random_uuid()")
+    )
+    case_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("recovery_cases.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    milestone_key: Mapped[str] = mapped_column(String(16), nullable=False)  # 24h, 3d, 7d
+    scheduled_for: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_read: Mapped[bool] = mapped_column(default=False, server_default=sql_text("false"), nullable=False)
+    dismissed: Mapped[bool] = mapped_column(default=False, server_default=sql_text("false"), nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class VerifiedContact(Base):
@@ -160,9 +189,7 @@ class ScamSample(Base):
         String(64), default="user_submission", server_default=sql_text("'user_submission'"), nullable=False
     )
     labeled_by: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"))
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class AuditTrail(Base):
@@ -188,6 +215,4 @@ class AuditTrail(Base):
     metadata_json: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSONB, default=dict, server_default=sql_text("'{}'"), nullable=False
     )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

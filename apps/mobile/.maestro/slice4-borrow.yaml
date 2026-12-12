@@ -1,0 +1,11 @@
+appId: in.floatfinance.app
+name: "Slice 4 - Borrow Readiness, Improvement Plan & RBI Checklist"
+---
+- launchApp
+- tapOn: "Borrow"
+- assertVisible: "Borrow Readiness"
+- tapOn: "Improvement Plan"
+- assertVisible: "Indicative readiness only"
+- back
+- tapOn: "RBI Lender Checklist"
+- assertVisible: "Key Fact Statement"

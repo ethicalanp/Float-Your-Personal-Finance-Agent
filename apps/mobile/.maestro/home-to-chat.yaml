@@ -1,0 +1,25 @@
+appId: in.floatfinance.app
+---
+- launchApp
+- openLink: "float:///home"
+- assertVisible:
+    id: "waterline-hero"
+- assertVisible:
+    id: "float-path-card"
+- scrollUntilVisible:
+    element:
+      id: "home-quick-actions"
+    direction: DOWN
+- assertVisible:
+    id: "home-quick-actions"
+- tapOn:
+    id: "quick-action-ask"
+- assertVisible:
+    id: "chat-empty-state"
+- assertVisible: "Budget"
+- assertVisible: "Scam check"
+- tapOn: "Budget"
+- tapOn:
+    id: "chat-send-btn"
+- assertVisible:
+    id: "chat-input"

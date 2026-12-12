@@ -1,0 +1,13 @@
+{
+  "dvc_hashes": {},
+  "git_sha": "07f2665",
+  "langsmith_experiment": null,
+  "metrics": {
+    "accuracy": 0.9875,
+    "approved_for_shadow": true,
+    "fairness_gap": 0.04
+  },
+  "mlflow_run_id": "2d36c7e8649d4096beba0880fc96ac50",
+  "stage": "borrow_train",
+  "timestamp_utc": "2026-12-05T06:04:59.466425+00:00"
+}

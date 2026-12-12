@@ -13,6 +13,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
     text,
@@ -66,9 +67,7 @@ class Account(Base):
         Numeric(14, 2), default=Decimal("0.00"), server_default=text("0"), nullable=False
     )
     reported_balance_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="account")
@@ -133,9 +132,7 @@ class TransactionImport(Base):
     retry_count: Mapped[int] = mapped_column(default=0, server_default=text("0"), nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class Transaction(Base):
@@ -164,9 +161,7 @@ class Transaction(Base):
     import_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
     transaction_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
-    transaction_type: Mapped[TransactionType] = mapped_column(
-        enum_type(TransactionType, "txn_type"), nullable=False
-    )
+    transaction_type: Mapped[TransactionType] = mapped_column(enum_type(TransactionType, "txn_type"), nullable=False)
     category: Mapped[str] = mapped_column(String(64), default="Other", server_default=text("'Other'"), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     description_cleaned: Mapped[str] = mapped_column(Text, nullable=False)
@@ -181,9 +176,60 @@ class Transaction(Base):
         server_default=text("'csv_upload'"),
         nullable=False,
     )
+    parser_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    confidence_score: Mapped[Decimal | None] = mapped_column(Numeric(4, 3), nullable=True)
+    sms_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    channel: Mapped[str | None] = mapped_column(String(24), nullable=True)
     is_recurring: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     account: Mapped[Account] = relationship(back_populates="transactions")
+
+
+class UserCategory(Base):
+    __tablename__ = "user_categories"
+    __table_args__ = (
+        UniqueConstraint("user_id", "name_normalized", name="uq_user_category_user_name_norm"),
+        Index("idx_user_categories_user_archived", "user_id", "is_archived"),
+        CheckConstraint(
+            "bucket IN ('needs', 'wants', 'savings', 'income')",
+            name="ck_user_categories_valid_bucket",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    name_normalized: Mapped[str] = mapped_column(String(64), nullable=False)
+    bucket: Mapped[str] = mapped_column(String(16), nullable=False)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class MerchantCategoryRule(Base):
+    __tablename__ = "merchant_category_rules"
+    __table_args__ = (
+        UniqueConstraint("user_id", "merchant_key", name="uq_merchant_rule_user_key"),
+        Index("idx_merchant_rules_user_id", "user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    merchant_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    merchant_display: Mapped[str] = mapped_column(String(128), nullable=False)
+    category: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )

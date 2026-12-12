@@ -29,13 +29,70 @@ class UnauthorizedException(AppException):
 
 
 class ForbiddenException(AppException):
-    def __init__(self, message: str = "Access forbidden", details: list[dict[str, Any]] | None = None) -> None:
-        super().__init__(message=message, code="FORBIDDEN", status_code=403, details=details)
+    def __init__(
+        self,
+        message: str = "Access forbidden",
+        code: str = "FORBIDDEN",
+        details: list[dict[str, Any]] | None = None,
+    ) -> None:
+        super().__init__(message=message, code=code, status_code=403, details=details)
+
+
+class PlanLimitException(ForbiddenException):
+    def __init__(
+        self,
+        *,
+        code: str,
+        message: str,
+        feature: str,
+        limit: int | bool,
+        usage: int | bool,
+        resets_at: str | None = None,
+    ) -> None:
+        self.feature = feature
+        self.limit = limit
+        self.usage = usage
+        self.resets_at = resets_at
+        super().__init__(
+            message=message,
+            code=code,
+            details=[
+                {
+                    "feature": feature,
+                    "limit": limit,
+                    "usage": usage,
+                    "resets_at": resets_at,
+                }
+            ],
+        )
 
 
 class BadRequestException(AppException):
     def __init__(self, message: str = "Bad request", details: list[dict[str, Any]] | None = None) -> None:
         super().__init__(message=message, code="BAD_REQUEST", status_code=400, details=details)
+
+
+class PayloadTooLargeException(AppException):
+    def __init__(
+        self,
+        message: str = "Payload too large",
+        details: list[dict[str, Any]] | None = None,
+    ) -> None:
+        super().__init__(message=message, code="PAYLOAD_TOO_LARGE", status_code=413, details=details)
+
+
+class UnsupportedMediaTypeException(AppException):
+    def __init__(
+        self,
+        message: str = "Unsupported media type",
+        details: list[dict[str, Any]] | None = None,
+    ) -> None:
+        super().__init__(message=message, code="UNSUPPORTED_MEDIA_TYPE", status_code=415, details=details)
+
+
+class ValidationException(AppException):
+    def __init__(self, message: str = "Validation error", details: list[dict[str, Any]] | None = None) -> None:
+        super().__init__(message=message, code="VALIDATION_ERROR", status_code=400, details=details)
 
 
 class ConflictException(AppException):
@@ -49,8 +106,13 @@ class UnprocessableException(AppException):
 
 
 class ServiceUnavailableException(AppException):
-    def __init__(self, message: str = "Service unavailable") -> None:
-        super().__init__(message=message, code="SERVICE_UNAVAILABLE", status_code=503)
+    def __init__(
+        self,
+        message: str = "Service unavailable",
+        code: str = "SERVICE_UNAVAILABLE",
+        details: list[dict[str, Any]] | None = None,
+    ) -> None:
+        super().__init__(message=message, code=code, status_code=503, details=details)
 
 
 def format_error_response(

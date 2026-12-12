@@ -17,15 +17,30 @@ env/
 .env
 .env.*
 !.env.example
+!.env.production.example
 
 # Testing and coverage
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 coverage.xml
+apps/web/test-results/
+apps/web/docs/screenshots/
+apps/mobile/docs/screenshots/
+apps/mobile/.expo/
+playwright-report/
+scratch/
 apps/api/artifacts/
 /artifacts/
-/data/raw/
+data/
+apps/api/data/
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
 
 # Logs
 *.log
@@ -54,7 +69,31 @@ ios/Pods/
 
 # Jupyter
 .ipynb_checkpoints/
+notebooks/
+!evals/notebooks/
+
+# Evals and experiment reports
+evals/reports/
+evals/data/
+evals/.cache/
+evals/artifacts/
+evals/metrics/
+evals/plots/
+apps/api/evals/reports/
+apps/api/evals/data/
+apps/api/evals/.cache/
+mlruns/
+mlflow.db
+
+# Local documents and instructions
+db_design2.dbml
 
 # Temporary files
 *.tmp
 *.bak
+
+# Mobile release artifacts & keystores (never commit)
+*.apk
+*.aab
+*.keystore
+*.jks
