@@ -48,6 +48,14 @@ curl -fsS "https://api.<your-domain>/meta/client-config"
 ```
 - **Google OAuth Exact Origins**: In Google Cloud Console → APIs & Services → Credentials, add **exact** Authorized JavaScript Origins (`https://app.<your-domain>`, `https://api.<your-domain>`) and exact Redirect URIs (no wildcards `*`). Keep the Android OAuth client ID unchanged.
 - **Minimum App Version Gate**: Control forced mobile upgrades via `PFA_MIN_SUPPORTED_APP_VERSION`, `PFA_LATEST_APP_VERSION`, and `PFA_APP_UPDATE_URL` in `/opt/float/.env`.
+- **Android APK Distribution (Closed Beta via Caddy)**:
+  1. Build a signed release APK locally using `scripts/build-release-apk.cmd` (or `.sh`), which outputs `dist/float-<version>-<code >.apk` and `dist/float-latest.json`.
+  2. Publish to `/srv/downloads` on the server and verify its checksum:
+     ```bash
+     bash scripts/server/publish-apk.sh dist/float-0.1.0-1.apk dist/float-latest.json deploy@<server-ip>
+     ```
+  3. Caddy serves `/download/*` from `/srv/downloads` with `Content-Type: application/vnd.android.package-archive`, `Content-Disposition: attachment`, and directory listing disabled. Set `NEXT_PUBLIC_APK_URL`, `NEXT_PUBLIC_APK_VERSION`, `NEXT_PUBLIC_APK_SHA256`, and `NEXT_PUBLIC_APK_SIZE_MB` in web env.
+  4. **Later Scale Option (S3 + CloudFront)**: For public launch, move APK artifacts to a private S3 bucket fronted by CloudFront OAC to offload bandwidth from the single EC2 host.
 
 ## 5. Nightly Backups & Restore Drill
 - Add a root cron job (`crontab -e`) or systemd timer to run nightly at 02:30 UTC:

@@ -145,6 +145,28 @@ export const DICTIONARY = {
       cancelCta: "Not now",
       gatewayDisabledNote: "Online checkout is currently disabled on this server.",
     },
+    appDownload: {
+      kicker: "Float Mobile",
+      sectionTitle: "Download now",
+      leadMessage: "For better experience and protection, use our mobile app",
+      downloadCta: "Download Android APK",
+      comingSoon: "Android app coming soon",
+      comingSoonNote: "Our signed Android APK is being prepared. Please check back soon or continue using Float Web.",
+      androidOnlyNote: "Android only (Android 9.0+). iOS is not available yet.",
+      iosOnlyNote: "Android only — iOS app is not available yet.",
+      maybeLater: "Maybe later",
+      dismissLabel: "Dismiss app download modal",
+      versionLabel: "Version",
+      sizeLabel: "Size",
+      sha256Label: "SHA-256 Checksum",
+      sha256Hint: "Verify this SHA-256 checksum after downloading to confirm file integrity.",
+      installStepsTitle: "How to install on Android",
+      installStep1: "Allow installing apps from this browser source when prompted.",
+      installStep2: "Open the downloaded .apk file from your browser or Downloads folder.",
+      installStep3: "If Play Protect prompts, tap More details -> Install anyway (Float APK is signed).",
+      releaseNotesTitle: "Release Notes",
+      releaseNotesPlaceholder: "Beta release notes will be published here with each signed APK build.",
+    },
   },
   ml: {
     nav: {
@@ -271,6 +293,29 @@ export const DICTIONARY = {
       cancelCta: "ഇപ്പോൾ വേണ്ട", // needsReview
       gatewayDisabledNote: "ഈ സെർവറിൽ ഓൺലൈൻ പേയ്‌മെന്റ് നിലവിൽ ലഭ്യമല്ല.", // needsReview
     },
+    // needsReview
+    appDownload: {
+      kicker: "ഫ്ലോട്ട് മൊബൈൽ", // needsReview
+      sectionTitle: "ഇപ്പോൾ ഡൗൺലോഡ് ചെയ്യുക", // needsReview
+      leadMessage: "മികച്ച അനുഭവത്തിനും സുരക്ഷയ്ക്കുമായി ഞങ്ങളുടെ മൊബൈൽ ആപ്പ് ഉപയോഗിക്കുക", // needsReview
+      downloadCta: "Android APK ഡൗൺലോഡ് ചെയ്യുക", // needsReview
+      comingSoon: "Android ആപ്പ് ഉടൻ വരുന്നു", // needsReview
+      comingSoonNote: "സൈൻ ചെയ്ത Android APK തയ്യാറാകുകയാണ്. ഉടൻ വീണ്ടും പരിശോധിക്കുക അല്ലെങ്കിൽ Float Web ഉപയോഗിക്കുക.", // needsReview
+      androidOnlyNote: "Android മാത്രം (Android 9.0+). iOS ഇപ്പോൾ ലഭ്യമല്ല.", // needsReview
+      iosOnlyNote: "Android മാത്രം — iOS ആപ്പ് ഇപ്പോൾ ലഭ്യമല്ല.", // needsReview
+      maybeLater: "പിന്നീട് മതി", // needsReview
+      dismissLabel: "ആപ്പ് ഡൗൺലോഡ് വിൻഡോ അടയ്ക്കുക", // needsReview
+      versionLabel: "പതിപ്പ്", // needsReview
+      sizeLabel: "വലുപ്പം", // needsReview
+      sha256Label: "SHA-256 ചെക്ക്‌സം", // needsReview
+      sha256Hint: "ഫയൽ സുരക്ഷ ഉറപ്പാക്കാൻ ഡൗൺലോഡിന് ശേഷം ഈ SHA-256 ചെക്ക്‌സം പരിശോധിക്കുക.", // needsReview
+      installStepsTitle: "Android-ൽ ഇൻസ്റ്റാൾ ചെയ്യുന്ന വിധം", // needsReview
+      installStep1: "ചോദിക്കുമ്പോൾ ഈ ബ്രൗസറിൽ നിന്ന് ആപ്പുകൾ ഇൻസ്റ്റാൾ ചെയ്യാൻ അനുമതി നൽകുക.", // needsReview
+      installStep2: "ഡൗൺലോഡ് ചെയ്ത .apk ഫയൽ ബ്രൗസറിൽ നിന്നോ Downloads ഫോൾഡറിൽ നിന്നോ തുറക്കുക.", // needsReview
+      installStep3: "Play Protect മുന്നറിയിപ്പ് കാണിച്ചാൽ More details -> Install anyway ടാപ്പ് ചെയ്യുക.", // needsReview
+      releaseNotesTitle: "റിലീസ് കുറിപ്പുകൾ", // needsReview
+      releaseNotesPlaceholder: "ഓരോ സൈൻ ചെയ്ത APK ബിൽഡിനൊപ്പവും ബീറ്റ റിലീസ് കുറിപ്പുകൾ ഇവിടെ നൽകും.", // needsReview
+    },
   },
   manglish: {
     nav: {
@@ -396,6 +441,29 @@ export const DICTIONARY = {
       payCta: "₹999/varsham Upgrade Cheyyuka", // needsReview
       cancelCta: "Ippol Venda", // needsReview
       gatewayDisabledNote: "Ee server-il online payment ippol active alla.", // needsReview
+    },
+    // needsReview
+    appDownload: {
+      kicker: "Float Mobile", // needsReview
+      sectionTitle: "Ippol download cheyyuka", // needsReview
+      leadMessage: "Mikacha anubhavathinum surakshaykkumaayi njangalude mobile app upayogikkuka", // needsReview
+      downloadCta: "Android APK Download Cheyyuka", // needsReview
+      comingSoon: "Android app udan varunnu", // needsReview
+      comingSoonNote: "Signed Android APK thayyaraakukayaanu. Udan veendum check cheyyuka allenkil Float Web upayogikkuka.", // needsReview
+      androidOnlyNote: "Android mathram (Android 9.0+). iOS ippol labhyamalla.", // needsReview
+      iosOnlyNote: "Android mathram — iOS app ippol labhyamalla.", // needsReview
+      maybeLater: "Pinneed mathi", // needsReview
+      dismissLabel: "App download modal adakkuka", // needsReview
+      versionLabel: "Version", // needsReview
+      sizeLabel: "Size", // needsReview
+      sha256Label: "SHA-256 Checksum", // needsReview
+      sha256Hint: "File shariyano ennu urappakkaan download shesham ee SHA-256 checksum check cheyyuka.", // needsReview
+      installStepsTitle: "Android-il install cheyyunna vidham", // needsReview
+      installStep1: "Chodikkumpol ee browser-il ninnu apps install cheyyaan anumathi nalkuka.", // needsReview
+      installStep2: "Download cheytha .apk file browser-il ninno Downloads folder-il ninno thurakkuka.", // needsReview
+      installStep3: "Play Protect kanichal More details -> Install anyway tap cheyyuka.", // needsReview
+      releaseNotesTitle: "Release Notes", // needsReview
+      releaseNotesPlaceholder: "Oro signed APK build-inoppavum beta release notes ivide prasiddheekarikkaam.", // needsReview
     },
   },
 } as const;
