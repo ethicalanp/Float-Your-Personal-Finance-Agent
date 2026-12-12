@@ -20,10 +20,13 @@ describe("INR formatting, IST dates, and i18n", () => {
     expect(formatISTDate("2026-11-28T09:00:00Z")).toContain("2026");
   });
 
-  it("marks ml and manglish as needsReview", () => {
+  it("records native review metadata for ml and manglish", () => {
     expect(I18N_META.en.needsReview).toBe(false);
-    expect(I18N_META.ml.needsReview).toBe(true);
-    expect(I18N_META.manglish.needsReview).toBe(true);
+    expect(I18N_META.ml.needsReview).toBe(false);
+    expect(I18N_META.ml.verified).toBe(true);
+    expect(I18N_META.ml.reviewer).toBe("owner, native Malayalam speaker");
+    expect(I18N_META.manglish.needsReview).toBe(false);
+    expect(I18N_META.manglish.verified).toBe(true);
     expect(getTranslation("ml").tabs.home).toBe("ഹോം");
   });
 });
