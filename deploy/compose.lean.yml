@@ -1,0 +1,92 @@
+# Lean single-server profile (caddy + api + postgres) for a 2 GB RAM VM.
+# Swap note: Ensure 2 GB swap is enabled on the host (scripts/server/bootstrap.sh)
+# so CPU PyTorch + multilingual-e5-base spikes do not trigger OOM kills.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=30"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-float}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in /opt/float/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-float}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - float_net
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-float} -d ${POSTGRES_DB:-float}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging: *default-logging
+
+  api:
+    image: ${ECR_REGISTRY:?set ECR_REGISTRY}/float-api:${IMAGE_TAG:-latest}
+    pull_policy: always
+    command: ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+    restart: unless-stopped
+    env_file:
+      - ${FLOAT_ENV_FILE:-/opt/float/.env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - float_net
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    logging: *default-logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      FLOAT_WEB_DOMAIN: ${FLOAT_WEB_DOMAIN:?set FLOAT_WEB_DOMAIN}
+      FLOAT_API_DOMAIN: ${FLOAT_API_DOMAIN:?set FLOAT_API_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:-ops@example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - float_net
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *default-logging
+
+networks:
+  float_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
