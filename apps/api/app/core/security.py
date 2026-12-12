@@ -2,12 +2,11 @@ import base64
 import binascii
 import hashlib
 import hmac
+import json
 import secrets
-import uuid
-from datetime import datetime, timezone
+import time
 from typing import Any
 
-import jwt
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
@@ -27,6 +26,7 @@ def hash_password(password: str) -> str:
         salt,
         iterations=100_000,
     )
+    # Store format: algorithm$iterations$salt_hex$key_hex
     return f"pbkdf2:sha256:100000${salt.hex()}${key.hex()}"
 
 
@@ -49,40 +49,57 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
             iterations=iterations,
         )
         return hmac.compare_digest(computed_key, expected_key)
-    except Exception:
+    except ValueError:
         return False
+
+
+def _b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode("utf-8").rstrip("=")
+
+
+def _b64url_decode(data: str) -> bytes:
+    padding = 4 - (len(data) % 4)
+    if padding and padding != 4:
+        data += "=" * padding
+    return base64.urlsafe_b64decode(data.encode("utf-8"))
 
 
 def create_access_token(
     subject: str,
+    claims: dict[str, Any] | None = None,
     expires_minutes: int | None = None,
 ) -> str:
-    """Create a minimal HS256-signed JWT token via PyJWT.
-
-    Minimal claims principle: carries only subject identity (user_id), iat, exp, and jti.
-    Sensitive profile and consent details are queried fresh from the database.
-    """
+    """Create a standard HS256-signed JWT token."""
     settings = get_settings()
     exp_minutes = expires_minutes or settings.jwt_access_token_expire_minutes
-    now = datetime.now(timezone.utc)
-    exp = int(now.timestamp()) + (exp_minutes * 60)
+    now = int(time.time())
+    exp = now + (exp_minutes * 60)
 
+    header = {"alg": "HS256", "typ": "JWT"}
     payload = {
-        "sub": str(subject),
-        "iat": int(now.timestamp()),
+        "sub": subject,
+        "iat": now,
         "exp": exp,
-        "jti": str(uuid.uuid4()),
     }
+    if claims:
+        payload.update(claims)
 
-    return jwt.encode(
-        payload,
-        settings.jwt_secret_key,
-        algorithm=settings.jwt_algorithm,
-    )
+    encoded_header = _b64url_encode(json.dumps(header, separators=(",", ":")).encode("utf-8"))
+    encoded_payload = _b64url_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+
+    signing_input = f"{encoded_header}.{encoded_payload}".encode()
+    signature = hmac.new(
+        settings.jwt_secret_key.encode("utf-8"),
+        signing_input,
+        hashlib.sha256,
+    ).digest()
+    encoded_signature = _b64url_encode(signature)
+
+    return f"{encoded_header}.{encoded_payload}.{encoded_signature}"
 
 
 def decode_access_token(token: str) -> dict[str, Any]:
-    """Safely decode and verify JWT token using PyJWT. Never raises 500 on malformed input."""
+    """Decode and verify a standard HS256-signed JWT token."""
     settings = get_settings()
     parts = token.split(".")
     if len(parts) != 3:
@@ -130,14 +147,15 @@ class CurrentUser(BaseModel):
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> CurrentUser:
-    """Dependency extracting and validating the authenticated user from the Bearer token."""
-    if not credentials:
+    """Dependency to extract and validate the authenticated user from the Authorization header."""
+    if credentials is None:
         raise UnauthorizedException("Missing Authorization header")
 
     payload = decode_access_token(credentials.credentials)
+
     sub = payload.get("sub")
     if not sub:
-        raise UnauthorizedException("Invalid token subject")
+        raise UnauthorizedException("Invalid token payload")
 
     auth_time = payload.get("auth_time")
     if auth_time is None:

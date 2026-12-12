@@ -357,13 +357,6 @@ async def register(
         user_agent=user_agent,
         metadata={"method": "password"},
     )
-    consent_result = await db.execute(consent_stmt)
-    active_consents = {c.consent_type for c in consent_result.scalars().all()}
-    consent_given = bool(
-        ConsentType.TERMS in active_consents and ConsentType.AI_DATA_PROCESSING in active_consents
-    )
-
-    token = create_access_token(subject=str(user.id))
 
     await db.commit()
     await db.refresh(user)

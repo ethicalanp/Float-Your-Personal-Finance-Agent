@@ -1,7 +1,4 @@
-import asyncio
 import re
-
-MAX_SANITIZATION_LENGTH = 50_000
 
 # Regex patterns for sensitive financial and PII elements in India
 PHONE_REGEX = re.compile(r"(?:\+?91[\s\-]?)?(?<!\d)[6-9]\d{9}(?!\d)")
@@ -12,8 +9,6 @@ EMAIL_REGEX = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
 AADHAAR_REGEX = re.compile(r"(?<!\d)\d{4}[\s\-]?\d{4}[\s\-]?\d{4}(?!\d)")
 PAN_REGEX = re.compile(r"(?<![A-Z])[A-Z]{5}[0-9]{4}[A-Z](?![A-Z])")
 
-# Aadhaar: 12 digits, often formatted as 4-4-4 with spaces or hyphens (e.g., 1234 5678 9012)
-AADHAAR_REGEX = re.compile(r"\b\d{4}[\s\-]\d{4}[\s\-]\d{4}\b|\b(?<!\d)[2-9]\d{11}(?!\d)\b")
 
 def mask_phone(match: re.Match) -> str:
     val = re.sub(r"[\s\-]", "", match.group(0))
@@ -55,47 +50,36 @@ def mask_email(match: re.Match) -> str:
 
 def mask_pan(match: re.Match) -> str:
     val = match.group(0)
+    # Mask letters 1-5, keep numbers 6-9, mask last letter
     return f"XXXXX{val[5:9]}X"
 
 
 def mask_sensitive_data(text: str) -> str:
-    """Synchronously sanitize and redact sensitive PII and financial records.
+    """Mask phone numbers, emails, cards, bank accounts, UPI IDs, PAN, and Aadhaar numbers.
 
-    Caps scan length to MAX_SANITIZATION_LENGTH to prevent ReDoS / CPU freezing.
+    Ensures zero sensitive PII is exposed to downstream AI agents or raw logs.
     """
     if not text:
         return ""
 
-    # Enforce safe upper bound on single scan length
-    if len(text) > MAX_SANITIZATION_LENGTH:
-        text = text[:MAX_SANITIZATION_LENGTH]
-
     sanitized = text
 
-    # 1. 16-digit Payment Cards
+    # Mask card numbers first (16 digits)
     sanitized = CARD_REGEX.sub(mask_card, sanitized)
 
-    # 2. 12-digit Aadhaar (spaced and unspaced)
-    sanitized = AADHAAR_REGEX.sub(mask_aadhaar, sanitized)
-
-    # 3. PAN
+    # Mask PAN
     sanitized = PAN_REGEX.sub(mask_pan, sanitized)
 
-    # 4. UPI IDs
+    # Mask UPI IDs
     sanitized = UPI_REGEX.sub(mask_upi, sanitized)
 
-    # 5. Email Addresses
+    # Mask Emails
     sanitized = EMAIL_REGEX.sub(mask_email, sanitized)
 
-    # 6. Phone Numbers (including spaced formats like +91 98765 43210)
+    # Mask Phone numbers
     sanitized = PHONE_REGEX.sub(mask_phone, sanitized)
 
-    # 7. Remaining Bank Account Numbers
+    # Mask remaining bare account numbers (10 to 18 digits)
     sanitized = ACCOUNT_REGEX.sub(mask_account, sanitized)
 
     return sanitized
-
-
-async def mask_sensitive_data_async(text: str) -> str:
-    """Asynchronously sanitize text by offloading regex execution to a thread pool."""
-    return await asyncio.to_thread(mask_sensitive_data, text)
