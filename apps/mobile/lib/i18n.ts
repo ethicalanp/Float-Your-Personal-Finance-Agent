@@ -49,6 +49,12 @@ const EN = {
     noDueSoon: "No upcoming bills in the next 7 days.",
     privacyHide: "Hide amounts",
     privacyShow: "Show amounts",
+    askFloatAi: "Ask Float.ai",
+    quickCash: "Quick Cash Entry",
+    recentActivity: "Recent Activity",
+    healthInsurance: "I have essential health insurance",
+    noTransactionsTitle: "No transactions yet",
+    noTransactionsBody: "Tap + Add cash above or upload a PDF/CSV statement in Plan.",
   },
   onboarding: {
     skip: "Skip",
@@ -147,6 +153,56 @@ const EN = {
     lendersTitle: "RBI Lender Checklist",
     disclaimer: "Indicative readiness only — not a credit score, bureau pull, or loan approval.",
   },
+  common: {
+    back: "Back",
+    cancel: "Cancel",
+    retry: "Retry",
+  },
+  updateGate: {
+    title: "Update required",
+    body: "A newer version of Float is required to keep your account and data safe. Please update to continue.",
+    minVersionLabel: "Minimum supported version",
+    cta: "Update Float",
+  },
+  verifyEmail: {
+    title: "Verify Email",
+    subtitle: "Confirm your email address for account recovery",
+    tokenLabel: "Verification token",
+    confirmCta: "Verify Email",
+    resendCta: "Send Verification Email",
+    missingToken: "Enter the verification token from your email.",
+    verified: "Your email has been verified.",
+    sent: "Verification email requested.",
+  },
+  phoneAuth: {
+    title: "Phone OTP Sign-In",
+    phoneLabel: "Mobile number (+91)",
+    sendOtp: "Send OTP",
+    otpLabel: "6-digit OTP",
+    verifyCta: "Verify & Sign In",
+    otpSent: "OTP sent. Enter the 6-digit code below.",
+  },
+  consent: {
+    title: "AI Data Processing Consent",
+    body: "Under the DPDP Act 2023, Float asks your permission before analyzing questions with Float.ai. PII is masked before any external model call.",
+    acceptCta: "Accept & Enable Assistant",
+    declineCta: "Not now",
+  },
+  sms: {
+    title: "Automatic SMS Tracking",
+    subtitle: "On-device privacy-first filtering",
+    readsTitle: "What Float reads",
+    readsBullet1: "• Only bank, card, and UPI transaction alerts from verified sender headers.",
+    readsBullet2: "• Parsed locally on your phone into structured amounts, date, and merchant.",
+    neverTitle: "What Float NEVER reads or uploads",
+    neverBullet1: "• OTPs, PINs, CVVs, personal chats, and promotional SMS are dropped natively before leaving Android.",
+    neverBullet2: "• Raw SMS text is never logged or uploaded. You can pause, exclude senders, or delete all SMS data anytime in Settings.",
+    stopTitle: "How to stop or delete",
+    stopBullet1: "• Turn off Auto-tracking anytime in Profile → Settings to stop scanning and disable real-time capture immediately.",
+    stopBullet2: "• Tap \"Delete my SMS data\" or \"Withdraw SMS Consent\" in Settings to purge all SMS transactions and revoke consent.",
+    allowCta: "Allow & Scan Bank SMS",
+    skipCta: "Skip for now",
+  },
 } as const;
 
 // needsReview
@@ -180,6 +236,12 @@ const ML = {
     noDueSoon: "അടുത്ത 7 ദിവസത്തിനുള്ളിൽ ബില്ലുകളൊന്നുമില്ല.", // needsReview
     privacyHide: "തുക മറയ്ക്കുക", // needsReview
     privacyShow: "തുക കാണിക്കുക", // needsReview
+    askFloatAi: "Float.ai-യോട് ചോദിക്കുക", // needsReview
+    quickCash: "വേഗത്തിലുള്ള ക്യാഷ് എൻട്രി", // needsReview
+    recentActivity: "സമീപകാല ഇടപാടുകൾ", // needsReview
+    healthInsurance: "എനിക്ക് അവശ്യ ആരോഗ്യ ഇൻഷുറൻസ് ഉണ്ട്", // needsReview
+    noTransactionsTitle: "ഇടപാടുകൾ ഇതുവരെയില്ല", // needsReview
+    noTransactionsBody: "മുകളിലെ + ക്യാഷ് ചേർക്കുക ടാപ്പ് ചെയ്യുക അല്ലെങ്കിൽ പ്ലാനിൽ സ്റ്റേറ്റ്‌മെന്റ് അപ്‌ലോഡ് ചെയ്യുക.", // needsReview
   },
   onboarding: EN.onboarding,
   auth: EN.auth,
@@ -242,6 +304,56 @@ const ML = {
     lendersTitle: "RBI ലെൻഡർ ചെക്ക്‌ലിസ്റ്റ്", // needsReview
     disclaimer: "സൂചക സന്നദ്ധത മാത്രം — ക്രെഡിറ്റ് സ്കോർ, ബ്യൂറോ പരിശോധന, അല്ലെങ്കിൽ വായ്പാ അംഗീകാരമല്ല.", // needsReview
   },
+  common: {
+    back: "തിരികെ", // needsReview
+    cancel: "റദ്ദാക്കുക", // needsReview
+    retry: "വീണ്ടും ശ്രമിക്കുക", // needsReview
+  },
+  updateGate: {
+    title: "അപ്‌ഡേറ്റ് ആവശ്യമാണ്", // needsReview
+    body: "നിങ്ങളുടെ അക്കൗണ്ടും വിവരങ്ങളും സുരക്ഷിതമായിരിക്കാൻ Float-ന്റെ പുതിയ പതിപ്പ് ആവശ്യമാണ്.", // needsReview
+    minVersionLabel: "കുറഞ്ഞ പതിപ്പ്", // needsReview
+    cta: "Float അപ്‌ഡേറ്റ് ചെയ്യുക", // needsReview
+  },
+  verifyEmail: {
+    title: "ഇമെയിൽ സ്ഥിരീകരിക്കുക", // needsReview
+    subtitle: "അക്കൗണ്ട് സുരക്ഷയ്ക്കായി ഇമെയിൽ വിലാസം സ്ഥിരീകരിക്കുക", // needsReview
+    tokenLabel: "വെരിഫിക്കേഷൻ ടോക്കൺ", // needsReview
+    confirmCta: "ഇമെയിൽ സ്ഥിരീകരിക്കുക", // needsReview
+    resendCta: "വെരിഫിക്കേഷൻ ഇമെയിൽ അയയ്ക്കുക", // needsReview
+    missingToken: "ഇമെയിലിലെ ടോക്കൺ നൽകുക.", // needsReview
+    verified: "നിങ്ങളുടെ ഇമെയിൽ സ്ഥിരീകരിച്ചു.", // needsReview
+    sent: "വെരിഫിക്കേഷൻ ഇമെയിൽ അയച്ചു.", // needsReview
+  },
+  phoneAuth: {
+    title: "ഫോൺ OTP സൈൻ-ഇൻ", // needsReview
+    phoneLabel: "മൊബൈൽ നമ്പർ (+91)", // needsReview
+    sendOtp: "OTP അയയ്ക്കുക", // needsReview
+    otpLabel: "6-അക്ക OTP", // needsReview
+    verifyCta: "പരിശോധിച്ച് സൈൻ ഇൻ ചെയ്യുക", // needsReview
+    otpSent: "OTP അയച്ചു. താഴെ 6-അക്ക കോഡ് നൽകുക.", // needsReview
+  },
+  consent: {
+    title: "AI ഡാറ്റാ പ്രോസസ്സിംഗ് സമ്മതം", // needsReview
+    body: "DPDP Act 2023 പ്രകാരം, Float.ai വഴി ചോദ്യങ്ങൾ വിശകലനം ചെയ്യുന്നതിന് മുമ്പ് Float നിങ്ങളുടെ അനുമതി തേടുന്നു. ബാഹ്യ മോഡലിലേക്ക് അയയ്ക്കുന്നതിന് മുമ്പ് PII മറയ്ക്കുന്നു.", // needsReview
+    acceptCta: "അംഗീകരിച്ച് അസിസ്റ്റന്റ് ഓണാക്കുക", // needsReview
+    declineCta: "ഇപ്പോൾ വേണ്ട", // needsReview
+  },
+  sms: {
+    title: "സ്വയമേവയുള്ള SMS ട്രാക്കിംഗ്", // needsReview
+    subtitle: "ഫോണിൽ തന്നെ സ്വകാര്യത-സംരക്ഷിത ഫിൽട്ടറിംഗ്", // needsReview
+    readsTitle: "Float വായിക്കുന്നത്", // needsReview
+    readsBullet1: "• അംഗീകൃത ബാങ്ക്, കാർഡ്, UPI ഇടപാട് സന്ദേശങ്ങൾ മാത്രം.", // needsReview
+    readsBullet2: "• ഫോണിൽ തന്നെ തുക, തീയതി, വ്യാപാരി എന്നിവ വേർതിരിക്കുന്നു.", // needsReview
+    neverTitle: "Float ഒരിക്കലും വായിക്കാത്തത്", // needsReview
+    neverBullet1: "• OTP, PIN, CVV, വ്യക്തിഗത ചാറ്റുകൾ, പരസ്യ SMS എന്നിവ ഫോണിൽ നിന്ന് പുറത്തുപോകില്ല.", // needsReview
+    neverBullet2: "• യഥാർത്ഥ SMS സന്ദേശങ്ങൾ ഒരിക്കലും അപ്‌ലോഡ് ചെയ്യുകയോ ലോഗ് ചെയ്യുകയോ ഇല്ല.", // needsReview
+    stopTitle: "എങ്ങനെ നിർത്താം / ഡിലീറ്റ് ചെയ്യാം", // needsReview
+    stopBullet1: "• Settings വഴി എപ്പോൾ വേണമെങ്കിലും Auto-tracking ഓഫ് ചെയ്യാം.", // needsReview
+    stopBullet2: "• Settings-ൽ നിന്ന് എല്ലാ SMS വിവരങ്ങളും ഡിലീറ്റ് ചെയ്യാനും സമ്മതം പിൻവലിക്കാനും കഴിയും.", // needsReview
+    allowCta: "അനുമതി നൽകി ബാങ്ക് SMS സ്കാൻ ചെയ്യുക", // needsReview
+    skipCta: "ഇപ്പോൾ ഒഴിവാക്കുക", // needsReview
+  },
 } as const;
 
 // needsReview
@@ -275,6 +387,12 @@ const MANGLISH = {
     noDueSoon: "Adutha 7 divasathil bills onnum illa.", // needsReview
     privacyHide: "Amount maraykkuka", // needsReview
     privacyShow: "Amount kanikkuka", // needsReview
+    askFloatAi: "Float.ai-yodu chodikkuka", // needsReview
+    quickCash: "Vegathil Cash Entry", // needsReview
+    recentActivity: "Adutha idapadukal", // needsReview
+    healthInsurance: "Enikku avashya health insurance undu", // needsReview
+    noTransactionsTitle: "Transactions onnum illa", // needsReview
+    noTransactionsBody: "Mukalil + Add cash tap cheyyuka allengil Plan-il statement upload cheyyuka.", // needsReview
   },
   onboarding: EN.onboarding,
   auth: EN.auth,
@@ -336,6 +454,56 @@ const MANGLISH = {
     planTitle: "Improvement Plan", // needsReview
     lendersTitle: "RBI Lender Checklist", // needsReview
     disclaimer: "Indicative readiness mathram — credit score, bureau pull, allengil loan approval alla.", // needsReview
+  },
+  common: {
+    back: "Thirike", // needsReview
+    cancel: "Cancel", // needsReview
+    retry: "Veendum try cheyyuka", // needsReview
+  },
+  updateGate: {
+    title: "Update avashyamanu", // needsReview
+    body: "Ningalude account-um data-yum surakshitamayirikkan Float-nte puthiya version venam.", // needsReview
+    minVersionLabel: "Minimum supported version", // needsReview
+    cta: "Float update cheyyuka", // needsReview
+  },
+  verifyEmail: {
+    title: "Email verify cheyyuka", // needsReview
+    subtitle: "Account recovery-kkayi email address confirm cheyyuka", // needsReview
+    tokenLabel: "Verification token", // needsReview
+    confirmCta: "Email verify cheyyuka", // needsReview
+    resendCta: "Verification email ayakkuka", // needsReview
+    missingToken: "Email-il vanna token enter cheyyuka.", // needsReview
+    verified: "Ningalude email verify cheythu.", // needsReview
+    sent: "Verification email ayachu.", // needsReview
+  },
+  phoneAuth: {
+    title: "Phone OTP Sign-In", // needsReview
+    phoneLabel: "Mobile number (+91)", // needsReview
+    sendOtp: "OTP ayakkuka", // needsReview
+    otpLabel: "6-digit OTP", // needsReview
+    verifyCta: "Verify cheythu sign in cheyyuka", // needsReview
+    otpSent: "OTP ayachu. Thazhe 6-digit code enter cheyyuka.", // needsReview
+  },
+  consent: {
+    title: "AI Data Processing Consent", // needsReview
+    body: "DPDP Act 2023 prakaram, Float.ai vazhi chodyangal analyze cheyyunnathinu munpu Float ningalude permission chodikkunnu. External model-ilekku ayakkunnathinu munpu PII mask cheyyum.", // needsReview
+    acceptCta: "Accept & Assistant enable cheyyuka", // needsReview
+    declineCta: "Ippol venda", // needsReview
+  },
+  sms: {
+    title: "Automatic SMS Tracking", // needsReview
+    subtitle: "Phone-il thanne privacy-first filtering", // needsReview
+    readsTitle: "Float vayikkunnathu", // needsReview
+    readsBullet1: "• Verified bank, card, UPI transaction alerts mathram.", // needsReview
+    readsBullet2: "• Phone-il thanne amount, date, merchant enniva parse cheyyunnu.", // needsReview
+    neverTitle: "Float orikkalum vayikkathathu", // needsReview
+    neverBullet1: "• OTP, PIN, CVV, personal chats, promo SMS enniva phone-il ninnu purathu pokilla.", // needsReview
+    neverBullet2: "• Raw SMS text orikkalum upload cheyyukayo log cheyyukayo illa.", // needsReview
+    stopTitle: "Engane stop/delete cheyyam", // needsReview
+    stopBullet1: "• Settings vazhi eppol venamenkilum Auto-tracking off cheyyam.", // needsReview
+    stopBullet2: "• Settings-il ninnu ella SMS data-yum delete cheyyam, consent revoke cheyyam.", // needsReview
+    allowCta: "Anuvadam nalki bank SMS scan cheyyuka", // needsReview
+    skipCta: "Ippol skip cheyyuka", // needsReview
   },
 } as const;
 

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
 import { FLOAT_RADII, FLOAT_SPACING, FLOAT_TYPOGRAPHY, type ThemeMode } from "@float/ui-tokens";
 import type { EntitlementsResponse, SubscriptionResponse } from "@float/api-client";
 import { useApp } from "@/context/AppContext";
 import { getAccessToken, getApiBaseUrl, getMobileApiClient } from "@/lib/api";
+import { clearLastGoodCache } from "@/lib/cache";
+import { hapticSelect, hapticSuccess } from "@/lib/haptics";
 import { formatINR, formatISTDate } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
 import type { Language } from "@/lib/i18n";
@@ -50,6 +51,12 @@ export default function ProfileSettingsScreen() {
   const [upgrading, setUpgrading] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [methodsOpen, setMethodsOpen] = useState(false);
+  const [reauthOpen, setReauthOpen] = useState(false);
+  const [pendingSensitiveAction, setPendingSensitiveAction] = useState<(() => Promise<void>) | null>(null);
+  const [linkPhoneNumber, setLinkPhoneNumber] = useState("");
+  const [linkPhoneOtp, setLinkPhoneOtp] = useState("");
+  const [linkOtpSent, setLinkOtpSent] = useState(false);
   const [reauthPassword, setReauthPassword] = useState("");
   const [smsMeta, setSmsMeta] = useState<SmsSyncMeta | null>(null);
   const [smsStatusMsg, setSmsStatusMsg] = useState<string | null>(null);
@@ -117,7 +124,7 @@ export default function ProfileSettingsScreen() {
         title: "Float DPDP Data Export",
         message: JSON.stringify(data, null, 2).slice(0, 50000),
       });
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      hapticSuccess();
       setStatusMsg("Data export ready.");
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
@@ -139,10 +146,11 @@ export default function ProfileSettingsScreen() {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error("Account deletion request failed");
+      await clearLastGoodCache();
       setDeleteOpen(false);
       setReauthPassword("");
       setStatusMsg("Account deletion scheduled (DPDP grace period).");
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      hapticSuccess();
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
     }
@@ -152,7 +160,7 @@ export default function ProfileSettingsScreen() {
     try {
       await getMobileApiClient().auth.revokeSession(sessionId);
       setSessions((prev) => prev.filter((s) => s.id !== sessionId));
-      void Haptics.selectionAsync().catch(() => undefined);
+      hapticSelect();
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
     }
@@ -172,7 +180,7 @@ export default function ProfileSettingsScreen() {
         setStatusMsg(`Checkout initiated (${formatINR(checkout.amount_paise / 100)}). Complete payment in Razorpay.`);
       }
       setUpgradeOpen(false);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      hapticSuccess();
       await loadProfile(true);
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
@@ -309,13 +317,37 @@ export default function ProfileSettingsScreen() {
             onPress={() => setSessionsOpen(true)}
             testID="manage-sessions-btn"
           />
+          <Button
+            label="Manage Sign-In Methods"
+            variant="secondary"
+            onPress={() => setMethodsOpen(true)}
+            testID="manage-methods-btn"
+          />
+          <Button
+            label={t.verifyEmail.title}
+            variant="secondary"
+            onPress={() => router.push("/verify-email")}
+            testID="open-verify-email-btn"
+          />
           <Button label={t.profile.exportData} variant="secondary" onPress={() => void handleExportData()} testID="export-data-btn" />
           <Button
             label="Purge Float.ai History"
             variant="secondary"
-            onPress={async () => {
-              await getMobileApiClient().assistant.purgeConversations();
-              setStatusMsg("Float.ai conversation history purged.");
+            testID="purge-assistant-btn"
+            onPress={() => {
+              const runPurge = async () => {
+                await getMobileApiClient().assistant.purgeConversations();
+                setStatusMsg("Float.ai conversation history purged.");
+              };
+              void runPurge().catch((err) => {
+                const mapped = mapApiError(err);
+                if (mapped.isReauthRequired) {
+                  setPendingSensitiveAction(() => runPurge);
+                  setReauthOpen(true);
+                } else {
+                  setErrorMsg(mapped.message);
+                }
+              });
             }}
           />
           <Button label={t.profile.deleteAccount} variant="ghost" onPress={() => setDeleteOpen(true)} testID="delete-account-btn" />
@@ -453,6 +485,110 @@ export default function ProfileSettingsScreen() {
           style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
         />
         <Button label="Confirm Delete Account" onPress={() => void handleDeleteAccount()} testID="confirm-delete-btn" />
+      </Sheet>
+
+      <Sheet visible={methodsOpen} title={t.profile.signInMethods} onClose={() => setMethodsOpen(false)}>
+        <Text style={{ color: palette.cardMute, fontSize: 12, fontFamily: fontBody }}>
+          Link a phone number to sign in with OTP or recover your account.
+        </Text>
+        <TextInput
+          value={linkPhoneNumber}
+          onChangeText={setLinkPhoneNumber}
+          keyboardType="phone-pad"
+          placeholder="+919876543210"
+          placeholderTextColor={palette.cardMute}
+          accessibilityLabel={t.phoneAuth.phoneLabel}
+          testID="link-phone-input"
+          style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+        />
+        <Button
+          label={t.phoneAuth.sendOtp}
+          testID="link-phone-send"
+          onPress={async () => {
+            try {
+              await getMobileApiClient().auth.linkPhone({ phone_number: linkPhoneNumber.trim() });
+              setLinkOtpSent(true);
+              setStatusMsg(t.phoneAuth.otpSent);
+            } catch (err) {
+              const mapped = mapApiError(err);
+              if (mapped.isReauthRequired) {
+                setPendingSensitiveAction(() => async () => {
+                  await getMobileApiClient().auth.linkPhone({ phone_number: linkPhoneNumber.trim() });
+                  setLinkOtpSent(true);
+                  setStatusMsg(t.phoneAuth.otpSent);
+                });
+                setMethodsOpen(false);
+                setReauthOpen(true);
+              } else {
+                setErrorMsg(mapped.message);
+              }
+            }
+          }}
+        />
+        {linkOtpSent && (
+          <>
+            <TextInput
+              value={linkPhoneOtp}
+              onChangeText={setLinkPhoneOtp}
+              keyboardType="number-pad"
+              placeholder="123456"
+              placeholderTextColor={palette.cardMute}
+              accessibilityLabel={t.phoneAuth.otpLabel}
+              testID="link-phone-otp-input"
+              style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+            />
+            <Button
+              label={t.phoneAuth.verifyCta}
+              testID="link-phone-verify"
+              onPress={async () => {
+                try {
+                  await getMobileApiClient().auth.verifyLinkPhoneOtp({
+                    phone_number: linkPhoneNumber.trim(),
+                    otp: linkPhoneOtp.trim(),
+                  });
+                  setMethodsOpen(false);
+                  setStatusMsg("Phone number linked.");
+                  await loadProfile(true);
+                } catch (err) {
+                  setErrorMsg(mapApiError(err).message);
+                }
+              }}
+            />
+          </>
+        )}
+      </Sheet>
+
+      <Sheet visible={reauthOpen} title="Confirm your identity" onClose={() => setReauthOpen(false)}>
+        <Text style={{ color: palette.cardMute, fontSize: 12, fontFamily: fontBody }}>
+          Enter your password to complete this sensitive action.
+        </Text>
+        <TextInput
+          value={reauthPassword}
+          onChangeText={setReauthPassword}
+          secureTextEntry
+          placeholder="Current password"
+          placeholderTextColor={palette.cardMute}
+          accessibilityLabel="Step-up password"
+          testID="reauth-password-input"
+          style={[styles.input, { borderColor: palette.cardLine, color: palette.ink }]}
+        />
+        <Button
+          label="Confirm & Continue"
+          testID="reauth-submit-btn"
+          onPress={async () => {
+            try {
+              await getMobileApiClient().auth.reauth({ method: "password", password: reauthPassword });
+              setReauthOpen(false);
+              if (pendingSensitiveAction) {
+                const fn = pendingSensitiveAction;
+                setPendingSensitiveAction(null);
+                await fn();
+              }
+            } catch (err) {
+              setErrorMsg(mapApiError(err).message);
+            }
+          }}
+        />
       </Sheet>
     </Screen>
   );

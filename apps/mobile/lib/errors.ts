@@ -6,6 +6,8 @@ export interface FriendlyError {
   requestId?: string;
   retryAfterSec?: number;
   isSessionExpired?: boolean;
+  isUpdateRequired?: boolean;
+  isReauthRequired?: boolean;
 }
 
 export function mapApiError(err: unknown): FriendlyError {
@@ -20,12 +22,17 @@ export function mapApiError(err: unknown): FriendlyError {
           requestId: rid,
           isSessionExpired: true,
         };
-      case 403:
+      case 403: {
+        const isReauth = err.code === "reauth_required" || /reauth_required/i.test(err.message || "");
         return {
-          title: "Permission needed",
-          message: `${err.message || "You do not have access to this action."}${suffix}`,
+          title: isReauth ? "Confirm your identity" : "Permission needed",
+          message: isReauth
+            ? `Please re-authenticate to complete this sensitive action.${suffix}`
+            : `${err.message || "You do not have access to this action."}${suffix}`,
           requestId: rid,
+          isReauthRequired: isReauth,
         };
+      }
       case 404:
         return {
           title: "Not found",
@@ -43,6 +50,13 @@ export function mapApiError(err: unknown): FriendlyError {
           title: "Check your input",
           message: `${err.message || "Some fields need attention."}${suffix}`,
           requestId: rid,
+        };
+      case 426:
+        return {
+          title: "Update required",
+          message: `Please update Float to the latest version to continue.${suffix}`,
+          requestId: rid,
+          isUpdateRequired: true,
         };
       case 429: {
         const retryMatch = /\b(\d+)\s*s/i.exec(err.message || "");

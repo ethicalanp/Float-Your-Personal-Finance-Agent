@@ -4,9 +4,21 @@ import NetInfo from "@react-native-community/netinfo";
 import * as SecureStore from "expo-secure-store";
 import { DARK_PALETTE, LIGHT_PALETTE, type FloatPalette, type ThemeMode } from "@float/ui-tokens";
 import type { AuthCapabilitiesResponse } from "@float/api-client";
-import { clearTokens, getAccessToken, getMobileApiClient, getRefreshToken, setSessionExpiredHandler } from "@/lib/api";
+import {
+  clearTokens,
+  fetchClientConfig,
+  getAccessToken,
+  getAppVersion,
+  getMobileApiClient,
+  getRefreshToken,
+  isVersionBelow,
+  setSessionExpiredHandler,
+  setUpdateRequiredHandler,
+  type UpdateRequiredInfo,
+} from "@/lib/api";
 import { getTranslation, type Language } from "@/lib/i18n";
 import { applyScreenCaptureProtection } from "@/lib/security";
+import { clearLastGoodCache } from "@/lib/cache";
 import { setHapticsEnabled as setNativeHapticsEnabled } from "@/lib/haptics";
 import { useAppActive, useReduceMotion } from "@/lib/motion";
 
@@ -21,6 +33,7 @@ interface AppContextValue {
   ready: boolean;
   isAuthenticated: boolean;
   sessionExpired: boolean;
+  updateRequired: UpdateRequiredInfo | null;
   onboardingDone: boolean;
   isOffline: boolean;
   themeMode: ThemeMode;
@@ -53,6 +66,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [updateRequired, setUpdateRequired] = useState<UpdateRequiredInfo | null>(null);
   const [onboardingDone, setOnboardingDone] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
   const [themeMode, setThemeModeState] = useState<ThemeMode>("system");
@@ -73,6 +87,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSessionExpiredHandler(() => {
       setIsAuthenticated(false);
       setSessionExpired(true);
+    });
+    setUpdateRequiredHandler((info) => {
+      setUpdateRequired(info);
     });
 
     const unsubNet = NetInfo.addEventListener((state) => {
@@ -106,8 +123,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setHapticsState(hapticsOn);
         setNativeHapticsEnabled(hapticsOn);
 
-        const caps = await getMobileApiClient().auth.getCapabilities().catch(() => null);
+        const [caps, clientCfg] = await Promise.all([
+          getMobileApiClient().auth.getCapabilities().catch(() => null),
+          fetchClientConfig(),
+        ]);
         if (caps) setCapabilities(caps);
+        if (clientCfg && isVersionBelow(getAppVersion(), clientCfg.min_supported_version)) {
+          setUpdateRequired({
+            updateUrl: clientCfg.update_url,
+            minSupportedVersion: clientCfg.min_supported_version,
+            latestVersion: clientCfg.latest_version,
+          });
+        }
       } finally {
         setReady(true);
       }
@@ -157,6 +184,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const markAuthenticated = useCallback(() => {
+    void clearLastGoodCache();
     setIsAuthenticated(true);
     setSessionExpired(false);
   }, []);
@@ -168,7 +196,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Best-effort server revocation
     } finally {
-      await clearTokens();
+      await Promise.all([clearTokens(), clearLastGoodCache()]);
       setIsAuthenticated(false);
     }
   }, []);
@@ -180,6 +208,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ready,
       isAuthenticated,
       sessionExpired,
+      updateRequired,
       onboardingDone,
       isOffline,
       themeMode,
@@ -208,6 +237,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ready,
       isAuthenticated,
       sessionExpired,
+      updateRequired,
       onboardingDone,
       isOffline,
       themeMode,

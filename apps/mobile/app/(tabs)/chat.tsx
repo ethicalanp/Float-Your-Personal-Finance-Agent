@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
 import { ArrowUpRight, CheckCircle2, History, Send, Sparkles, Square, SquarePen, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react-native";
 import { FLOAT_RADII, FLOAT_SHADOWS, FLOAT_SPACING, FLOAT_TYPOGRAPHY } from "@float/ui-tokens";
 import type { AssistantAction, AssistantChatResponse, CitationItem, ScreenRouteKey } from "@float/api-client";
@@ -9,8 +8,9 @@ import { useApp } from "@/context/AppContext";
 import { getAccessToken, getApiBaseUrl, getMobileApiClient } from "@/lib/api";
 import { getGreetingKey } from "@/lib/format";
 import { mapApiError } from "@/lib/errors";
+import { hapticSelect, hapticSuccess } from "@/lib/haptics";
 import { FloatMascot } from "@/components/FloatMascot";
-import { Button, Card, Chip, EmptyState, IconButton, ListRow, Screen, SectionTitle, Sheet } from "@/components/ui";
+import { Button, Card, Chip, EmptyState, IconButton, ListRow, Screen, SectionTitle, Sheet, Skeleton } from "@/components/ui";
 
 const SCREEN_ROUTE_MAP: Record<ScreenRouteKey, string> = {
   plan: "/plan",
@@ -69,6 +69,8 @@ export default function ChatScreen() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [retryCountdown, setRetryCountdown] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [refreshingHistory, setRefreshingHistory] = useState(false);
   const [whyTurn, setWhyTurn] = useState<ChatTurn | null>(null);
   const [confirmedDrafts, setConfirmedDrafts] = useState<Record<string, boolean>>({});
   const abortRef = useRef<AbortController | null>(null);
@@ -79,13 +81,10 @@ export default function ChatScreen() {
     return () => clearInterval(id);
   }, [retryCountdown]);
 
-  const bootstrap = useCallback(async () => {
+  const loadConversations = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshingHistory(true);
+    else setLoadingHistory(true);
     try {
-      const api = getMobileApiClient();
-      const me = await api.auth.getProfile().catch(() => null);
-      const consentVal = (me as { consent?: { ai_data_processing_consent?: boolean }; ai_data_processing_consent?: boolean } | null)?.consent?.ai_data_processing_consent
-        ?? (me as { ai_data_processing_consent?: boolean } | null)?.ai_data_processing_consent;
-      setHasConsent(Boolean(consentVal));
       const token = await getAccessToken().catch(() => null);
       if (token) {
         const res = await fetch(`${getApiBaseUrl()}/api/v1/assistant/conversations`, {
@@ -96,10 +95,24 @@ export default function ChatScreen() {
           if (Array.isArray(list)) setConversations(list);
         }
       }
+    } finally {
+      setLoadingHistory(false);
+      setRefreshingHistory(false);
+    }
+  }, []);
+
+  const bootstrap = useCallback(async () => {
+    try {
+      const api = getMobileApiClient();
+      const me = await api.auth.getProfile().catch(() => null);
+      const consentVal = (me as { consent?: { ai_data_processing_consent?: boolean }; ai_data_processing_consent?: boolean } | null)?.consent?.ai_data_processing_consent
+        ?? (me as { ai_data_processing_consent?: boolean } | null)?.ai_data_processing_consent;
+      setHasConsent(Boolean(consentVal));
+      await loadConversations(false);
     } catch {
       setHasConsent(false);
     }
-  }, []);
+  }, [loadConversations]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -121,7 +134,7 @@ export default function ChatScreen() {
         await api.plan.upsertBudget(action.payload as never);
       }
       setConfirmedDrafts((prev) => ({ ...prev, [key]: true }));
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      hapticSuccess();
     } catch (err) {
       setErrorMsg(mapApiError(err).message);
     }
@@ -129,7 +142,7 @@ export default function ChatScreen() {
 
   async function handleFeedback(turn: ChatTurn, rating: "up" | "down") {
     setTurns((prev) => prev.map((item) => (item.id === turn.id ? { ...item, feedback: rating } : item)));
-    void Haptics.selectionAsync().catch(() => undefined);
+    hapticSelect();
     try {
       const token = await getAccessToken().catch(() => null);
       if (!token) return;
@@ -259,7 +272,7 @@ export default function ChatScreen() {
           why: `Status: ${res.status}${anyRes.route ? ` · Route: ${anyRes.route}` : ""}${anyRes.confidence ? ` · Confidence: ${anyRes.confidence}` : ""}`,
         },
       ]);
-      void Haptics.selectionAsync().catch(() => undefined);
+      hapticSelect();
     } catch (err) {
       const mapped = mapApiError(err);
       setErrorMsg(mapped.message);
@@ -519,33 +532,47 @@ export default function ChatScreen() {
       </View>
 
       <Sheet visible={drawerOpen} title="Conversations" onClose={() => setDrawerOpen(false)}>
-        {conversations.length === 0 ? (
+        {loadingHistory ? (
+          <View style={{ gap: 8 }} testID="chat-drawer-skeleton">
+            <Skeleton height={52} />
+            <Skeleton height={52} />
+            <Skeleton height={52} />
+          </View>
+        ) : conversations.length === 0 ? (
           <EmptyState title="No saved conversations yet" body="Start a chat to see your history here." mascotState="idle" />
         ) : (
-          conversations.map((c) => (
-            <View key={c.id} style={[styles.drawerRow, { backgroundColor: palette.cardSoft }]}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setConversationId(c.id);
-                  setDrawerOpen(false);
-                }}
-                style={styles.drawerItem}
-              >
-                <Text style={{ color: palette.ink, fontWeight: "600", fontFamily: fontSemiBold }}>
-                  {c.title || "Conversation"}
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Delete conversation ${c.title || c.id}`}
-                onPress={() => void handleDeleteConversation(c.id)}
-                style={styles.feedbackBtn}
-              >
-                <Trash2 size={15} color={palette.bad} />
-              </Pressable>
-            </View>
-          ))
+          <FlatList
+            data={conversations}
+            keyExtractor={(c) => c.id}
+            style={{ maxHeight: 340 }}
+            refreshControl={
+              <RefreshControl refreshing={refreshingHistory} onRefresh={() => void loadConversations(true)} />
+            }
+            renderItem={({ item: c }) => (
+              <View style={[styles.drawerRow, { backgroundColor: palette.cardSoft }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setConversationId(c.id);
+                    setDrawerOpen(false);
+                  }}
+                  style={styles.drawerItem}
+                >
+                  <Text style={{ color: palette.ink, fontWeight: "600", fontFamily: fontSemiBold }}>
+                    {c.title || "Conversation"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete conversation ${c.title || c.id}`}
+                  onPress={() => void handleDeleteConversation(c.id)}
+                  style={styles.feedbackBtn}
+                >
+                  <Trash2 size={15} color={palette.bad} />
+                </Pressable>
+              </View>
+            )}
+          />
         )}
       </Sheet>
 

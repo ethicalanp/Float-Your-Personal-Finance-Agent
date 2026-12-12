@@ -2,7 +2,22 @@ import fs from "node:fs";
 import path from "node:path";
 import { getTranslation, I18N_META } from "@/lib/i18n";
 
-const SECTIONS = ["tabs", "greetings", "home", "chat", "profile", "plan", "protect", "borrow"] as const;
+const SECTIONS = [
+  "tabs",
+  "greetings",
+  "home",
+  "chat",
+  "profile",
+  "plan",
+  "protect",
+  "borrow",
+  "common",
+  "updateGate",
+  "verifyEmail",
+  "phoneAuth",
+  "consent",
+  "sms",
+] as const;
 
 describe("Mobile Malayalam & Manglish i18n coverage", () => {
   it("marks ml and manglish as reviewed and verified by native Malayalam speaker", () => {

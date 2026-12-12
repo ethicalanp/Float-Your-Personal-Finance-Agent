@@ -1,0 +1,110 @@
+# Proposal only — copy to .github/workflows/build-images.yml when ready to enable.
+name: Build & Push Container Images (ECR via OIDC)
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC -> AWS STS (no stored AWS keys)
+
+env:
+  AWS_REGION: ap-south-1
+  ECR_API_REPO: float-api
+  ECR_WEB_REPO: float-web
+
+jobs:
+  build_and_scan:
+    name: Build, Trivy Scan & Push (develop/main only)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Configure AWS credentials via OIDC (push events only)
+        if: github.event_name == 'push'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ECR_PUSH_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR (push events only)
+        if: github.event_name == 'push'
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set image tags
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            REGISTRY="${{ steps.login-ecr.outputs.registry }}"
+          else
+            REGISTRY="local"
+          fi
+          echo "api_image=${REGISTRY}/${{ env.ECR_API_REPO }}:${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          echo "web_image=${REGISTRY}/${{ env.ECR_WEB_REPO }}:${{ github.sha }}" >> "$GITHUB_OUTPUT"
+
+      - name: Build API image (load locally for Trivy + size check)
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/api
+          file: apps/api/Dockerfile
+          target: runtime
+          platforms: linux/amd64
+          load: true
+          tags: ${{ steps.meta.outputs.api_image }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+
+      - name: Build Web image (load locally for Trivy + size check)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          target: runner
+          platforms: linux/amd64
+          load: true
+          build-args: |
+            NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL }}
+            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
+          tags: ${{ steps.meta.outputs.web_image }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+      - name: Trivy scan API image (fail on CRITICAL fixable)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.meta.outputs.api_image }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Trivy scan Web image (fail on CRITICAL fixable)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.meta.outputs.web_image }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Push images to ECR (develop/main only)
+        if: github.event_name == 'push'
+        run: |
+          docker push "${{ steps.meta.outputs.api_image }}"
+          docker push "${{ steps.meta.outputs.web_image }}"
+
+      - name: Record image sizes in Job Summary
+        run: |
+          {
+            echo "### Built Container Image Sizes (\`${{ github.sha }}\`)"
+            echo "| Image | Size |"
+            echo "|---|---|"
+            echo "| \`float-api\` | $(docker image inspect "${{ steps.meta.outputs.api_image }}" --format '{{.Size}}' | numfmt --to=iec) |"
+            echo "| \`float-web\` | $(docker image inspect "${{ steps.meta.outputs.web_image }}" --format '{{.Size}}' | numfmt --to=iec) |"
+          } >> "$GITHUB_STEP_SUMMARY"
