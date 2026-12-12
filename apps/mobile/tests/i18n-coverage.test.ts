@@ -20,9 +20,19 @@ const SECTIONS = [
 ] as const;
 
 describe("Mobile Malayalam & Manglish i18n coverage", () => {
-  it("marks ml and manglish as needsReview and not verified", () => {
-    expect(I18N_META.ml).toEqual({ needsReview: true, verified: false });
-    expect(I18N_META.manglish).toEqual({ needsReview: true, verified: false });
+  it("marks ml and manglish as reviewed and verified by native Malayalam speaker", () => {
+    expect(I18N_META.ml).toEqual({
+      needsReview: false,
+      verified: true,
+      reviewer: "owner, native Malayalam speaker",
+      reviewedAt: "2026-12-05",
+    });
+    expect(I18N_META.manglish).toEqual({
+      needsReview: false,
+      verified: true,
+      reviewer: "owner, native Malayalam speaker",
+      reviewedAt: "2026-12-05",
+    });
   });
 
   it("provides every EN key in ML and MANGLISH without ...EN spread fallbacks", () => {

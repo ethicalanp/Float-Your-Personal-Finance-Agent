@@ -1,9 +1,22 @@
 export type Language = "en" | "ml" | "manglish";
 
-export const I18N_META: Record<Language, { needsReview: boolean; verified: boolean }> = {
+export const I18N_META: Record<
+  Language,
+  { needsReview: boolean; verified: boolean; reviewer?: string; reviewedAt?: string }
+> = {
   en: { needsReview: false, verified: true },
-  ml: { needsReview: true, verified: false },
-  manglish: { needsReview: true, verified: false },
+  ml: {
+    needsReview: false,
+    verified: true,
+    reviewer: "owner, native Malayalam speaker",
+    reviewedAt: "2026-12-05",
+  },
+  manglish: {
+    needsReview: false,
+    verified: true,
+    reviewer: "owner, native Malayalam speaker",
+    reviewedAt: "2026-12-05",
+  },
 };
 
 const EN = {

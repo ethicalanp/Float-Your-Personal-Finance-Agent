@@ -218,7 +218,7 @@ def stage_retrieval_eval(repo_root: Path, params: dict[str, Any]) -> None:
     embedder = FakeEmbedder(dimension=int(params.get("embed", {}).get("fake_dim", 768)))
 
     split_file = repo_root / "data" / "evals" / "datasets" / (
-        "rag_heldout.jsonl" if eval_split == "heldout" else "rag_dev.jsonl"
+        "rag_heldout_v2.jsonl" if eval_split == "heldout" else "rag_dev.jsonl"
     )
     if split_file.exists():
         queries = [
