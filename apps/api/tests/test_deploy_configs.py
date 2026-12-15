@@ -1,6 +1,11 @@
+import json
 from pathlib import Path
 
+import pytest
 import yaml
+from pydantic import ValidationError
+
+from app.core.config import Settings
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -47,3 +52,36 @@ def test_build_images_workflow_yaml_and_server_scripts() -> None:
     offline_script = (REPO_ROOT / "scripts" / "verify_offline_embedder.sh").read_text(encoding="utf-8")
     assert "--network none" in offline_script
     assert "LocalEmbedder" in offline_script
+
+
+def test_production_refuses_http_and_wildcard_cors_origins() -> None:
+    base_kwargs = {
+        "app_env": "production",
+        "database_url": "postgresql+psycopg://user:pass@localhost:5432/float",
+        "jwt_secret_key": "x" * 32,
+        "allowed_hosts": "api.example.com",
+        "trusted_proxy_hosts": "172.28.0.0/24",
+        "_env_file": None,
+    }
+    with pytest.raises(ValidationError, match="https://"):
+        Settings(**base_kwargs, cors_allowed_origins="http://app.example.com")  # type: ignore[arg-type]
+
+    with pytest.raises(ValidationError, match="wildcard"):
+        Settings(**base_kwargs, cors_allowed_origins="*")  # type: ignore[arg-type]
+
+
+def test_caddyfile_deploy_yml_and_cloudwatch_config() -> None:
+    caddy = (REPO_ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    assert "{$FLOAT_DOMAIN}, www.{$FLOAT_DOMAIN}" in caddy
+    assert "redir https://{$FLOAT_WEB_DOMAIN}{uri} 301" in caddy
+    assert "handle_path /download/*" in caddy
+    assert "max_size 15MB" in caddy
+    assert "roll_size 10mb" in caddy
+    assert "handle /ready" in caddy
+
+    deploy_wf = yaml.safe_load((REPO_ROOT / "docs" / "ci" / "deploy.yml").read_text(encoding="utf-8"))
+    assert deploy_wf["jobs"]["deploy_production"]["environment"] == "production"
+    assert deploy_wf["jobs"]["deploy_production"]["permissions"]["id-token"] == "write"
+
+    cw = json.loads((REPO_ROOT / "deploy" / "cloudwatch-agent-config.json").read_text(encoding="utf-8"))
+    assert cw["metrics"]["namespace"] == "Float/EC2"

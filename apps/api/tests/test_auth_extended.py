@@ -400,6 +400,7 @@ def test_auth_capabilities_flag_on_and_off(client: TestClient, monkeypatch: pyte
         msg91_sender_id="FLTPFA",
         jwt_secret_key="a" * 32,
         database_url="postgresql+psycopg://float:secret@localhost:5432/float",
+        cors_allowed_origins="https://app.example.com",
         _env_file=None,
     )
     client.app.dependency_overrides[get_settings] = lambda: configured_msg91_settings

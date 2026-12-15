@@ -188,6 +188,8 @@ class Settings(BaseSettings):
                 )
             if not self.cors_allowed_origins_list or "*" in self.cors_allowed_origins_list:
                 raise ValueError("PFA_CORS_ALLOWED_ORIGINS must not be empty or contain wildcard '*' in production")
+            if any(not origin.lower().startswith("https://") for origin in self.cors_allowed_origins_list):
+                raise ValueError("PFA_CORS_ALLOWED_ORIGINS must use https:// origins in staging/production")
             if self.admin_enabled:
                 if (
                     not self.admin_allowed_ips_list
