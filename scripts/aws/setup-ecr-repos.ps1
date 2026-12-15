@@ -17,7 +17,10 @@ function Invoke-AwsCli {
     if ($DryRun) {
         Write-Host "[DRY-RUN] aws $($ArgsList -join ' ')"
     } else {
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
         $out = & aws @ArgsList 2>&1
+        $ErrorActionPreference = $prevEap
         if ($LASTEXITCODE -ne 0) {
             if ($AllowAlreadyExists -and ($out -match "RepositoryAlreadyExistsException")) {
                 Write-Host "[OK] Repository already exists"

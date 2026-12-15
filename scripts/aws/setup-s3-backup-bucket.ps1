@@ -18,7 +18,10 @@ function Invoke-AwsCli {
     if ($DryRun) {
         Write-Host "[DRY-RUN] aws $($ArgsList -join ' ')"
     } else {
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
         $out = & aws @ArgsList 2>&1
+        $ErrorActionPreference = $prevEap
         if ($LASTEXITCODE -ne 0) {
             if ($AllowAlreadyExists -and ($out -match "BucketAlreadyOwnedByYou|BucketAlreadyExists")) {
                 Write-Host "[OK] Bucket already exists: $BucketName"
