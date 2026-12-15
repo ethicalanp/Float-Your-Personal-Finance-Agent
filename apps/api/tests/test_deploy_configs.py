@@ -28,9 +28,10 @@ def test_compose_prod_and_lean_configs() -> None:
 
 def test_build_images_workflow_yaml_and_server_scripts() -> None:
     wf = yaml.safe_load((REPO_ROOT / "docs" / "ci" / "build-images.yml").read_text(encoding="utf-8"))
-    assert wf["permissions"]["id-token"] == "write"
-    steps = wf["jobs"]["build_and_scan"]["steps"]
-    step_uses = [s.get("uses", "") for s in steps]
+    assert wf["permissions"] == {"contents": "read"}
+    assert wf["jobs"]["push_ecr"]["permissions"]["id-token"] == "write"
+    all_steps = [s for job in wf["jobs"].values() for s in job.get("steps", [])]
+    step_uses = [s.get("uses", "") for s in all_steps]
     assert any(u.startswith("aws-actions/configure-aws-credentials@") for u in step_uses)
     assert any(u.startswith("aquasecurity/trivy-action@") for u in step_uses)
 

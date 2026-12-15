@@ -3,6 +3,8 @@ import uuid
 from typing import Any
 
 from sqladmin import ModelView, action
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
@@ -436,7 +438,12 @@ class VerifiedContactAdmin(ModelView, model=VerifiedContact):
     ]
 
     async def on_model_change(
-        self, data: dict[str, Any], model: Any, is_created: bool, request: Request
+        self,
+        data: dict[str, Any],
+        model: Any,
+        is_created: bool,
+        request: Request,
+        session: Session | AsyncSession | None = None,
     ) -> None:
         """Validate phone, email, and URL format before saving."""
         phone = data.get("toll_free_number")
@@ -457,15 +464,20 @@ class VerifiedContactAdmin(ModelView, model=VerifiedContact):
                 raise ValueError(f"Invalid email format: '{email}'.")
 
     async def after_model_change(
-        self, data: dict[str, Any], model: Any, is_created: bool, request: Request
+        self,
+        data: dict[str, Any],
+        model: Any,
+        is_created: bool,
+        request: Request,
+        session: Session | AsyncSession | None = None,
     ) -> Response | None:
         admin_id = request.session.get("admin_id")
         admin_username = request.session.get("admin_username", "admin")
         action_name = "admin_create_verified_contact" if is_created else "admin_edit_verified_contact"
         session_factory = get_async_session_factory()
-        async with session_factory() as session:
+        async with session_factory() as audit_session:
             await record_admin_audit(
-                session=session,
+                session=audit_session,
                 admin_id=admin_id,
                 admin_username=admin_username,
                 action=action_name,
@@ -473,16 +485,21 @@ class VerifiedContactAdmin(ModelView, model=VerifiedContact):
                 resource_id=str(getattr(model, "id", "")),
                 metadata={"institution": getattr(model, "institution", "")},
             )
-            await session.commit()
+            await audit_session.commit()
         return None
 
-    async def after_model_delete(self, model: Any, request: Request) -> None:
+    async def after_model_delete(
+        self,
+        model: Any,
+        request: Request,
+        session: Session | AsyncSession | None = None,
+    ) -> None:
         admin_id = request.session.get("admin_id")
         admin_username = request.session.get("admin_username", "admin")
         session_factory = get_async_session_factory()
-        async with session_factory() as session:
+        async with session_factory() as audit_session:
             await record_admin_audit(
-                session=session,
+                session=audit_session,
                 admin_id=admin_id,
                 admin_username=admin_username,
                 action="admin_delete_verified_contact",
@@ -490,7 +507,7 @@ class VerifiedContactAdmin(ModelView, model=VerifiedContact):
                 resource_id=str(getattr(model, "id", "")),
                 metadata={"institution": getattr(model, "institution", "")},
             )
-            await session.commit()
+            await audit_session.commit()
         return None
 
 
