@@ -1,0 +1,118 @@
+# Proposal only — copy to .github/workflows/deploy.yml when ready to enable.
+# Deploys via AWS Systems Manager (SSM) Run Command (no open SSH, OIDC auth).
+# IAM role AWS_DEPLOY_ROLE_ARN must restrict ssm:SendCommand to AWS-RunShellScript
+# and the single EC2 instance ARN (arn:aws:ec2:ap-south-1:<ACCT>:instance/<ID>).
+name: Deploy to EC2 via AWS SSM
+
+on:
+  workflow_run:
+    workflows: ["Build & Push Container Images (ECR via OIDC)"]
+    types: [completed]
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Git SHA image tag to deploy"
+        required: true
+      target_env:
+        description: "Target environment (staging or production)"
+        required: true
+        default: "staging"
+        type: choice
+        options: [staging, production]
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy_staging:
+    name: Deploy Staging (develop)
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'develop')
+      || (github.event_name == 'workflow_dispatch' && inputs.target_env == 'staging')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check AWS deploy variables
+        id: cfg
+        run: |
+          if [ -n "${{ vars.AWS_DEPLOY_ROLE_ARN }}" ] && [ -n "${{ vars.EC2_INSTANCE_ID }}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping SSM deploy: AWS_DEPLOY_ROLE_ARN or EC2_INSTANCE_ID not set."
+          fi
+
+      - name: Configure AWS credentials via OIDC
+        if: steps.cfg.outputs.enabled == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      - name: Deploy & verify /ready via SSM (auto-rollback on failure)
+        if: steps.cfg.outputs.enabled == 'true'
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag || github.event.workflow_run.head_sha }}
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          API_DOMAIN: ${{ vars.FLOAT_API_DOMAIN }}
+        run: |
+          CMD_ID=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --parameters "commands=[\"cd /opt/float/repo && git pull --ff-only && bash scripts/server/deploy.sh ${IMAGE_TAG}\"]" \
+            --query "Command.CommandId" --output text)
+          aws ssm wait command-executed --command-id "$CMD_ID" --instance-id "$INSTANCE_ID"
+          curl -fsS "https://${API_DOMAIN}/ready"
+
+  deploy_production:
+    name: Deploy Production (manual approval required)
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+      || (github.event_name == 'workflow_dispatch' && inputs.target_env == 'production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production # Configure Required Reviewers in GitHub Environment settings
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check AWS deploy variables
+        id: cfg
+        run: |
+          if [ -n "${{ vars.AWS_DEPLOY_ROLE_ARN }}" ] && [ -n "${{ vars.EC2_INSTANCE_ID }}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping SSM deploy: AWS_DEPLOY_ROLE_ARN or EC2_INSTANCE_ID not set."
+          fi
+
+      - name: Configure AWS credentials via OIDC
+        if: steps.cfg.outputs.enabled == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      - name: Deploy & verify /ready via SSM (auto-rollback on failure)
+        if: steps.cfg.outputs.enabled == 'true'
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag || github.event.workflow_run.head_sha }}
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          API_DOMAIN: ${{ vars.FLOAT_API_DOMAIN }}
+        run: |
+          CMD_ID=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --parameters "commands=[\"cd /opt/float/repo && git pull --ff-only && bash scripts/server/deploy.sh ${IMAGE_TAG}\"]" \
+            --query "Command.CommandId" --output text)
+          aws ssm wait command-executed --command-id "$CMD_ID" --instance-id "$INSTANCE_ID"
+          curl -fsS "https://${API_DOMAIN}/ready"

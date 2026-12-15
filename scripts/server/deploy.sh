@@ -79,5 +79,14 @@ if [ -n "${PREV_TAG}" ]; then
   printf '%s' "${PREV_TAG}" > "${PREVIOUS_TAG_FILE}"
 fi
 printf '%s' "${TARGET_TAG}" > "${CURRENT_TAG_FILE}"
+
+# Keep history of the last 3 deployed tags and prune older dangling/unused images
+TAG_HISTORY_FILE="${STATE_DIR}/.tag_history"
+touch "${TAG_HISTORY_FILE}"
+grep -vxF "${TARGET_TAG}" "${TAG_HISTORY_FILE}" > "${TAG_HISTORY_FILE}.tmp" || true
+{ echo "${TARGET_TAG}"; head -n 2 "${TAG_HISTORY_FILE}.tmp"; } > "${TAG_HISTORY_FILE}"
+rm -f "${TAG_HISTORY_FILE}.tmp"
+
+docker image prune -f --filter "until=72h" >/dev/null 2>&1 || true
 echo ""
-echo "Deploy complete: ${TARGET_TAG}"
+echo "Deploy complete: ${TARGET_TAG} (retained recent tags in ${TAG_HISTORY_FILE})"

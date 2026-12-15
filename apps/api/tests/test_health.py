@@ -29,6 +29,7 @@ def test_api_docs_are_hidden_in_production() -> None:
         app_env="production",
         jwt_secret_key="test-production-secret-key-with-at-least-32-characters",
         database_url="postgresql+psycopg://test:test@localhost/test",
+        cors_allowed_origins="https://app.example.com",
         _env_file=None,
     )
     prod_client = TestClient(create_app(production))

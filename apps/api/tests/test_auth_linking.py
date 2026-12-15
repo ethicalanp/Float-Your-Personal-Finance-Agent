@@ -293,6 +293,7 @@ def test_link_phone_capabilities_flag_disabled(client: TestClient, monkeypatch) 
         sms_provider="fake",
         jwt_secret_key="a" * 32,
         database_url="postgresql+psycopg://float:secret@localhost:5432/float",
+        cors_allowed_origins="https://app.example.com",
         _env_file=None,
     )
     client.app.dependency_overrides[get_settings] = lambda: unconfigured_settings

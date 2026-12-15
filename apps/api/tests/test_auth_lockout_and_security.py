@@ -164,6 +164,7 @@ def test_production_startup_refuses_default_or_missing_secrets() -> None:
             debug=False,
             jwt_secret_key="prod-secret-key-at-least-32-characters-long-1234",
             database_url="postgresql+psycopg://user:pass@localhost:5432/float",
+            cors_allowed_origins="https://app.example.com",
             admin_enabled=True,
             admin_session_secret_key=None,
         )
