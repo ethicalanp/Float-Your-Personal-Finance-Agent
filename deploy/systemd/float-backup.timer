@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily 02:30 UTC Float PostgreSQL Backup Timer
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target

@@ -19,4 +19,5 @@ Audited against `origin/develop` (`57d54d0` / `eb0a3a0` / `4589f10`). Docker & A
 | Production gating (`PFA_APP_ENV=production`) | **Partial** | Add explicit refusal of `http://` CORS origins in `Settings._validate_production_rules` |
 | Backup & restore scripts | Done (Drill Unverified) | `scripts/server/backup.sh`, `scripts/server/restore.sh` |
 | Offline embedder test | Done (Docker Unverified) | `scripts/verify_offline_embedder.sh` |
-| Monitoring (`CloudWatch` agent config) & `smoke_prod.{sh,cmd}` | **Missing** | To be added in Phases 3 & 5 |
+| `scripts/server/ship.{sh,cmd}`, `unpack.sh`, `make-env.sh`, `prelaunch_check.py`, `first_run.sh` | **Done (Server Unverified)** | Repo-free tarball delivery, secret generation (`umask 077`), stdlib prelaunch validator, idempotent DB + `create_admin` |
+| `deploy/systemd/*` (`float.service`, `float-backup.timer`, journald, unattended-upgrades) | **Done (Host Unverified)** | Survives reboots, 02:30 UTC backup timer, 03:30 UTC security reboot window, `docs/deploy/aws-runbook.md` |

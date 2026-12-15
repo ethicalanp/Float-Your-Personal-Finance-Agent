@@ -1,0 +1,10 @@
+[Unit]
+Description=Float PostgreSQL Nightly S3 Backup
+After=docker.service float.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/float/current/scripts/server/backup.sh
+Environment=REPO_DIR=/opt/float/current
+StandardOutput=append:/var/log/float-backup.log
+StandardError=append:/var/log/float-backup.log
