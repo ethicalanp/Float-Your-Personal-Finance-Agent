@@ -65,7 +65,7 @@ jobs:
           cache-to: type=gha,scope=web,mode=max
 
       - name: Trivy scan API image (fail on CRITICAL fixable)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           image-ref: local/${{ env.ECR_API_REPO }}:${{ github.sha }}
           severity: CRITICAL
@@ -73,7 +73,7 @@ jobs:
           exit-code: "1"
 
       - name: Trivy scan Web image (fail on CRITICAL fixable)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           image-ref: local/${{ env.ECR_WEB_REPO }}:${{ github.sha }}
           severity: CRITICAL
