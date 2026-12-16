@@ -58,7 +58,7 @@ deploy_tag() {
   docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" up -d --remove-orphans
 
   echo "Verifying API /ready inside container..."
-  docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" exec -T api curl -fsS http://127.0.0.1:8000/ready
+  docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" exec -T api curl -fsS -H "Host: ${FLOAT_API_DOMAIN:-localhost}" http://127.0.0.1:8000/ready
 }
 
 PREV_TAG=""

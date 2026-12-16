@@ -44,7 +44,7 @@ services:
       - float_net
     mem_limit: 1536m
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/ready"]
+      test: ["CMD-SHELL", "curl -fsS -H \"Host: ${FLOAT_API_DOMAIN:-localhost}\" http://127.0.0.1:8000/ready"]
       interval: 15s
       timeout: 5s
       retries: 3

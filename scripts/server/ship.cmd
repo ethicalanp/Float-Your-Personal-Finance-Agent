@@ -14,7 +14,7 @@ set "TAR_NAME=float-deploy-%GIT_SHA%.tar.gz"
 set "TAR_PATH=dist\%TAR_NAME%"
 set "SHA_PATH=%TAR_PATH%.sha256"
 
-tar -czf "%TAR_PATH%" --exclude=".env" --exclude=".env.*" --exclude="*.pem" --exclude="*.key" deploy scripts/server
+tar -czf "%TAR_PATH%" --exclude=".env" --exclude=".env.local" --exclude="*.pem" --exclude="*.key" deploy scripts/server
 if errorlevel 1 exit /b 1
 
 for /f "skip=1 tokens=1" %%h in ('certutil -hashfile "%TAR_PATH%" SHA256') do (
