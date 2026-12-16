@@ -1,0 +1,150 @@
+# Proposal only — copy to .github/workflows/build-images.yml when ready to enable.
+name: Build & Push Container Images (ECR via OIDC)
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+concurrency:
+  group: build-images-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+  ECR_API_REPO: float-api
+  ECR_WEB_REPO: float-web
+
+jobs:
+  build_and_scan:
+    name: Build, Trivy Scan & Image Sizes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API image (load locally for Trivy + size check)
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/api
+          file: apps/api/Dockerfile
+          target: runtime
+          platforms: linux/amd64
+          load: true
+          tags: local/${{ env.ECR_API_REPO }}:${{ github.sha }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+
+      - name: Build Web image (load locally for Trivy + size check)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          target: runner
+          platforms: linux/amd64
+          load: true
+          build-args: |
+            NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL }}
+            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
+            NEXT_PUBLIC_APK_URL=${{ vars.NEXT_PUBLIC_APK_URL }}
+            NEXT_PUBLIC_APK_VERSION=${{ vars.NEXT_PUBLIC_APK_VERSION }}
+            NEXT_PUBLIC_APK_SHA256=${{ vars.NEXT_PUBLIC_APK_SHA256 }}
+            NEXT_PUBLIC_APK_SIZE_MB=${{ vars.NEXT_PUBLIC_APK_SIZE_MB }}
+          tags: local/${{ env.ECR_WEB_REPO }}:${{ github.sha }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+      - name: Trivy scan API image (fail on CRITICAL fixable)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: local/${{ env.ECR_API_REPO }}:${{ github.sha }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Trivy scan Web image (fail on CRITICAL fixable)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: local/${{ env.ECR_WEB_REPO }}:${{ github.sha }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Record image sizes in Job Summary
+        run: |
+          {
+            echo "### Built Container Image Sizes (\`${{ github.sha }}\`)"
+            echo "| Image | Size |"
+            echo "|---|---|"
+            echo "| \`float-api\` | $(docker image inspect "local/${{ env.ECR_API_REPO }}:${{ github.sha }}" --format '{{.Size}}' | numfmt --to=iec) |"
+            echo "| \`float-web\` | $(docker image inspect "local/${{ env.ECR_WEB_REPO }}:${{ github.sha }}" --format '{{.Size}}' | numfmt --to=iec) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  push_ecr:
+    name: Push Images to Amazon ECR (OIDC)
+    needs: build_and_scan
+    if: ${{ github.event_name == 'push' && vars.AWS_ROLE_ARN != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC -> AWS STS (no stored AWS keys)
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Configure AWS credentials via OIDC
+        if: ${{ vars.AWS_ROLE_ARN != '' }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        if: ${{ vars.AWS_ROLE_ARN != '' }}
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push API image to ECR
+        if: ${{ vars.AWS_ROLE_ARN != '' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/api
+          file: apps/api/Dockerfile
+          target: runtime
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_API_REPO }}:${{ github.sha }}
+          cache-from: type=gha,scope=api
+
+      - name: Build and push Web image to ECR
+        if: ${{ vars.AWS_ROLE_ARN != '' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          target: runner
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL }}
+            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
+            NEXT_PUBLIC_APK_URL=${{ vars.NEXT_PUBLIC_APK_URL }}
+            NEXT_PUBLIC_APK_VERSION=${{ vars.NEXT_PUBLIC_APK_VERSION }}
+            NEXT_PUBLIC_APK_SHA256=${{ vars.NEXT_PUBLIC_APK_SHA256 }}
+            NEXT_PUBLIC_APK_SIZE_MB=${{ vars.NEXT_PUBLIC_APK_SIZE_MB }}
+          tags: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_WEB_REPO }}:${{ github.sha }}
+          cache-from: type=gha,scope=web
