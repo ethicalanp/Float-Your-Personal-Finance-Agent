@@ -29,32 +29,41 @@
 5. **Elastic IP & Security Group**: Allocate an Elastic IP in `ap-south-1` and associate it with the instance. Security Group inbound rules: **`80/tcp` and `443/tcp` from `0.0.0.0/0`**, and **`22/tcp` restricted to your own IP `/32` only** (or omit `22/tcp` when using AWS SSM).
 6. **Domain & DNS**: Create DNS `A` records pointing both `app.<your-domain>` and `api.<your-domain>` to the Elastic IP.
 
-## 4. Bootstrap, Preflight, First Deploy, Restore Drill & Rollback
+## 4. Ship, Bootstrap, Preflight, First Deploy & Smoke Test
+- **Default delivery (no GitHub repo/keys on server)**: Run `scripts/server/ship.sh` (or `ship.cmd`) on your laptop to create `dist/float-deploy-<sha>.tar.gz` (containing only `deploy/` and `scripts/server/`), copy via `scp`, and unpack with `unpack.sh` into `/opt/float/releases/<sha>` (symlinked at `/opt/float/current`).
+- **Alternative (read-only deploy key)**: Add an SSH deploy key with read-only access to the repo and clone into `/opt/float/repo` (keep `/opt/float/.env` outside the clone).
+- **Secrets trade-off**: Beta defaults to `/opt/float/.env` (`chmod 600`, created by `make-env.sh` with `umask 077`). For centralized rotation later, use `scripts/server/load-env-ssm.sh` + `infra-policies/ec2-ssm-params-optional-policy.json` (`/float/prod/*`), noting SSM adds AWS API dependency at deploy time.
+
 ```bash
-# 7. Bootstrap host (Ubuntu 24.04 LTS x86_64: Docker apt repo, 2 GB swap, unattended-upgrades, sshd hardening, UFW)
-sudo mkdir -p /opt/float
-git clone <your-repo-url> /opt/float/repo
-cd /opt/float/repo
-sudo bash scripts/server/bootstrap.sh
+# 7. Laptop: package deploy/ + scripts/server/ (expected: "Built: dist/float-deploy-<sha>.tar.gz")
+bash scripts/server/ship.sh
 
-# Create root-owned /opt/float/.env from deploy/.env.production.example (chmod 600)
-sudo cp deploy/.env.production.example /opt/float/.env
-sudo chmod 600 /opt/float/.env
-sudo nano /opt/float/.env   # Fill domains, DB password, JWT secret, ECR_REGISTRY, Google client ID, S3 bucket
+# 8. Server: verify SHA-256 and unpack into /opt/float/current (expected: "Activated release: /opt/float/current -> ...")
+sudo bash /tmp/scripts/server/unpack.sh /tmp/float-deploy-<sha>.tar.gz
 
-# 8. Preflight host & env check (RAM, disk, swap, Docker, ports 80/443, IMDSv2 role, required .env keys)
-sudo bash scripts/server/preflight.sh
+# 9. Server: bootstrap Ubuntu 24.04 LTS (expected: "Bootstrap complete...")
+sudo bash /opt/float/current/scripts/server/bootstrap.sh
 
-# 9. First deploy (logs in to ECR via instance role, pulls SHA-tagged images, runs migrations, verifies /ready)
-ECR_REGISTRY=<acct>.dkr.ecr.ap-south-1.amazonaws.com bash scripts/server/deploy.sh <git-sha>
+# 10. Server: generate /opt/float/.env interactively (expected: "Created /opt/float/.env (mode 600).")
+sudo bash /opt/float/current/scripts/server/make-env.sh
 
-# Smoke test
-curl -fsS "https://api.<your-domain>/ready"
-curl -fsS "https://api.<your-domain>/meta/client-config"
+# 11. Server: prelaunch check (expected: "[PASS] Prelaunch checks passed.")
+sudo python3 /opt/float/current/scripts/server/prelaunch_check.py --env-file /opt/float/.env
 
-# 10. Restore drill (see Section 5 below)
-# 11. Rollback to previous SHA if needed:
-ECR_REGISTRY=<acct>.dkr.ecr.ap-south-1.amazonaws.com bash scripts/server/deploy.sh --rollback
+# 12. Server: pull ECR images & start stack (expected: "Deploy complete: <git-sha>")
+REPO_DIR=/opt/float/current ECR_REGISTRY=<acct>.dkr.ecr.ap-south-1.amazonaws.com bash /opt/float/current/scripts/server/deploy.sh <git-sha>
+
+# 13. Server: first-run DB extensions, migrations & superuser (expected: "Created new admin user ...")
+sudo CURRENT_DIR=/opt/float/current bash /opt/float/current/scripts/server/first_run.sh
+
+# 14. Enable systemd boot & nightly backup units (disable with: sudo systemctl disable --now float.service float-backup.timer)
+sudo cp /opt/float/current/deploy/systemd/float.service /opt/float/current/deploy/systemd/float-backup.* /etc/systemd/system/
+sudo cp /opt/float/current/deploy/systemd/journald-float.conf /etc/systemd/journald.conf.d/
+sudo cp /opt/float/current/deploy/systemd/50unattended-upgrades-float /etc/apt/apt.conf.d/51float-unattended
+sudo systemctl daemon-reload && sudo systemctl enable --now float.service float-backup.timer
+
+# 15. Laptop/Server: production smoke test (expected: "Production smoke checks passed for <DOMAIN>.")
+bash scripts/smoke_prod.sh <DOMAIN>
 ```
 - **Google OAuth Exact Origins**: In Google Cloud Console → APIs & Services → Credentials, add **exact** Authorized JavaScript Origins (`https://app.<your-domain>`, `https://api.<your-domain>`) and exact Redirect URIs (no wildcards `*`). Keep the Android OAuth client ID unchanged.
 - **Minimum App Version Gate**: Control forced mobile upgrades via `PFA_MIN_SUPPORTED_APP_VERSION`, `PFA_LATEST_APP_VERSION`, and `PFA_APP_UPDATE_URL` in `/opt/float/.env`.
