@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -85,3 +86,23 @@ def test_caddyfile_deploy_yml_and_cloudwatch_config() -> None:
 
     cw = json.loads((REPO_ROOT / "deploy" / "cloudwatch-agent-config.json").read_text(encoding="utf-8"))
     assert cw["metrics"]["namespace"] == "Float/EC2"
+
+
+def test_docs_ci_pins_non_official_actions_by_full_sha() -> None:
+    official_owners = ("actions/", "docker/", "aws-actions/", "github/")
+    sha_ref_re = re.compile(r"^[0-9a-f]{40}$")
+
+    for wf_path in sorted((REPO_ROOT / "docs" / "ci").glob("*.yml")):
+        data = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
+        jobs = data.get("jobs", {}) if isinstance(data, dict) else {}
+        for job in jobs.values():
+            for step in job.get("steps", []):
+                uses = step.get("uses")
+                if not uses or "@" not in uses:
+                    continue
+                action, ref = uses.split("@", 1)
+                if action.startswith(official_owners):
+                    continue
+                assert sha_ref_re.match(ref), (
+                    f"{wf_path.name}: third-party action {uses} must pin a full 40-char commit SHA"
+                )
