@@ -17,7 +17,7 @@ SHA_PATH="${TAR_PATH}.sha256"
 
 tar -czf "${TAR_PATH}" \
   --exclude='.env' \
-  --exclude='.env.*' \
+  --exclude='.env.local' \
   --exclude='*.pem' \
   --exclude='*.key' \
   deploy \
