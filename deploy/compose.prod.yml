@@ -51,6 +51,9 @@ services:
     restart: unless-stopped
     env_file:
       - ${FLOAT_ENV_FILE:-/opt/float/.env}
+    environment:
+      PFA_API_URL: ${PFA_API_URL:-http://api:8000}
+      API_BASE_URL: ${API_BASE_URL:-http://api:8000}
     depends_on:
       api:
         condition: service_healthy
