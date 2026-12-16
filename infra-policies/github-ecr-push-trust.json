@@ -12,8 +12,8 @@
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
           "token.actions.githubusercontent.com:sub": [
-            "repo:ethicalanp/Float-Your-Personal-Finance-Agent:ref:refs/heads/main",
-            "repo:ethicalanp/Float-Your-Personal-Finance-Agent:ref:refs/heads/develop"
+            "repo:ethicalanp@133597398/Float-Your-Personal-Finance-Agent@1452267182:ref:refs/heads/main",
+            "repo:ethicalanp@133597398/Float-Your-Personal-Finance-Agent@1452267182:ref:refs/heads/develop"
           ]
         }
       }
