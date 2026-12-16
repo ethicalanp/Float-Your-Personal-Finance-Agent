@@ -98,3 +98,9 @@ db_design2.dbml
 *.aab
 *.keystore
 *.jks
+*.pem
+*.tfstate
+*.tfstate.*
+.aws/
+docs/testing/screenshots/
+home_light.png

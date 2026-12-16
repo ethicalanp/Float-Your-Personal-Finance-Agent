@@ -31,3 +31,6 @@ dist/
 *.aab
 *.keystore
 *.jks
+*.tfstate
+*.tfstate.*
+.aws/
