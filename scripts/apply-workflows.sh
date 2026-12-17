@@ -13,6 +13,7 @@ fi
 
 COPIES=(
   "docs/ci/build-images.yml:.github/workflows/build-images.yml"
+  "docs/ci/deploy.yml:.github/workflows/deploy.yml"
   "docs/ci/ci.yml:.github/workflows/ci.yml"
   "docs/ci/web.yml:.github/workflows/web.yml"
   "docs/ci/mobile.yml:.github/workflows/mobile.yml"

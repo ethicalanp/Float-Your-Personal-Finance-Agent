@@ -1,0 +1,47 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowReleaseBundleUploadOnly",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::RELEASE_BUCKET_NAME/releases/*"
+    },
+    {
+      "Sid": "AllowSsmSendCommandToSingleProdInstance",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:SendCommand"
+      ],
+      "Resource": [
+        "arn:aws:ec2:AWS_REGION:ACCOUNT_ID:instance/EC2_INSTANCE_ID",
+        "arn:aws:ssm:AWS_REGION::document/AWS-RunShellScript"
+      ]
+    },
+    {
+      "Sid": "AllowSsmGetCommandInvocationRequiredStar",
+      "Effect": "Allow",
+      "Action": "ssm:GetCommandInvocation",
+      "Resource": "*"
+    },
+    {
+      "Sid": "AllowSsmListCommandInvocationsRequiredStar",
+      "Effect": "Allow",
+      "Action": "ssm:ListCommandInvocations",
+      "Resource": "*"
+    },
+    {
+      "Sid": "AllowEcrDescribeFloatImagesOnly",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:DescribeImages"
+      ],
+      "Resource": [
+        "arn:aws:ecr:AWS_REGION:ACCOUNT_ID:repository/float-api",
+        "arn:aws:ecr:AWS_REGION:ACCOUNT_ID:repository/float-web"
+      ]
+    }
+  ]
+}

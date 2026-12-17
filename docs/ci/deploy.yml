@@ -1,118 +1,229 @@
-# Proposal only — copy to .github/workflows/deploy.yml when ready to enable.
-# Deploys via AWS Systems Manager (SSM) Run Command (no open SSH, OIDC auth).
-# IAM role AWS_DEPLOY_ROLE_ARN must restrict ssm:SendCommand to AWS-RunShellScript
-# and the single EC2 instance ARN (arn:aws:ec2:ap-south-1:<ACCT>:instance/<ID>).
-name: Deploy to EC2 via AWS SSM
+name: Deploy Production (AWS SSM)
 
 on:
   workflow_run:
-    workflows: ["Build & Push Container Images (ECR via OIDC)"]
+    workflows: ["Build & Push Images"]
     types: [completed]
-    branches: [develop, main]
+    branches: [main]
   workflow_dispatch:
     inputs:
-      image_tag:
-        description: "Git SHA image tag to deploy"
-        required: true
-      target_env:
-        description: "Target environment (staging or production)"
-        required: true
-        default: "staging"
-        type: choice
-        options: [staging, production]
+      sha:
+        description: "40-char git SHA to deploy or roll back to (defaults to main HEAD)"
+        required: false
+        default: ""
+        type: string
 
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: deploy-production
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  deploy_staging:
-    name: Deploy Staging (develop)
-    if: >-
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'develop')
-      || (github.event_name == 'workflow_dispatch' && inputs.target_env == 'staging')
+  deploy:
+    name: Deploy to float-prod (SSM)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: staging
+    environment: production
+    timeout-minutes: 25
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     permissions:
       contents: read
       id-token: write
-    steps:
-      - name: Check AWS deploy variables
-        id: cfg
-        run: |
-          if [ -n "${{ vars.AWS_DEPLOY_ROLE_ARN }}" ] && [ -n "${{ vars.EC2_INSTANCE_ID }}" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping SSM deploy: AWS_DEPLOY_ROLE_ARN or EC2_INSTANCE_ID not set."
-          fi
 
-      - name: Configure AWS credentials via OIDC
-        if: steps.cfg.outputs.enabled == 'true'
-        uses: aws-actions/configure-aws-credentials@v4
+    steps:
+      - name: Resolve target SHA
+        id: target
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            SHA="${{ inputs.sha }}"
+            if [ -z "${SHA}" ]; then
+              SHA="${{ github.sha }}"
+            fi
+          else
+            SHA="${{ github.event.workflow_run.head_sha }}"
+          fi
+          if ! [[ "${SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "ERROR: Target SHA must be a 40-character lowercase hex commit SHA (got: ${SHA})" >&2
+            exit 1
+          fi
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "Target SHA: ${SHA}"
+
+      - name: Checkout target SHA
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@ff717079ee2060e4bcee96c4779b553acc87447c # v4
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ap-south-1
+          aws-region: ${{ vars.AWS_REGION }}
 
-      - name: Deploy & verify /ready via SSM (auto-rollback on failure)
-        if: steps.cfg.outputs.enabled == 'true'
+      - name: Verify ECR images exist for target SHA
+        shell: bash
         env:
-          IMAGE_TAG: ${{ inputs.image_tag || github.event.workflow_run.head_sha }}
-          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-          API_DOMAIN: ${{ vars.FLOAT_API_DOMAIN }}
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
-          CMD_ID=$(aws ssm send-command \
-            --instance-ids "$INSTANCE_ID" \
-            --document-name "AWS-RunShellScript" \
-            --parameters "commands=[\"cd /opt/float/repo && git pull --ff-only && bash scripts/server/deploy.sh ${IMAGE_TAG}\"]" \
-            --query "Command.CommandId" --output text)
-          aws ssm wait command-executed --command-id "$CMD_ID" --instance-id "$INSTANCE_ID"
-          curl -fsS "https://${API_DOMAIN}/ready"
+          set -euo pipefail
+          for repo in float-api float-web; do
+            echo "Checking ECR image ${repo}:${TARGET_SHA}..."
+            aws ecr describe-images \
+              --region "${AWS_REGION}" \
+              --repository-name "${repo}" \
+              --image-ids "imageTag=${TARGET_SHA}" \
+              --query 'imageDetails[0].imageDigest' \
+              --output text
+          done
 
-  deploy_production:
-    name: Deploy Production (manual approval required)
-    if: >-
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
-      || (github.event_name == 'workflow_dispatch' && inputs.target_env == 'production')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: production # Configure Required Reviewers in GitHub Environment settings
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Check AWS deploy variables
-        id: cfg
+      - name: Package and upload release bundle to S3
+        shell: bash
+        env:
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
+          RELEASE_BUCKET: ${{ vars.RELEASE_BUCKET }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
-          if [ -n "${{ vars.AWS_DEPLOY_ROLE_ARN }}" ] && [ -n "${{ vars.EC2_INSTANCE_ID }}" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping SSM deploy: AWS_DEPLOY_ROLE_ARN or EC2_INSTANCE_ID not set."
+          set -euo pipefail
+          BUNDLE="release-${TARGET_SHA}.tar.gz"
+          tar --exclude='deploy/.env' --exclude='deploy/.env.local' -czf "${BUNDLE}" deploy scripts/server
+          sha256sum "${BUNDLE}" > "${BUNDLE}.sha256"
+          aws s3 cp "${BUNDLE}" "s3://${RELEASE_BUCKET}/releases/${TARGET_SHA}/${BUNDLE}" \
+            --region "${AWS_REGION}" --sse AES256 --only-show-errors
+          aws s3 cp "${BUNDLE}.sha256" "s3://${RELEASE_BUCKET}/releases/${TARGET_SHA}/${BUNDLE}.sha256" \
+            --region "${AWS_REGION}" --sse AES256 --only-show-errors
+          echo "Uploaded ${BUNDLE} to s3://${RELEASE_BUCKET}/releases/${TARGET_SHA}/"
+
+      - name: Deploy via AWS SSM
+        id: ssm_deploy
+        shell: bash
+        env:
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+          RELEASE_BUCKET: ${{ vars.RELEASE_BUCKET }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          set -euo pipefail
+          PARAMS_JSON="$(python3 -c '
+          import json, os
+          sha = os.environ["TARGET_SHA"]
+          bucket = os.environ["RELEASE_BUCKET"]
+          registry = os.environ["ECR_REGISTRY"]
+          region = os.environ["AWS_REGION"]
+          bundle = f"release-{sha}.tar.gz"
+          cmds = [
+              "set -euo pipefail",
+              f"aws s3 cp s3://{bucket}/releases/{sha}/{bundle} /tmp/{bundle} --region {region} --only-show-errors",
+              f"aws s3 cp s3://{bucket}/releases/{sha}/{bundle}.sha256 /tmp/{bundle}.sha256 --region {region} --only-show-errors",
+              f"(cd /tmp && sha256sum -c {bundle}.sha256)",
+              f"tar -xzf /tmp/{bundle} -C /tmp scripts/server/unpack.sh",
+              f"bash /tmp/scripts/server/unpack.sh /tmp/{bundle}",
+              f"REPO_DIR=/opt/float/current ECR_REGISTRY={registry} AWS_REGION={region} bash /opt/float/current/scripts/server/deploy.sh {sha}",
+              f"rm -f /tmp/{bundle} /tmp/{bundle}.sha256",
+          ]
+          print(json.dumps({"commands": cmds}))
+          ')"
+
+          CMD_ID="$(aws ssm send-command \
+            --region "${AWS_REGION}" \
+            --document-name "AWS-RunShellScript" \
+            --instance-ids "${EC2_INSTANCE_ID}" \
+            --timeout-seconds 900 \
+            --parameters "${PARAMS_JSON}" \
+            --query 'Command.CommandId' \
+            --output text)"
+          echo "command_id=${CMD_ID}" >> "$GITHUB_OUTPUT"
+          echo "Sent SSM command: ${CMD_ID}"
+
+          STATUS="Pending"
+          for _ in $(seq 1 90); do
+            sleep 10
+            STATUS="$(aws ssm get-command-invocation \
+              --region "${AWS_REGION}" \
+              --command-id "${CMD_ID}" \
+              --instance-id "${EC2_INSTANCE_ID}" \
+              --query 'Status' \
+              --output text 2>/dev/null || echo "Pending")"
+            echo "SSM status: ${STATUS}"
+            case "${STATUS}" in
+              Success|Failed|TimedOut|Cancelled|Cancelling) break ;;
+            esac
+          done
+
+          echo "=== SSM STDOUT ==="
+          aws ssm get-command-invocation \
+            --region "${AWS_REGION}" \
+            --command-id "${CMD_ID}" \
+            --instance-id "${EC2_INSTANCE_ID}" \
+            --query 'StandardOutputContent' \
+            --output text || true
+
+          echo "=== SSM STDERR ==="
+          aws ssm get-command-invocation \
+            --region "${AWS_REGION}" \
+            --command-id "${CMD_ID}" \
+            --instance-id "${EC2_INSTANCE_ID}" \
+            --query 'StandardErrorContent' \
+            --output text >&2 || true
+
+          if [ "${STATUS}" != "Success" ]; then
+            echo "ERROR: SSM deploy command finished with status=${STATUS}" >&2
+            exit 1
           fi
 
-      - name: Configure AWS credentials via OIDC
-        if: steps.cfg.outputs.enabled == 'true'
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ap-south-1
-
-      - name: Deploy & verify /ready via SSM (auto-rollback on failure)
-        if: steps.cfg.outputs.enabled == 'true'
-        env:
-          IMAGE_TAG: ${{ inputs.image_tag || github.event.workflow_run.head_sha }}
-          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-          API_DOMAIN: ${{ vars.FLOAT_API_DOMAIN }}
+      - name: External HTTPS smoke check
+        id: smoke
+        shell: bash
         run: |
-          CMD_ID=$(aws ssm send-command \
-            --instance-ids "$INSTANCE_ID" \
+          set -euo pipefail
+          curl -fsS --max-time 15 https://api.floatfinance.website/ready
+          echo ""
+          curl -fsSI --max-time 15 https://app.floatfinance.website | head -n 5
+
+      - name: Rollback via AWS SSM on post-deploy failure
+        if: failure() && steps.ssm_deploy.outputs.command_id != ''
+        shell: bash
+        env:
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          set -euo pipefail
+          PARAMS_JSON="$(python3 -c '
+          import json, os
+          registry = os.environ["ECR_REGISTRY"]
+          region = os.environ["AWS_REGION"]
+          cmds = [
+              "set -euo pipefail",
+              f"REPO_DIR=/opt/float/current ECR_REGISTRY={registry} AWS_REGION={region} bash /opt/float/current/scripts/server/deploy.sh --rollback",
+          ]
+          print(json.dumps({"commands": cmds}))
+          ')"
+          CMD_ID="$(aws ssm send-command \
+            --region "${AWS_REGION}" \
             --document-name "AWS-RunShellScript" \
-            --parameters "commands=[\"cd /opt/float/repo && git pull --ff-only && bash scripts/server/deploy.sh ${IMAGE_TAG}\"]" \
-            --query "Command.CommandId" --output text)
-          aws ssm wait command-executed --command-id "$CMD_ID" --instance-id "$INSTANCE_ID"
-          curl -fsS "https://${API_DOMAIN}/ready"
+            --instance-ids "${EC2_INSTANCE_ID}" \
+            --timeout-seconds 600 \
+            --parameters "${PARAMS_JSON}" \
+            --query 'Command.CommandId' \
+            --output text)"
+          echo "Triggered rollback SSM command: ${CMD_ID}"
+          for _ in $(seq 1 60); do
+            sleep 10
+            STATUS="$(aws ssm get-command-invocation \
+              --region "${AWS_REGION}" \
+              --command-id "${CMD_ID}" \
+              --instance-id "${EC2_INSTANCE_ID}" \
+              --query 'Status' \
+              --output text 2>/dev/null || echo "Pending")"
+            case "${STATUS}" in
+              Success|Failed|TimedOut|Cancelled|Cancelling) break ;;
+            esac
+          done
+          echo "Rollback SSM status: ${STATUS:-unknown}"
