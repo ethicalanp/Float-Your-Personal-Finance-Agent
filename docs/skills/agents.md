@@ -1,0 +1,31 @@
+# Orchestration and tools skill
+- Router: rules first, small classifier next, LLM fallback only when unsure. Fraud wording always routes to protect. `unclear` asks ONE clarifying question.
+- Orchestrator: explicit state machine (consent, mask, route, plan, tools/retrieve, validate, compose, validate, respond or fallback). No LangGraph unless evaluation shows it helps.
+- Limits: max 4 tool calls, max 4 steps, max 500 rows, 10.0s time budget. Exceeding a limit degrades gracefully.
+- Tools: Pydantic input/output, per-call timeout, read-only DB transaction, ownership check. No user_id in LLM-visible schemas. All money math in Decimal.
+- Every tool result carries facts[] {id, label, value, unit, period}. Numeric grounding: every number in an answer matches a fact or a registered derivation, else repair once, then templated fallback.
+- Borrow: indicative readiness only. If unavailable, say so. No write actions.
+- Agent planner (`app/ai/agent/planner.py`): the LLM proposes a plan strictly as structured JSON naming tools from the allowed 10-tool catalogue, validated against Pydantic schemas. Max 4 steps, max 4 tool calls, and time budget enforced. An invalid plan or LLM outage falls back to the deterministic router path.
+- Draft confirmation:
+  - `draft_complaint` creates drafts with status `pending_confirmation` (masked, user-scoped, 24h expiry).
+  - Lifecycle endpoints: `POST /api/v1/assistant/drafts/{id}/confirm` and `POST /api/v1/assistant/drafts/{id}/discard`.
+  - Only confirmed drafts can be exported via `GET /api/v1/assistant/drafts/{id}/export` (copyable text/plain). Nothing is ever sent out.
+- Conversation storage:
+  - User and assistant messages stored in `Message.content_masked`. Only masked text is ever persisted; raw PAN, Aadhaar, phone numbers, or account details are never saved.
+- Traces:
+  - Every agent run writes an `AgentTrace` record (run_id, trace_id, steps, tool names, argument summaries, status, duration, validation outcomes).
+  - No raw text or exact financial amounts in traces.
+  - User can retrieve their own trace metadata via `GET /api/v1/assistant/traces/{id}` with strict user isolation.
+- Scenario evaluations:
+  - 30 scenarios across English, Malayalam, and Manglish in `evals/datasets/agent_scenarios_v1.jsonl` ("generated, not human-reviewed").
+  - Runner: `python -m app.ai.evals.run --suite agent` tracking n, Wilson 95% CI pass rate, steps/run, fallback rate, and p50/p95 latency. Zero tolerance for security violations.
+
+- Typed `actions` contract (`AssistantChatResponse.actions`):
+  - Every assistant response includes `actions: list[OpenScreenAction | DraftCardAction]`. Unknown `type` values MUST be safely ignored by web and mobile clients.
+  - `open_screen`: `{ "type": "open_screen", "route_key": "plan" | "protect" | "borrow" | "profile" | "goals" | "recurring" | "budget", "label": string }`. Each client maps `route_key` to its own native/web route.
+  - `draft_card`: `{ "type": "draft_card", "draft_kind": "goal" | "recurring" | "budget", "title": string, "summary": string, "payload": object }`. Drafts are **never** written to the DB from chat; the card's Confirm button calls the normal authenticated REST endpoint (`POST /api/v1/plan/goals`, `POST /api/v1/recurring/commitments`, or `PUT /api/v1/plan/budget`).
+  - All action strings are sanitized (HTML tags and control characters stripped) and `payload` keys are allowlisted per `draft_kind`.
+- SSE streaming (`POST /api/v1/assistant/chat/stream`, behind `PFA_ENABLE_CHAT_STREAMING`):
+  - Emits `event: delta\ndata: {"delta": "..."}\n\n` chunks followed by `event: done\ndata: <AssistantChatResponse JSON>\n\n` (which includes `actions`).
+  - Keep `POST /api/v1/assistant/chat` as the non-streaming fallback (and when streaming returns `501 STREAMING_DISABLED`).
+  - Mobile (React Native / Expo): standard RN `fetch` does not expose `ReadableStream` consistently across platforms, so mobile streaming requires `expo/fetch` or an SSE client library, falling back to `POST /api/v1/assistant/chat`.

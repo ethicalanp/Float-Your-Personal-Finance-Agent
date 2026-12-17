@@ -1,0 +1,35 @@
+chunking:
+  target_tokens: 300
+  max_tokens: 800
+  overlap_tokens: 80
+embed:
+  model: intfloat/multilingual-e5-base
+  fake_dim: 768
+  batch_size: 32
+retrieval:
+  top_k: 8
+  rrf_k: 60
+  reranker: true
+  ml_query_normalize: true
+  abstention_threshold: 0.42
+  abstention_thresholds:
+    en: 0.12
+    ml: 0.04
+    manglish: 0.04
+  eval_split: dev
+scam_eval:
+  min_precision: 0.9
+  min_recall: 0.85
+tool_selection_eval:
+  min_accuracy: 0.85
+borrow_train:
+  n_samples: 400
+  seed: 42
+  shadow_only: true
+  max_fairness_gap: 0.1
+ci_regression:
+  min_recall_at_k: 0.88
+  min_mrr: 0.5264
+  min_scam_precision: 0.98
+  min_tool_accuracy: 0.98
+  max_drop_tolerance: 0.02

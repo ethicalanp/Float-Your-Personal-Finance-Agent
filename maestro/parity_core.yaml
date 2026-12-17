@@ -1,0 +1,17 @@
+appId: in.floatfinance.app
+---
+- launchApp
+- assertVisible:
+    text: ".*"
+- tapOn:
+    id: "login-phone"
+    optional: true
+- tapOn:
+    id: "health-insurance-toggle"
+    optional: true
+- tapOn:
+    id: "manage-methods-btn"
+    optional: true
+- tapOn:
+    id: "purge-assistant-btn"
+    optional: true

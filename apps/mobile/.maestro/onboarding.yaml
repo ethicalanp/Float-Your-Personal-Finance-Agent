@@ -1,0 +1,11 @@
+appId: in.floatfinance.app
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Plan with clarity"
+- tapOn: "Next"
+- tapOn: "Next"
+- tapOn: "Next"
+- assertVisible: "Permissions, on your terms"
+- tapOn: "Continue"
+- assertVisible: "Sign in to Float"

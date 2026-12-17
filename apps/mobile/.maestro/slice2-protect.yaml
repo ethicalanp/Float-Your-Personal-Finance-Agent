@@ -1,0 +1,16 @@
+appId: in.floatfinance.app
+name: "Slice 2 - Protect Scam Check, 1930 Recovery & Verified Contacts"
+---
+- launchApp
+- tapOn: "Protect"
+- assertVisible: "Check Message, UPI ID, or Link"
+- tapOn:
+    id: "scam-check-input"
+- inputText: "Urgent KYC blocked click http://bit.ly/fake-sbi"
+- tapOn:
+    id: "scam-check-btn"
+- assertVisible:
+    id: "scam-check-result"
+- tapOn: "Verified Contacts"
+- assertVisible:
+    id: "contacts-search-input"

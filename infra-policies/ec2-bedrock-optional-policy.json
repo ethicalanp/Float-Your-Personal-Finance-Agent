@@ -1,0 +1,14 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowOptionalBedrockInvokeChosenInferenceProfileOnly",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream"
+      ],
+      "Resource": "arn:aws:bedrock:ap-south-1:ACCOUNT_ID:inference-profile/REPLACE_WITH_INFERENCE_PROFILE_ID"
+    }
+  ]
+}

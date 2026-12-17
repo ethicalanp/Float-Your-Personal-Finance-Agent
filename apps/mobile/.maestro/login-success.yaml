@@ -1,0 +1,13 @@
+appId: in.floatfinance.app
+---
+- launchApp
+- tapOn:
+    id: "login-email"
+- inputText: "${MAESTRO_TEST_EMAIL}"
+- tapOn:
+    id: "login-password"
+- inputText: "${MAESTRO_TEST_PASSWORD}"
+- tapOn:
+    id: "login-submit"
+- assertVisible:
+    id: "waterline-hero"

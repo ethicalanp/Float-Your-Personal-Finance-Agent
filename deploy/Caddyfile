@@ -1,0 +1,63 @@
+{
+	email {$ACME_EMAIL}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+(access_log) {
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 10mb
+			roll_keep 5
+			roll_keep_for 168h
+		}
+	}
+}
+
+{$FLOAT_DOMAIN}, www.{$FLOAT_DOMAIN} {
+	import security_headers
+	redir https://{$FLOAT_WEB_DOMAIN}{uri} 301
+}
+
+{$FLOAT_WEB_DOMAIN} {
+	import security_headers
+	import access_log
+	encode gzip zstd
+	request_body {
+		max_size 15MB
+	}
+
+	# Direct Android APK distribution (beta); directory listing disabled
+	handle_path /download/* {
+		root * /srv/downloads
+		@apk path *.apk
+		header @apk Content-Type "application/vnd.android.package-archive"
+		header @apk Content-Disposition "attachment"
+		file_server
+	}
+
+	reverse_proxy web:3000
+}
+
+{$FLOAT_API_DOMAIN} {
+	import security_headers
+	import access_log
+	encode gzip zstd
+	request_body {
+		max_size 15MB
+	}
+
+	handle /ready {
+		reverse_proxy api:8000
+	}
+
+	reverse_proxy api:8000
+}

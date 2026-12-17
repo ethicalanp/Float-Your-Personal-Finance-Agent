@@ -1,0 +1,20 @@
+appId: in.floatfinance.app
+---
+- launchApp
+- assertVisible: "+ Add cash"
+- tapOn: "+ Add cash"
+- assertVisible: "Add Cash / Transaction"
+- tapOn: "1"
+- tapOn: "5"
+- tapOn: "0"
+- tapOn:
+    id: "cash-note-input"
+- inputText: "Fresh veggies"
+- tapOn: "Save"
+- assertVisible: "Recent Activity"
+- assertVisible: "Fresh veggies"
+- tapOn: "Re-categorize"
+- assertVisible: "Re-categorize Transaction"
+- tapOn: "Apply"
+- tapOn: "Plan"
+- assertVisible: "Upload Statement (PDF / CSV)"

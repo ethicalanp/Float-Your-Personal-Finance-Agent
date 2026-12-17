@@ -1,0 +1,99 @@
+# Maestro smoke flow across all Float Mobile tabs.
+# Usage (clean emulator with seeded user from scripts/seed_demo.py):
+#   maestro test -e MAESTRO_TEST_EMAIL=<email> -e MAESTRO_TEST_PASSWORD=<password> maestro/smoke_all_tabs.yaml
+appId: in.floatfinance.app
+---
+- launchApp:
+    clearState: true
+- openLink: "exp+float-personal-finance://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- extendedWaitUntil:
+    visible: ".*:8081|Continue|Skip|Sign in"
+    timeout: 15000
+- tapOn:
+    text: ".*:8081"
+    optional: true
+
+# 1. Wait for app bundle to load, dismiss Expo Dev Menu & onboarding if present
+- extendedWaitUntil:
+    visible: "Continue|Skip|Sign in"
+    timeout: 60000
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    point: "50%,15%"
+    optional: true
+- extendedWaitUntil:
+    visible: "Skip|Sign in"
+    timeout: 20000
+- tapOn:
+    id: "onboarding-skip"
+    optional: true
+- extendedWaitUntil:
+    visible: "Sign in"
+    timeout: 15000
+- tapOn:
+    id: "login-email"
+- inputText: "${MAESTRO_TEST_EMAIL}"
+- tapOn:
+    id: "login-password"
+- inputText: "${MAESTRO_TEST_PASSWORD}"
+- hideKeyboard
+- tapOn:
+    id: "login-submit"
+
+# Dismiss post-login SMS scan prompt if shown on first login
+- extendedWaitUntil:
+    visible: "Your Financial Waterline|New from SMS"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "New from SMS"
+    commands:
+      - pressKey: back
+
+# 2. Home tab
+- extendedWaitUntil:
+    visible: "Your Financial Waterline"
+    timeout: 15000
+- assertVisible: "Float Path"
+
+# 3. Plan tab
+- tapOn:
+    text: "Plan"
+- extendedWaitUntil:
+    visible: "Plan Hub"
+    timeout: 10000
+- assertVisible: "Planning tools"
+
+# 4. Float.ai tab
+- tapOn:
+    text: "Float.ai"
+- extendedWaitUntil:
+    visible: "Suggested prompts"
+    timeout: 10000
+- assertVisible: "Ask about spending, bills, or 1930 rules..."
+
+# 5. Protect tab
+- tapOn:
+    text: "Protect"
+- extendedWaitUntil:
+    visible: "Emergency Helpline: 1930"
+    timeout: 10000
+- assertVisible: "Check Message, UPI ID, or Link"
+
+# 6. Borrow tab
+- tapOn:
+    text: "Borrow"
+- extendedWaitUntil:
+    visible: "Borrow Readiness"
+    timeout: 10000
+- assertVisible: "Borrowing tools"
+
+# 7. Profile & Settings
+- tapOn:
+    text: "FL|MS"
+- extendedWaitUntil:
+    visible: "Subscription & Usage"
+    timeout: 10000
+- assertVisible: "Done"

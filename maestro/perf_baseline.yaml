@@ -1,0 +1,34 @@
+appId: in.floatfinance.app
+---
+- launchApp
+- tapOn:
+    id: "login-email"
+    optional: true
+- inputText: ${PERF_TEST_EMAIL}
+- tapOn:
+    id: "login-password"
+    optional: true
+- inputText: ${PERF_TEST_PASSWORD}
+- tapOn:
+    id: "login-submit"
+    optional: true
+- assertVisible:
+    id: "home-greeting"
+    optional: true
+- swipe:
+    direction: UP
+- swipe:
+    direction: UP
+- swipe:
+    direction: UP
+- swipe:
+    direction: UP
+- swipe:
+    direction: UP
+- tapOn:
+    id: "tab-plan"
+    optional: true
+- tapOn:
+    id: "tab-protect"
+    optional: true
+

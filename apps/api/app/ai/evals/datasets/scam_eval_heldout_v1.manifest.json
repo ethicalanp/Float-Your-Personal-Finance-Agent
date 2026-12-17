@@ -1,0 +1,7 @@
+﻿{
+    "count":  42,
+    "frozen":  true,
+    "sha256":  "0e2efb950b814db5b55261693edc828a60d72901fe95da75746ad162ac7da35a",
+    "dataset":  "scam_eval_heldout_v1.jsonl",
+    "human_review_status":  "needs_human_review"
+}

@@ -1,0 +1,13 @@
+appId: in.floatfinance.app
+---
+- launchApp
+- openLink: "float:///home"
+- tapOn: "Plan"
+- assertVisible: "Plan Hub"
+- tapOn: "Protect"
+- assertVisible: "Protect & 1930"
+- tapOn: "Borrow"
+- assertVisible: "Borrow Readiness"
+- tapOn: "Home"
+- assertVisible:
+    id: "waterline-hero"

@@ -1,0 +1,15 @@
+appId: in.floatfinance.app
+---
+# Pre-condition: inject synthetic bank SMS on emulator via:
+# adb emu sms send AX-HDFCBK-S "Rs 1,250.00 debited from A/c XX4321 to UPI/swiggy@okicici Ref 991122"
+- launchApp
+- tapOn: "Profile"
+- assertVisible: "Auto-tracking (SMS)"
+- tapOn:
+    id: "profile-sms-scan-btn"
+- assertVisible: "New from SMS"
+- tapOn:
+    id: "sms-scan-btn"
+- assertVisible: "Found"
+- tapOn:
+    id: "sms-confirm-sync-btn"

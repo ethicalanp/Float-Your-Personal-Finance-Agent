@@ -1,0 +1,22 @@
+appId: in.floatfinance.app
+---
+- launchApp
+- assertVisible: "Automatic SMS Tracking"
+- tapOn: "Allow SMS Tracking"
+- tapOn:
+    text: "Allow"
+    optional: true
+- assertVisible: "Scan SMS"
+- runScript:
+    command: "adb emu sms send AX-HDFCBK-S 'INR 450.00 debited from A/c XX1234 at Swiggy Ref 991122'"
+- assertVisible: "SMS Auto-Sync"
+- runScript:
+    command: "adb shell pm revoke in.floatfinance.app android.permission.READ_SMS"
+- pressKey: Home
+- launchApp
+- assertVisible: "SMS permission was revoked"
+- runScript:
+    command: "adb shell pm grant in.floatfinance.app android.permission.READ_SMS"
+- pressKey: Home
+- launchApp
+- assertVisible: "SMS Auto-Sync"
