@@ -1,6 +1,6 @@
 {
   "dvc_hashes": {},
-  "git_sha": "07f2665",
+  "git_sha": "4589f10",
   "langsmith_experiment": null,
   "metrics": {
     "abstention_accuracy": 0.125,
@@ -11,5 +11,5 @@
   },
   "mlflow_run_id": null,
   "stage": "retrieval_eval",
-  "timestamp_utc": "2026-12-05T06:05:04.951561+00:00"
+  "timestamp_utc": "2026-12-15T03:45:28.496193+00:00"
 }

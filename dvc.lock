@@ -14,9 +14,9 @@ stages:
     params:
       ../../params.yaml:
         chunking:
+          target_tokens: 300
           max_tokens: 800
           overlap_tokens: 80
-          target_tokens: 300
     outs:
     - path: ../../evals/artifacts/kb_chunks.json
       hash: md5
@@ -36,9 +36,9 @@ stages:
     params:
       ../../params.yaml:
         embed:
-          batch_size: 32
-          fake_dim: 768
           model: intfloat/multilingual-e5-base
+          fake_dim: 768
+          batch_size: 32
     outs:
     - path: ../../evals/artifacts/kb_embeddings.json
       hash: md5
