@@ -64,7 +64,7 @@ def test_deploy_workflow_yaml_pins_and_vars_only() -> None:
     assert data["concurrency"]["group"] == "deploy-production"
     assert data["concurrency"]["cancel-in-progress"] is False
 
-    deploy_job = data["jobs"]["deploy"]
+    deploy_job = data["jobs"]["deploy_production"]
     assert deploy_job["environment"] == "production"
     assert deploy_job["permissions"]["id-token"] == "write"
     assert deploy_job["permissions"]["contents"] == "read"

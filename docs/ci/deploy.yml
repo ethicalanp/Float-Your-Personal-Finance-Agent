@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 jobs:
-  deploy:
+  deploy_production:
     name: Deploy to float-prod (SSM)
     runs-on: ubuntu-latest
     environment: production
