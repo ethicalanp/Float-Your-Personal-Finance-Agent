@@ -5,7 +5,7 @@ set -euo pipefail
 # Cron/systemd example (02:30 UTC daily):
 #   30 2 * * * root /opt/float/repo/scripts/server/backup.sh >> /var/log/float-backup.log 2>&1
 
-REPO_DIR="${REPO_DIR:-/opt/float/repo}"
+REPO_DIR="${REPO_DIR:-/opt/float/current}"
 ENV_FILE="${FLOAT_ENV_FILE:-/opt/float/.env}"
 COMPOSE_FILE="${REPO_DIR}/deploy/compose.prod.yml"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/float}"
@@ -35,6 +35,7 @@ if [ -n "${BACKUP_S3_BUCKET:-}" ]; then
   if command -v aws >/dev/null 2>&1; then
     aws s3 cp "${DUMP_FILE}" "s3://${BACKUP_S3_BUCKET}/postgres/float_${TIMESTAMP}.dump" \
       --region "${AWS_REGION:-ap-south-1}" \
+      --sse AES256 \
       --only-show-errors
     echo "Uploaded backup to s3://${BACKUP_S3_BUCKET}/postgres/float_${TIMESTAMP}.dump"
   else

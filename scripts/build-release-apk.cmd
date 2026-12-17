@@ -10,6 +10,7 @@ if "%FLOAT_KEYSTORE_PASSWORD%"=="" (echo ERROR: FLOAT_KEYSTORE_PASSWORD is not s
 if "%FLOAT_KEY_ALIAS%"=="" (echo ERROR: FLOAT_KEY_ALIAS is not set & exit /b 1)
 if "%FLOAT_KEY_PASSWORD%"=="" (echo ERROR: FLOAT_KEY_PASSWORD is not set & exit /b 1)
 echo "%EXPO_PUBLIC_API_URL%" | findstr /b /c:"\"https://" >nul || (echo ERROR: EXPO_PUBLIC_API_URL must start with https:// & exit /b 1)
+if "%GRADLE_USER_HOME%"=="" set "GRADLE_USER_HOME=D:\.gradle"
 
 set ROOT=%~dp0..
 pushd "%ROOT%\apps\mobile"

@@ -66,7 +66,7 @@ while IFS= read -r line || [ -n "${line}" ]; do
     POSTGRES_PASSWORD=*) printf 'POSTGRES_PASSWORD=%s\n' "${PG_PASS}" ;;
     PFA_DATABASE_URL=*) printf 'PFA_DATABASE_URL=postgresql+psycopg://float:%s@postgres:5432/float\n' "${PG_PASS}" ;;
     PFA_JWT_SECRET_KEY=*) printf 'PFA_JWT_SECRET_KEY=%s\n' "${JWT_SECRET}" ;;
-    PFA_ALLOWED_HOSTS=*) printf 'PFA_ALLOWED_HOSTS=%s\n' "${API_DOMAIN}" ;;
+    PFA_ALLOWED_HOSTS=*) printf 'PFA_ALLOWED_HOSTS=%s,api\n' "${API_DOMAIN}" ;;
     PFA_CORS_ALLOWED_ORIGINS=*) printf 'PFA_CORS_ALLOWED_ORIGINS=https://%s\n' "${WEB_DOMAIN}" ;;
     PFA_ADMIN_SESSION_SECRET_KEY=*) printf 'PFA_ADMIN_SESSION_SECRET_KEY=%s\n' "${ADMIN_SECRET}" ;;
     PFA_INTERNAL_METRICS_TOKEN=*) printf 'PFA_INTERNAL_METRICS_TOKEN=%s\n' "${METRICS_TOKEN}" ;;

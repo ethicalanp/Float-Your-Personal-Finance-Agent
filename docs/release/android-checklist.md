@@ -1,31 +1,76 @@
-# Android Beta Release & Distribution Checklist (`in.floatfinance.app`)
+# Android Closed-Beta Release Checklist
 
-Keep `<DOMAIN>` in env vars (`EXPO_PUBLIC_API_URL=https://api.<DOMAIN>`), never hardcoded.
+> Never commit `*.keystore`, `*.jks`, `*.apk`, `*.aab`, or passwords. Keep the release keystore outside the repo (e.g. `D:\keys\float-release.keystore`).
 
-## 1. Google OAuth Configuration (Google Cloud Console)
-- **Android OAuth Client**: Package name `in.floatfinance.app` + the **release keystore SHA-1** printed by `scripts/build-release-apk.{cmd,sh}` (NOT the debug SHA-1).
-- **Web OAuth Client**: Authorized JavaScript origins `https://app.<DOMAIN>` and `https://api.<DOMAIN>` (exact origins, no wildcards); store client IDs in `/opt/float/.env` (`PFA_GOOGLE_CLIENT_ID`, `PFA_GOOGLE_CLIENT_IDS`).
+## 1. Set Environment Variables & Build Signed Release APK (Windows)
 
-## 2. Build Signed Release APK
-```bash
-export EXPO_PUBLIC_API_URL="https://api.<DOMAIN>"
-# Set FLOAT_KEYSTORE_FILE, FLOAT_KEYSTORE_PASSWORD, FLOAT_KEY_ALIAS, FLOAT_KEY_PASSWORD locally
-bash scripts/build-release-apk.sh   # or scripts\build-release-apk.cmd on Windows
+```cmd
+set FLOAT_KEYSTORE_FILE=D:\keys\float-release.keystore
+set FLOAT_KEYSTORE_PASSWORD=<your-keystore-password>
+set FLOAT_KEY_ALIAS=float-release
+set FLOAT_KEY_PASSWORD=<your-key-password>
+set EXPO_PUBLIC_API_URL=https://api.floatfinance.website
+set GRADLE_USER_HOME=D:\.gradle
+
+scripts\build-release-apk.cmd
 ```
-Verify `dist/float-<version>-<versionCode>.apk` and `dist/float-latest.json` exist, and record the printed **SHA-256** and certificate **SHA-1**.
 
-## 3. Publish to Server (`/srv/downloads`)
-```bash
-bash scripts/server/publish-apk.sh dist/float-<version>-<versionCode>.apk dist/float-latest.json deploy@<ELASTIC_IP>
+This outputs:
+- `dist\float-<version>-<versionCode>.apk`
+- `dist\float-latest.json` (`version`, `versionCode`, `sha256`, `sizeBytes`, `minAppVersion`)
+- Printed **APK SHA-256** and **Signing Certificate SHA-1**.
+
+## 2. Verify APK Signature Locally
+
+```cmd
+apksigner verify --verbose --print-certs dist\float-1.0.0-1.apk
 ```
-Update `NEXT_PUBLIC_APK_URL=https://app.<DOMAIN>/download/float-<version>-<versionCode>.apk`, `NEXT_PUBLIC_APK_VERSION`, `NEXT_PUBLIC_APK_SHA256`, and `NEXT_PUBLIC_APK_SIZE_MB` on web, then redeploy.
+*(Or `keytool -printcert -jarfile dist\float-1.0.0-1.apk | findstr SHA1` if `apksigner` is not on `PATH`.)*
 
-## 4. Tester Sideloading Instructions
-1. Open `https://app.<DOMAIN>/download` and verify the SHA-256 checksum matches.
-2. Tap **Download Android APK**; when prompted, allow **Install unknown apps** for your browser.
-3. Open the downloaded `.apk` file; if Google Play Protect prompts, tap **More details -> Install anyway**.
-4. **Android 13+ SMS Permissions (`[UNVERIFIED until tested on a physical phone]`)**: If Android disables `READ_SMS`/`RECEIVE_SMS` for sideloaded apps, open **Settings -> Apps -> Float -> (top-right 3-dot menu) -> Allow restricted settings**, then grant SMS permission in-app.
+Confirm:
+- Signed with your release keystore (NOT `Android Debug`).
+- Copy the **SHA-1** fingerprint for Step 4.
 
-## 5. Rollback & Forced Update
-- **Rollback a bad APK**: Re-run `scripts/server/publish-apk.sh` with the previous `float-<prev>-<prevCode>.apk` and update `NEXT_PUBLIC_APK_*` env vars.
-- **Force minimum app version**: Raise `PFA_MIN_SUPPORTED_APP_VERSION` in `/opt/float/.env` and restart `api`; older apps receive HTTP `426 update_required` and show `UpdateRequiredScreen`.
+## 3. Upload & Publish Atomically to the Production Server
+
+From Git Bash (or via SCP + Session Manager if port 22 is blocked):
+
+```bash
+# Direct (if SSH port 22 is reachable):
+bash scripts/server/publish-apk.sh dist/float-1.0.0-1.apk dist/float-latest.json ubuntu@13.207.15.40
+
+# Or if using Session Manager + S3 staging:
+# aws s3 cp dist/float-1.0.0-1.apk s3://float-pg-backups-958452485500/tmp/ --profile float-admin
+# aws s3 cp dist/float-latest.json s3://float-pg-backups-958452485500/tmp/ --profile float-admin
+# (On server in Session Manager):
+# aws s3 cp s3://float-pg-backups-958452485500/tmp/float-1.0.0-1.apk /tmp/
+# aws s3 cp s3://float-pg-backups-958452485500/tmp/float-latest.json /tmp/
+# sudo bash /opt/float/current/scripts/server/publish-apk.sh /tmp/float-1.0.0-1.apk /tmp/float-latest.json
+```
+
+Verify public download headers and checksum:
+```bash
+curl -fsSI https://app.floatfinance.website/download/float-latest.apk
+curl -fsS https://app.floatfinance.website/download/float-latest.apk.sha256
+```
+
+Update `NEXT_PUBLIC_APK_VERSION`, `NEXT_PUBLIC_APK_SHA256`, and `NEXT_PUBLIC_APK_SIZE_MB` in the web build/deploy config so the landing page and post-login modal display the exact version and SHA-256.
+
+## 4. Register Release SHA-1 in Google Cloud Console (Android OAuth)
+
+1. Open **Google Cloud Console → APIs & Services → Credentials**.
+2. Create or edit the **Android OAuth 2.0 Client ID**:
+   - **Package name**: `in.floatfinance.app`
+   - **SHA-1 certificate fingerprint**: paste the release SHA-1 from Step 2.
+3. Add the Android Client ID to `PFA_GOOGLE_CLIENT_IDS` (comma-separated with the Web Client ID) in `/opt/float/.env` and recreate `api`.
+
+## 5. Real-Phone Verification Checklist
+
+1. Download `https://app.floatfinance.website/download/float-latest.apk` on an Android device.
+2. Allow installing from browser, install, and confirm Play Protect warning (expected for sideloaded beta APK).
+3. Launch Float and confirm it connects to `https://api.floatfinance.website` (no cleartext HTTP).
+4. Sign in with Google and Email; confirm Home, Plan, Protect, Borrow, and Float.ai load.
+5. **SMS Permission & Auto-Tracking Flow**:
+   - Open Consent / SMS Tracking settings, read the in-app disclosure, and grant `READ_SMS` + `RECEIVE_SMS` in the Android system dialog.
+   - Trigger a scan or receive a test bank/UPI SMS; confirm only parsed financial metadata is synced and OTPs/personal SMS are ignored.
+   - Revoke SMS permission in Android Settings and confirm the app degrades gracefully without crashing.
