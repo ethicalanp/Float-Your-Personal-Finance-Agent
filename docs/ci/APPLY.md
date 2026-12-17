@@ -12,7 +12,8 @@ Generated from `origin/develop` (`eb0a3a0`). Run `scripts\apply-workflows.cmd` (
 | `security.yml` | `.github/workflows/security.yml` | **Identical** | Exact match. | None required. |
 | `dependabot.yml` | `.github/dependabot.yml` | **Identical** | Exact match. | None required. |
 | `build-images.yml` | `.github/workflows/build-images.yml` | **New** | Builds `api` & `web` (`linux/amd64`), runs Trivy (`CRITICAL`, fixable), logs sizes. `push_ecr` job gates OIDC (`id-token: write`) + ECR push on `vars.AWS_ROLE_ARN != ''`. | Copy to `.github/workflows/`; set `AWS_ROLE_ARN` repo var once AWS OIDC role exists. |
-| `deploy-vm.yml` | `.github/workflows/deploy-vm.yml` | **New** | Manual/post-push VM deploy proposal via AWS SSM/OIDC (`scripts/server/deploy.sh`). | Decide whether to enable now or after EC2/SSM provisioning. |
+| `deploy.yml` | `.github/workflows/deploy.yml` | **New** | Approval-gated (`environment: production`) CD via AWS SSM (`AWS-RunShellScript`) + S3 release bundle + ECR image verification + automatic rollback on failure. Zero SSH, zero stored secrets (`vars.*` only). | Copy to `.github/workflows/`; set `AWS_DEPLOY_ROLE_ARN`, `EC2_INSTANCE_ID`, `ECR_REGISTRY`, `RELEASE_BUCKET`, `AWS_REGION` repo vars and configure GitHub Environment `production`. |
+| `deploy-vm.yml` | `.github/workflows/deploy-vm.yml` | **Superseded** | Earlier VM deploy proposal superseded by `deploy.yml`. | Use `deploy.yml`. |
 
 ## 2. Obsolete Workflows in `.github/workflows/`
 

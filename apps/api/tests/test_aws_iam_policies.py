@@ -8,6 +8,8 @@ POLICIES_DIR = REPO_ROOT / "infra-policies"
 ALLOWLISTED_STAR_RESOURCES: dict[tuple[str, str], str] = {
     ("github-ecr-push-policy.json", "AllowEcrGetAuthorizationTokenRequiredStar"): "ecr:GetAuthorizationToken",
     ("ec2-runtime-policy.json", "AllowEcrGetAuthorizationTokenRequiredStar"): "ecr:GetAuthorizationToken",
+    ("github-deploy-policy.json", "AllowSsmGetCommandInvocationRequiredStar"): "ssm:GetCommandInvocation",
+    ("github-deploy-policy.json", "AllowSsmListCommandInvocationsRequiredStar"): "ssm:ListCommandInvocations",
 }
 
 

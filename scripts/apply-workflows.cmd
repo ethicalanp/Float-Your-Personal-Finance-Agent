@@ -10,6 +10,7 @@ if /I "%~1"=="--dry-run" set "DRY_RUN=1"
 
 echo Planned workflow actions in %REPO_ROOT%:
 echo   COPY   docs\ci\build-images.yml -^> .github\workflows\build-images.yml
+echo   COPY   docs\ci\deploy.yml -^> .github\workflows\deploy.yml
 echo   COPY   docs\ci\ci.yml -^> .github\workflows\ci.yml
 echo   COPY   docs\ci\web.yml -^> .github\workflows\web.yml
 echo   COPY   docs\ci\mobile.yml -^> .github\workflows\mobile.yml
@@ -31,6 +32,7 @@ if /I not "%CONFIRM%"=="y" if /I not "%CONFIRM%"=="yes" (
 
 if not exist "%REPO_ROOT%\.github\workflows" mkdir "%REPO_ROOT%\.github\workflows"
 copy /Y "%REPO_ROOT%\docs\ci\build-images.yml" "%REPO_ROOT%\.github\workflows\build-images.yml" >nul
+copy /Y "%REPO_ROOT%\docs\ci\deploy.yml" "%REPO_ROOT%\.github\workflows\deploy.yml" >nul
 copy /Y "%REPO_ROOT%\docs\ci\ci.yml" "%REPO_ROOT%\.github\workflows\ci.yml" >nul
 copy /Y "%REPO_ROOT%\docs\ci\web.yml" "%REPO_ROOT%\.github\workflows\web.yml" >nul
 copy /Y "%REPO_ROOT%\docs\ci\mobile.yml" "%REPO_ROOT%\.github\workflows\mobile.yml" >nul

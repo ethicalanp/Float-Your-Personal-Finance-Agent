@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+set +x
 
 # ECR single-server deploy & automatic rollback script (uses EC2 IAM instance role).
 # Usage:
 #   ECR_REGISTRY=<acct>.dkr.ecr.ap-south-1.amazonaws.com bash scripts/server/deploy.sh <image-tag>
 #   ECR_REGISTRY=<acct>.dkr.ecr.ap-south-1.amazonaws.com bash scripts/server/deploy.sh --rollback
 
-REPO_DIR="${REPO_DIR:-/opt/float/repo}"
+REPO_DIR="${REPO_DIR:-/opt/float/current}"
 ENV_FILE="${FLOAT_ENV_FILE:-/opt/float/.env}"
 COMPOSE_FILE="${COMPOSE_FILE:-${REPO_DIR}/deploy/compose.prod.yml}"
 AWS_REGION="${AWS_REGION:-ap-south-1}"
