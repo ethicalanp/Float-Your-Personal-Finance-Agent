@@ -34,7 +34,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Build API image (load locally for Trivy + size check)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: apps/api
           file: apps/api/Dockerfile
@@ -46,7 +46,7 @@ jobs:
           cache-to: type=gha,scope=api,mode=max
 
       - name: Build Web image (load locally for Trivy + size check)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: apps/web/Dockerfile
@@ -120,7 +120,7 @@ jobs:
 
       - name: Build and push API image to ECR
         if: ${{ vars.AWS_ROLE_ARN != '' }}
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: apps/api
           file: apps/api/Dockerfile
@@ -132,7 +132,7 @@ jobs:
 
       - name: Build and push Web image to ECR
         if: ${{ vars.AWS_ROLE_ARN != '' }}
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: apps/web/Dockerfile
