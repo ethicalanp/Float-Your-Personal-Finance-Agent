@@ -96,6 +96,7 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:-ops@example.com}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /srv/downloads:/srv/downloads:ro
       - caddy_data:/data
       - caddy_config:/config
       - caddy_logs:/var/log/caddy

@@ -124,6 +124,10 @@ test.describe("Profile, Settings & App-wide Bug Sweep E2E", () => {
   test("3. Mobile app popup (GetAppPrompt) hidden on first visit, shown on navigation, dismissed for 14 days", async ({
     page,
   }) => {
+    await page.route("**/favicon.ico", (route) => route.fulfill({ status: 204, body: "" }));
+    await page.route("**/download/float-latest.apk.sha256", (route) =>
+      route.fulfill({ status: 200, contentType: "text/plain", body: `${"a".repeat(64)}  float-latest.apk\n` })
+    );
     await page.route("**/api/me", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(MOCK_ME) })
     );
@@ -159,6 +163,10 @@ test.describe("Profile, Settings & App-wide Bug Sweep E2E", () => {
     page,
     context,
   }) => {
+    await page.route("**/favicon.ico", (route) => route.fulfill({ status: 204, body: "" }));
+    await page.route("**/download/float-latest.apk.sha256", (route) =>
+      route.fulfill({ status: 200, contentType: "text/plain", body: `${"a".repeat(64)}  float-latest.apk\n` })
+    );
     await page.route("**/api/me", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(MOCK_ME) })
     );

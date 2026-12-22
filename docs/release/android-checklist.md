@@ -54,7 +54,9 @@ curl -fsSI https://app.floatfinance.website/download/float-latest.apk
 curl -fsS https://app.floatfinance.website/download/float-latest.apk.sha256
 ```
 
-Update `NEXT_PUBLIC_APK_VERSION`, `NEXT_PUBLIC_APK_SHA256`, and `NEXT_PUBLIC_APK_SIZE_MB` in the web build/deploy config so the landing page and post-login modal display the exact version and SHA-256.
+Then verify the web UI checksum display:
+1. Open **https://app.floatfinance.website**, scroll to **Download now**, expand **Verify download**, and confirm the displayed SHA-256 matches `https://app.floatfinance.website/download/float-latest.apk.sha256`.
+2. Open **https://app.floatfinance.website/profile/settings** and confirm the **Get the Android app** card links to `/download/float-latest.apk` and displays the same SHA-256.
 
 ## 4. Register Release SHA-1 in Google Cloud Console (Android OAuth)
 

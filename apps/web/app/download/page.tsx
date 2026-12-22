@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { Smartphone, Download, ShieldCheck, KeyRound, Clock, ArrowRight, ShieldAlert, FileText } from "lucide-react";
+import { Smartphone, Download, ShieldCheck, Clock, ArrowRight, ShieldAlert, FileText } from "lucide-react";
 import { getApkReleaseInfo } from "@/lib/apk";
 import { getTranslation } from "@/lib/i18n";
+import { ApkChecksumDetails } from "@/components/ApkChecksumDetails";
 
 export default function DownloadPage() {
   const apk = getApkReleaseInfo();
@@ -65,37 +66,36 @@ export default function DownloadPage() {
 
               {apk.isAvailable ? (
                 <>
-                  {apk.sha256 ? (
-                    <div className="rounded-xl border border-line bg-soft/30 p-3 space-y-1">
-                      <div className="flex items-center gap-1.5 text-[10px] font-semibold text-mute uppercase tracking-wider">
-                        <KeyRound className="h-3 w-3" />
-                        <span>{t.sha256Label}</span>
-                      </div>
-                      <p
-                        data-testid="download-apk-sha256"
-                        className="font-mono text-[10px] text-ink break-all select-all"
-                      >
-                        {apk.sha256}
-                      </p>
-                      <p className="text-[11px] text-mute">{t.sha256Hint}</p>
-                    </div>
-                  ) : null}
+                  <div className="space-y-1 text-xs">
+                    <p className="font-medium text-accent">{t.betaNote}</p>
+                    <p className="text-mute">{t.smsOptionalNote}</p>
+                  </div>
 
                   <a
                     href={apk.url}
                     download
+                    rel="noopener"
+                    aria-label={t.downloadCta}
                     data-testid="android-download-button"
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 py-3 text-xs font-semibold text-bg hover:opacity-90 transition-all shadow-sm"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 py-3 text-xs font-semibold text-bg hover:opacity-90 transition-opacity motion-reduce:transition-none shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     <Download className="h-4 w-4" />
                     <span>{t.downloadCta}</span>
                   </a>
 
+                  <ApkChecksumDetails
+                    sha256Url={apk.sha256Url}
+                    initialSha256={apk.sha256}
+                    summaryLabel={t.verifyDownload}
+                    hintText={t.sha256Hint}
+                    testId="download-apk-verify"
+                  />
+
                   {/* 3 Short Install Steps */}
                   <div className="space-y-3 text-xs text-mute border-t border-line pt-4">
                     <div className="flex items-start gap-2 text-ink">
                       <ShieldAlert className="h-4 w-4 text-accent shrink-0 mt-0.5" />
-                      <span className="font-semibold text-[11px]">{t.installStepsTitle} (Google Play Protect)</span>
+                      <span className="font-semibold text-[11px]">{t.installStepsTitle} (Google Play Protect may prompt)</span>
                     </div>
                     <ol className="space-y-1.5 text-[11px] text-mute list-decimal list-inside">
                       <li>{t.installStep1}</li>

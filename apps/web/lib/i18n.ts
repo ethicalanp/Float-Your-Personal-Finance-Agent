@@ -148,24 +148,28 @@ export const DICTIONARY = {
     appDownload: {
       kicker: "Float Mobile",
       sectionTitle: "Download now",
-      leadMessage: "For better experience and protection, use our mobile app",
+      leadMessage: "For better experience and Protection use our mobile app",
       downloadCta: "Download Android APK",
       comingSoon: "Android app coming soon",
-      comingSoonNote: "Our signed Android APK is being prepared. Please check back soon or continue using Float Web.",
-      androidOnlyNote: "Android only (Android 9.0+). iOS is not available yet.",
-      iosOnlyNote: "Android only — iOS app is not available yet.",
+      comingSoonNote: "Our beta Android APK is being prepared. Continue using Float Web in the meantime.",
+      betaNote: "Beta - install only from this page",
+      smsOptionalNote: "SMS access is optional and requested only inside the app.",
+      androidOnlyNote: "Android only for now (Android 9.0+).",
+      iosOnlyNote: "Android only for now",
       maybeLater: "Maybe later",
       dismissLabel: "Dismiss app download modal",
       versionLabel: "Version",
       sizeLabel: "Size",
+      verifyDownload: "Verify download",
       sha256Label: "SHA-256 Checksum",
-      sha256Hint: "Verify this SHA-256 checksum after downloading to confirm file integrity.",
+      sha256Hint: "Compare this SHA-256 checksum with your downloaded file.",
       installStepsTitle: "How to install on Android",
-      installStep1: "Allow installing apps from this browser source when prompted.",
-      installStep2: "Open the downloaded .apk file from your browser or Downloads folder.",
-      installStep3: "If Play Protect prompts, tap More details -> Install anyway (Float APK is signed).",
+      installStep1: "Download the .apk file from this page.",
+      installStep2: "Allow installing apps from this browser when prompted.",
+      installStep3: "Open the downloaded .apk file to install.",
+      settingsCardTitle: "Get the Android app",
       releaseNotesTitle: "Release Notes",
-      releaseNotesPlaceholder: "Beta release notes will be published here with each signed APK build.",
+      releaseNotesPlaceholder: "Beta release notes are published here with each APK build.",
     },
   },
   ml: {
@@ -300,21 +304,25 @@ export const DICTIONARY = {
       leadMessage: "മികച്ച അനുഭവത്തിനും സുരക്ഷയ്ക്കുമായി ഞങ്ങളുടെ മൊബൈൽ ആപ്പ് ഉപയോഗിക്കുക", // needsReview
       downloadCta: "Android APK ഡൗൺലോഡ് ചെയ്യുക", // needsReview
       comingSoon: "Android ആപ്പ് ഉടൻ വരുന്നു", // needsReview
-      comingSoonNote: "സൈൻ ചെയ്ത Android APK തയ്യാറാകുകയാണ്. ഉടൻ വീണ്ടും പരിശോധിക്കുക അല്ലെങ്കിൽ Float Web ഉപയോഗിക്കുക.", // needsReview
-      androidOnlyNote: "Android മാത്രം (Android 9.0+). iOS ഇപ്പോൾ ലഭ്യമല്ല.", // needsReview
-      iosOnlyNote: "Android മാത്രം — iOS ആപ്പ് ഇപ്പോൾ ലഭ്യമല്ല.", // needsReview
+      comingSoonNote: "ബീറ്റ Android APK തയ്യാറാകുകയാണ്. അതുവരെ Float Web ഉപയോഗിക്കുക.", // needsReview
+      betaNote: "ബീറ്റ - ഈ പേജിൽ നിന്ന് മാത്രം ഇൻസ്റ്റാൾ ചെയ്യുക", // needsReview
+      smsOptionalNote: "SMS അനുമതി ഐച്ഛികമാണ്, ആപ്പിനുള്ളിൽ മാത്രമേ ചോദിക്കൂ.", // needsReview
+      androidOnlyNote: "ഇപ്പോൾ Android മാത്രം (Android 9.0+).", // needsReview
+      iosOnlyNote: "ഇപ്പോൾ Android മാത്രം", // needsReview
       maybeLater: "പിന്നീട് മതി", // needsReview
       dismissLabel: "ആപ്പ് ഡൗൺലോഡ് വിൻഡോ അടയ്ക്കുക", // needsReview
       versionLabel: "പതിപ്പ്", // needsReview
       sizeLabel: "വലുപ്പം", // needsReview
+      verifyDownload: "ഡൗൺലോഡ് പരിശോധിക്കുക", // needsReview
       sha256Label: "SHA-256 ചെക്ക്‌സം", // needsReview
-      sha256Hint: "ഫയൽ സുരക്ഷ ഉറപ്പാക്കാൻ ഡൗൺലോഡിന് ശേഷം ഈ SHA-256 ചെക്ക്‌സം പരിശോധിക്കുക.", // needsReview
+      sha256Hint: "ഡൗൺലോഡ് ചെയ്ത ഫയലുമായി ഈ SHA-256 ചെക്ക്‌സം ഒത്തുനോക്കുക.", // needsReview
       installStepsTitle: "Android-ൽ ഇൻസ്റ്റാൾ ചെയ്യുന്ന വിധം", // needsReview
-      installStep1: "ചോദിക്കുമ്പോൾ ഈ ബ്രൗസറിൽ നിന്ന് ആപ്പുകൾ ഇൻസ്റ്റാൾ ചെയ്യാൻ അനുമതി നൽകുക.", // needsReview
-      installStep2: "ഡൗൺലോഡ് ചെയ്ത .apk ഫയൽ ബ്രൗസറിൽ നിന്നോ Downloads ഫോൾഡറിൽ നിന്നോ തുറക്കുക.", // needsReview
-      installStep3: "Play Protect മുന്നറിയിപ്പ് കാണിച്ചാൽ More details -> Install anyway ടാപ്പ് ചെയ്യുക.", // needsReview
+      installStep1: "ഈ പേജിൽ നിന്ന് .apk ഫയൽ ഡൗൺലോഡ് ചെയ്യുക.", // needsReview
+      installStep2: "ചോദിക്കുമ്പോൾ ഈ ബ്രൗസറിൽ നിന്ന് ആപ്പുകൾ ഇൻസ്റ്റാൾ ചെയ്യാൻ അനുമതി നൽകുക.", // needsReview
+      installStep3: "ഇൻസ്റ്റാൾ ചെയ്യാൻ ഡൗൺലോഡ് ചെയ്ത .apk ഫയൽ തുറക്കുക.", // needsReview
+      settingsCardTitle: "Android ആപ്പ് നേടുക", // needsReview
       releaseNotesTitle: "റിലീസ് കുറിപ്പുകൾ", // needsReview
-      releaseNotesPlaceholder: "ഓരോ സൈൻ ചെയ്ത APK ബിൽഡിനൊപ്പവും ബീറ്റ റിലീസ് കുറിപ്പുകൾ ഇവിടെ നൽകും.", // needsReview
+      releaseNotesPlaceholder: "ഓരോ APK ബിൽഡിനൊപ്പവും ബീറ്റ റിലീസ് കുറിപ്പുകൾ ഇവിടെ നൽകും.", // needsReview
     },
   },
   manglish: {
@@ -449,21 +457,25 @@ export const DICTIONARY = {
       leadMessage: "Mikacha anubhavathinum surakshaykkumaayi njangalude mobile app upayogikkuka", // needsReview
       downloadCta: "Android APK Download Cheyyuka", // needsReview
       comingSoon: "Android app udan varunnu", // needsReview
-      comingSoonNote: "Signed Android APK thayyaraakukayaanu. Udan veendum check cheyyuka allenkil Float Web upayogikkuka.", // needsReview
-      androidOnlyNote: "Android mathram (Android 9.0+). iOS ippol labhyamalla.", // needsReview
-      iosOnlyNote: "Android mathram — iOS app ippol labhyamalla.", // needsReview
+      comingSoonNote: "Beta Android APK thayyaraakukayaanu. Athuvare Float Web upayogikkuka.", // needsReview
+      betaNote: "Beta - ee page-il ninnu mathram install cheyyuka", // needsReview
+      smsOptionalNote: "SMS permission optional aanu, app-inullil mathrame chodikku.", // needsReview
+      androidOnlyNote: "Ippol Android mathram (Android 9.0+).", // needsReview
+      iosOnlyNote: "Ippol Android mathram", // needsReview
       maybeLater: "Pinneed mathi", // needsReview
       dismissLabel: "App download modal adakkuka", // needsReview
       versionLabel: "Version", // needsReview
       sizeLabel: "Size", // needsReview
+      verifyDownload: "Download verify cheyyuka", // needsReview
       sha256Label: "SHA-256 Checksum", // needsReview
-      sha256Hint: "File shariyano ennu urappakkaan download shesham ee SHA-256 checksum check cheyyuka.", // needsReview
+      sha256Hint: "Download cheytha file-umayi ee SHA-256 checksum compare cheyyuka.", // needsReview
       installStepsTitle: "Android-il install cheyyunna vidham", // needsReview
-      installStep1: "Chodikkumpol ee browser-il ninnu apps install cheyyaan anumathi nalkuka.", // needsReview
-      installStep2: "Download cheytha .apk file browser-il ninno Downloads folder-il ninno thurakkuka.", // needsReview
-      installStep3: "Play Protect kanichal More details -> Install anyway tap cheyyuka.", // needsReview
+      installStep1: "Ee page-il ninnu .apk file download cheyyuka.", // needsReview
+      installStep2: "Chodikkumpol ee browser-il ninnu apps install cheyyaan anumathi nalkuka.", // needsReview
+      installStep3: "Install cheyyaan download cheytha .apk file thurakkuka.", // needsReview
+      settingsCardTitle: "Android app neduka", // needsReview
       releaseNotesTitle: "Release Notes", // needsReview
-      releaseNotesPlaceholder: "Oro signed APK build-inoppavum beta release notes ivide prasiddheekarikkaam.", // needsReview
+      releaseNotesPlaceholder: "Oro APK build-inoppavum beta release notes ivide prasiddheekarikkaam.", // needsReview
     },
   },
 } as const;

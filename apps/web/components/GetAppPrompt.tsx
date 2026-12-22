@@ -230,7 +230,7 @@ export function GetAppPrompt({
           type="button"
           onClick={handleDismiss}
           aria-label={t.dismissLabel}
-          className="rounded-lg p-1.5 text-mute hover:bg-soft hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 text-mute hover:bg-soft hover:text-ink transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <X className="h-4 w-4" />
         </button>
@@ -239,18 +239,21 @@ export function GetAppPrompt({
       <div className="rounded-xl border border-line bg-soft/40 p-3 text-xs text-mute space-y-1">
         {isIos ? (
           <p data-testid="get-app-ios-only" className="font-medium text-ink">
-            Android only
+            {t.iosOnlyNote || "Android only for now"}
           </p>
         ) : apk.isAvailable ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              {t.versionLabel}: <strong className="text-ink">v{apk.version}</strong>
-            </span>
-            {apk.sizeMb ? (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span>
-                {t.sizeLabel}: <strong className="text-ink">{apk.sizeMb} MB</strong>
+                {t.versionLabel}: <strong className="text-ink">v{apk.version}</strong>
               </span>
-            ) : null}
+              {apk.sizeMb ? (
+                <span>
+                  {t.sizeLabel}: <strong className="text-ink">{apk.sizeMb} MB</strong>
+                </span>
+              ) : null}
+            </div>
+            <p className="text-[11px] text-mute">{t.betaNote}</p>
           </div>
         ) : (
           <p data-testid="get-app-coming-soon" className="font-medium text-ink">
@@ -264,8 +267,10 @@ export function GetAppPrompt({
           <a
             href={apk.url}
             download
+            rel="noopener"
+            aria-label={t.downloadCta}
             data-testid="get-app-download-link"
-            className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-ink text-bg px-4 py-2.5 text-xs font-semibold hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-ink text-bg px-4 py-2.5 text-xs font-semibold hover:opacity-90 transition-opacity motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <ArrowDownToLine className="h-3.5 w-3.5" />
             <span>{t.downloadCta}</span>
@@ -276,7 +281,7 @@ export function GetAppPrompt({
           type="button"
           onClick={handleDismiss}
           data-testid="get-app-maybe-later"
-          className="flex-1 inline-flex items-center justify-center rounded-xl border border-line bg-soft/60 text-ink px-4 py-2.5 text-xs font-semibold hover:bg-soft transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="flex-1 min-h-[44px] inline-flex items-center justify-center rounded-xl border border-line bg-soft/60 text-ink px-4 py-2.5 text-xs font-semibold hover:bg-soft transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {t.maybeLater}
         </button>
