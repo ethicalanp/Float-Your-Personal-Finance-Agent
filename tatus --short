@@ -1,0 +1,20 @@
+  develop                              [m 683f47b [[34morigin/develop[m: behind 143] requirements
+  feat/ai-llm-rag                      [m 8c1443d [[34morigin/feat/ai-llm-rag[m] Prevent Recurring migration table collision
+  feat/api-security-hardening          [m 0fc4cf3 [[34morigin/feat/api-security-hardening[m] health test
+  feat/core-security-hardening         [m a709713 [[34morigin/feat/core-security-hardening[m] Merge remote-tracking branch 'origin/develop' into feat/core-security-hardening
+  feat/mcp-planning-agent              [m 19fd133 [[34morigin/feat/mcp-planning-agent[m] .gitignore
+  feature/admin-users-view-audit       [m 1499e81 [[34morigin/feature/admin-users-view-audit[m] docs(admin): show Not tracked yet for last_login_at and document future throttled migration
+  feature/auth-linking                 [m 1499e81 docs(admin): show Not tracked yet for last_login_at and document future throttled migration
+  feature/literacy-dvc-routing         [m 8813975 Merge pull request #27 from ethicalanp/feat/mcp-planning-agent
+  feature/phone-login-flag             [m 1499e81 docs(admin): show Not tracked yet for last_login_at and document future throttled migration
+  feature/rag-evals-datagen-experiments[m 1499e81 docs(admin): show Not tracked yet for last_login_at and document future throttled migration
+  feature/sms-msg91                    [m 1499e81 docs(admin): show Not tracked yet for last_login_at and document future throttled migration
+  feature/sqladmin-internal-panel      [m 3eb34d1 [[34morigin/develop[m: ahead 3] fix(config): strip whitespace in boolean environment variable parsing
+  feature/web-auth-ui                  [m 1499e81 docs(admin): show Not tracked yet for last_login_at and document future throttled migration
+  feature/web-hardening                [m 1499e81 docs(admin): show Not tracked yet for last_login_at and document future throttled migration
+  feature/web-hardening-followup       [m 1499e81 docs(admin): show Not tracked yet for last_login_at and document future throttled migration
+  fix/ci-sqlite-test-tables            [m be3d6ab [[34morigin/fix/ci-sqlite-test-tables[m: behind 16] fix(ci): exclude postgres-only knowledge chunks from sqlite test tables
+* [32mfix/ci-two-failures                  [m 9298f74 fix(api): hermetic test settings and 413 streaming upload limit handling
+  fix/google-signin-button             [m 1499e81 docs(admin): show Not tracked yet for last_login_at and document future throttled migration
+  fix/web-login-refresh                [m 1499e81 docs(admin): show Not tracked yet for last_login_at and document future throttled migration
+  main                                 [m 683f47b [[34morigin/main[m: behind 2] requirements
