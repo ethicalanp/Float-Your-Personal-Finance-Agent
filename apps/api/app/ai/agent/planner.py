@@ -20,12 +20,12 @@ from app.ai.mcp.tools import (
     SearchKnowledgeInput,
 )
 from app.ai.tools.financial_tools import (
+    BorrowEmiAffordabilityToolInput,
     BorrowReadinessInput,
     BudgetPlanInput,
     CashFlowInput,
     CategoryBreakdownInput,
     ComparePeriodsInput,
-    BorrowEmiAffordabilityToolInput,
     EmergencyFundToolInput,
     EmiAffordabilityToolInput,
     GoalsToolInput,
