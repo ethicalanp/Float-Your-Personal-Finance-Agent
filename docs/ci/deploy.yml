@@ -2,7 +2,7 @@ name: Deploy Production (AWS SSM)
 
 on:
   workflow_run:
-    workflows: ["Build & Push Images"]
+    workflows: ["Build & Push Container Images (ECR via OIDC)"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -118,7 +118,7 @@ jobs:
           region = os.environ["AWS_REGION"]
           bundle = f"release-{sha}.tar.gz"
           cmds = [
-              "set -euo pipefail",
+              "set -eu",
               f"aws s3 cp s3://{bucket}/releases/{sha}/{bundle} /tmp/{bundle} --region {region} --only-show-errors",
               f"aws s3 cp s3://{bucket}/releases/{sha}/{bundle}.sha256 /tmp/{bundle}.sha256 --region {region} --only-show-errors",
               f"(cd /tmp && sha256sum -c {bundle}.sha256)",
@@ -200,7 +200,7 @@ jobs:
           registry = os.environ["ECR_REGISTRY"]
           region = os.environ["AWS_REGION"]
           cmds = [
-              "set -euo pipefail",
+              "set -eu",
               f"REPO_DIR=/opt/float/current ECR_REGISTRY={registry} AWS_REGION={region} bash /opt/float/current/scripts/server/deploy.sh --rollback",
           ]
           print(json.dumps({"commands": cmds}))
