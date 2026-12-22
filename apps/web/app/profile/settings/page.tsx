@@ -21,14 +21,17 @@ import {
   AlertCircle,
   Download,
   ArrowLeft,
+  Smartphone,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import { ApkChecksumDetails } from "@/components/ApkChecksumDetails";
 import { SubscriptionSection } from "@/components/billing/SubscriptionSection";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { getApiClient } from "@/lib/api";
+import { getApkReleaseInfo } from "@/lib/apk";
 import { FEATURES } from "@/lib/features";
 import { useTheme } from "@/components/ThemeToggle";
-import { Language, getActiveLanguage, setActiveLanguage } from "@/lib/i18n";
+import { Language, getActiveLanguage, getTranslation, setActiveLanguage } from "@/lib/i18n";
 
 interface AuthMethod {
   id: string;
@@ -1160,6 +1163,72 @@ export default function SettingsPage() {
             </form>
           )}
         </div>
+
+        {/* Section 5b: Get the Android app */}
+        {(() => {
+          const apk = getApkReleaseInfo();
+          const tApk = getTranslation(language).appDownload;
+          return (
+            <div
+              data-testid="settings-android-app-card"
+              className="rounded-3xl border border-line bg-card p-6 sm:p-8 shadow-sm space-y-4"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
+                    <Smartphone className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-serif font-medium text-ink">{tApk.settingsCardTitle}</h3>
+                    <p className="text-xs text-mute mt-0.5">{tApk.betaNote}</p>
+                  </div>
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-soft text-mute">
+                  v{apk.version}
+                </span>
+              </div>
+
+              <p className="text-xs text-mute leading-relaxed">{tApk.smsOptionalNote}</p>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href={apk.url}
+                  download
+                  rel="noopener"
+                  aria-label={tApk.downloadCta}
+                  data-testid="settings-apk-download-link"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-ink px-5 py-2.5 text-xs font-semibold text-bg hover:opacity-90 transition-opacity motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>{tApk.downloadCta}</span>
+                </a>
+                <Link
+                  href="/download"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-line px-4 py-2.5 text-xs font-semibold text-ink hover:bg-soft transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {tApk.releaseNotesTitle}
+                </Link>
+              </div>
+
+              <ApkChecksumDetails
+                sha256Url={apk.sha256Url}
+                initialSha256={apk.sha256}
+                summaryLabel={tApk.verifyDownload}
+                hintText={tApk.sha256Hint}
+                testId="settings-apk-verify"
+              />
+
+              <div className="border-t border-line pt-3 space-y-1.5 text-xs text-mute">
+                <p className="font-semibold text-ink">{tApk.installStepsTitle}</p>
+                <ol className="space-y-1 list-decimal list-inside">
+                  <li>{tApk.installStep1}</li>
+                  <li>{tApk.installStep2}</li>
+                  <li>{tApk.installStep3}</li>
+                </ol>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Section 6: Feature Flag Registry */}
         <div className="rounded-3xl border border-line bg-card p-6 sm:p-8 shadow-sm space-y-3">

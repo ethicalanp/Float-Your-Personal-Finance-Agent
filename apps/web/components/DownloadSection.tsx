@@ -2,14 +2,18 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Download, KeyRound, ShieldAlert, Smartphone } from "lucide-react";
-import { getApkReleaseInfo } from "@/lib/apk";
+import { Download, ShieldAlert, Smartphone } from "lucide-react";
+import { getApkReleaseInfo, isIosUserAgent } from "@/lib/apk";
 import { getActiveLanguage, getTranslation } from "@/lib/i18n";
+import { ApkChecksumDetails } from "@/components/ApkChecksumDetails";
 
 export function DownloadSection() {
   const [lang, setLang] = useState<"en" | "ml" | "manglish">("en");
+  const [isIos, setIsIos] = useState(false);
+
   useEffect(() => {
     setLang(getActiveLanguage());
+    setIsIos(isIosUserAgent());
   }, []);
 
   const t = getTranslation(lang).appDownload;
@@ -37,23 +41,36 @@ export function DownloadSection() {
             <p className="text-sm sm:text-base text-mute leading-relaxed">
               {t.leadMessage}
             </p>
-            <p className="text-xs font-medium text-accent">{t.androidOnlyNote}</p>
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-accent">{t.betaNote}</p>
+              <p className="text-xs text-mute">{t.smsOptionalNote}</p>
+            </div>
 
-            {apk.isAvailable ? (
+            {isIos ? (
+              <div
+                data-testid="landing-ios-only"
+                className="rounded-2xl border border-line bg-soft/30 p-4 flex items-center gap-2.5 text-sm font-medium text-ink"
+              >
+                <Smartphone className="h-4 w-4 text-accent shrink-0" />
+                <span>{t.iosOnlyNote}</span>
+              </div>
+            ) : apk.isAvailable ? (
               <div className="pt-2 space-y-4">
                 <div className="flex flex-wrap items-center gap-3">
                   <a
                     href={apk.url}
                     download
+                    rel="noopener"
+                    aria-label={t.downloadCta}
                     data-testid="landing-apk-download-link"
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-ink px-5 py-3 text-sm font-semibold text-bg hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-ink px-5 py-3 text-sm font-semibold text-bg hover:opacity-90 transition-opacity motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     <Download className="h-4 w-4" />
                     <span>{t.downloadCta}</span>
                   </a>
                   <Link
                     href="/download"
-                    className="inline-flex items-center justify-center rounded-xl border border-line px-4 py-3 text-xs font-semibold text-ink hover:bg-soft transition-colors"
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-line px-4 py-3 text-xs font-semibold text-ink hover:bg-soft transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     {t.releaseNotesTitle}
                   </Link>
@@ -68,22 +85,16 @@ export function DownloadSection() {
                       {t.sizeLabel}: <strong className="text-ink">{apk.sizeMb} MB</strong>
                     </span>
                   ) : null}
+                  <span>{t.iosOnlyNote}</span>
                 </div>
 
-                {apk.sha256 ? (
-                  <div className="rounded-xl border border-line bg-soft/40 p-3 space-y-1">
-                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-mute uppercase tracking-wider">
-                      <KeyRound className="h-3 w-3" />
-                      <span>{t.sha256Label}</span>
-                    </div>
-                    <p
-                      data-testid="landing-apk-sha256"
-                      className="font-mono text-[11px] text-ink break-all select-all"
-                    >
-                      {apk.sha256}
-                    </p>
-                  </div>
-                ) : null}
+                <ApkChecksumDetails
+                  sha256Url={apk.sha256Url}
+                  initialSha256={apk.sha256}
+                  summaryLabel={t.verifyDownload}
+                  hintText={t.sha256Hint}
+                  testId="landing-apk-verify"
+                />
               </div>
             ) : (
               <div
