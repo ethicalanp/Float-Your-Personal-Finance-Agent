@@ -19,7 +19,7 @@ from app.ai.rag.embedder.fake import FakeEmbedder
 from app.core.config import Settings
 from app.db.session import Base, get_db
 from app.main import create_app
-from app.models.admin import AdminUser
+from app.models.admin import AdminAuditLog, AdminUser
 from app.models.billing import (
     BillingNotification,
     PaymentEvent,
@@ -86,6 +86,7 @@ APP_TABLES = [
     BudgetPlan.__table__,
     Goal.__table__,
     EmergencyFundConfig.__table__,
+    AdminAuditLog.__table__,
     AdminUser.__table__,
     Conversation.__table__,
     Message.__table__,

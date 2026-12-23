@@ -1,3 +1,7 @@
+import hmac
+import time
+import uuid
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -6,8 +10,9 @@ from sqladmin import Admin
 from sqladmin.authentication import login_required
 from sqlalchemy import func, select
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, RedirectResponse, Response
 
+from app.admin.audit import record_admin_action_audit
 from app.admin.auth import AdminAuth
 from app.admin.views import (
     ADMIN_ALLOWED_VIEWS,
@@ -15,17 +20,94 @@ from app.admin.views import (
     USER_ALLOWED_COLUMNS,
     USER_SENSITIVE_FORBIDDEN_COLUMNS,
 )
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 from app.db.session import get_async_session_factory
+from app.models.admin import AdminUser
 from app.models.enums import ConsentType
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
 from app.models.protect import VerifiedContact
 from app.models.user import Consent, User
+from app.services.account_deletion_service import schedule_user_account_deletion
 from app.services.billing_service import get_admin_subscription_counts
+from app.services.session_service import revoke_all_user_sessions
+
+_ADMIN_ACTION_TIMESTAMPS: dict[str, list[float]] = defaultdict(list)
+_ADMIN_ACTION_WINDOW_SECONDS = 60.0
+_ADMIN_ACTION_MAX_PER_WINDOW = 10
+
+
+def _is_admin_action_rate_limited(admin_key: str) -> bool:
+    now = time.time()
+    recent = [t for t in _ADMIN_ACTION_TIMESTAMPS[admin_key] if now - t < _ADMIN_ACTION_WINDOW_SECONDS]
+    _ADMIN_ACTION_TIMESTAMPS[admin_key] = recent
+    if len(recent) >= _ADMIN_ACTION_MAX_PER_WINDOW:
+        return True
+    recent.append(now)
+    return False
+
+
+def _validate_admin_csrf(request: Request, submitted_token: str) -> bool:
+    session_token = request.session.get("admin_csrf_token")
+    if not session_token or not isinstance(session_token, str) or not submitted_token:
+        return False
+    return hmac.compare_digest(session_token, submitted_token)
+
+
+def _admin_identity(request: Request) -> str:
+    admin_id = str(request.session.get("admin_id", "unknown"))[:8]
+    admin_username = str(request.session.get("admin_username", "admin"))
+    return f"admin:{admin_username}:{admin_id}"
+
+
+async def _check_protected_target(
+    session: Any,
+    target_user: User,
+    acting_admin_id: str,
+    acting_admin_username: str,
+) -> str | None:
+    """Return a non-PII refusal reason_code if target_user is self, another admin, or the last admin."""
+    target_email = (target_user.normalized_email or "").strip().lower()
+    acting_username_lower = acting_admin_username.strip().lower()
+
+    # 1. Self check
+    if str(target_user.id) == acting_admin_id or (target_email and target_email == acting_username_lower):
+        return "self_action_forbidden"
+
+    # 2. Target matches an AdminUser account (by id or username == normalized_email)
+    matching_admin_stmt = select(AdminUser).where(AdminUser.id == target_user.id)
+    if target_email:
+        matching_admin_stmt = select(AdminUser).where(
+            (AdminUser.id == target_user.id) | (func.lower(AdminUser.username) == target_email)
+        )
+    matching_admin = (await session.execute(matching_admin_stmt)).scalars().first()
+    if matching_admin is not None:
+        active_admin_count = (
+            await session.execute(select(func.count(AdminUser.id)).where(AdminUser.is_active.is_(True)))
+        ).scalar() or 0
+        if active_admin_count <= 1:
+            return "last_admin_forbidden"
+        return "target_is_admin"
+
+    return None
 
 
 class FloatAdmin(Admin):
-    """Customized SQLAdmin class with operational dashboard metrics."""
+    """Customized SQLAdmin class with operational dashboard metrics and controlled user actions."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.admin.add_route(
+            "/user/actions/toggle-active",
+            self.post_toggle_user_active,
+            methods=["POST"],
+            name="user_toggle_active",
+        )
+        self.admin.add_route(
+            "/user/actions/delete-user",
+            self.post_delete_user,
+            methods=["POST"],
+            name="user_delete",
+        )
 
     @login_required
     async def index(self, request: Request) -> Response:
@@ -112,6 +194,251 @@ class FloatAdmin(Admin):
             "subscription_counts": await get_admin_subscription_counts(session),
         }
         return await self.templates.TemplateResponse(request, "sqladmin/index.html", context)
+
+    @login_required
+    async def post_toggle_user_active(self, request: Request) -> Response:
+        form = await request.form()
+        csrf_token = str(form.get("csrf_token", ""))
+        raw_user_id = str(form.get("user_id", "")).strip()
+        target_state = str(form.get("target_state", "")).strip().lower()
+
+        admin_id = str(request.session.get("admin_id", ""))
+        admin_username = str(request.session.get("admin_username", "admin"))
+        identity = _admin_identity(request)
+        source_ip = request.client.host if request.client else None
+        request_id = getattr(request.state, "request_id", None)
+        session_factory = get_async_session_factory()
+
+        target_uuid: uuid.UUID | None = None
+        try:
+            target_uuid = uuid.UUID(raw_user_id)
+        except ValueError:
+            target_uuid = None
+
+        action_name = "user_disable" if target_state == "disable" else "user_enable"
+
+        if not _validate_admin_csrf(request, csrf_token):
+            async with session_factory() as session:
+                await record_admin_action_audit(
+                    session,
+                    admin_identity=identity,
+                    action=action_name,
+                    target_user_id=target_uuid,
+                    result="refused",
+                    reason_code="csrf_invalid",
+                    request_id=request_id,
+                    source_ip=source_ip,
+                )
+                await session.commit()
+            return JSONResponse({"error": {"code": "CSRF_INVALID", "message": "Invalid CSRF token."}}, status_code=403)
+
+        if _is_admin_action_rate_limited(admin_id or identity):
+            async with session_factory() as session:
+                await record_admin_action_audit(
+                    session,
+                    admin_identity=identity,
+                    action=action_name,
+                    target_user_id=target_uuid,
+                    result="refused",
+                    reason_code="rate_limited",
+                    request_id=request_id,
+                    source_ip=source_ip,
+                )
+                await session.commit()
+            return JSONResponse(
+                {"error": {"code": "RATE_LIMITED", "message": "Too many admin actions. Try again shortly."}},
+                status_code=429,
+            )
+
+        if target_uuid is None:
+            return JSONResponse({"error": {"code": "INVALID_USER_ID", "message": "Invalid user ID."}}, status_code=400)
+
+        async with session_factory() as session:
+            user = await session.get(User, target_uuid)
+            if not user:
+                await record_admin_action_audit(
+                    session,
+                    admin_identity=identity,
+                    action=action_name,
+                    target_user_id=target_uuid,
+                    result="failed",
+                    reason_code="user_not_found",
+                    request_id=request_id,
+                    source_ip=source_ip,
+                )
+                await session.commit()
+                return JSONResponse({"error": {"code": "NOT_FOUND", "message": "User not found."}}, status_code=404)
+
+            refusal = await _check_protected_target(session, user, admin_id, admin_username)
+            if refusal is not None:
+                await record_admin_action_audit(
+                    session,
+                    admin_identity=identity,
+                    action=action_name,
+                    target_user_id=user.id,
+                    result="refused",
+                    reason_code=refusal,
+                    request_id=request_id,
+                    source_ip=source_ip,
+                )
+                await session.commit()
+                return JSONResponse(
+                    {"error": {"code": refusal.upper(), "message": "Action refused by admin safety policy."}},
+                    status_code=400,
+                )
+
+            new_active = target_state == "enable"
+            user.is_active = new_active
+            if not new_active:
+                await revoke_all_user_sessions(session, user.id)
+
+            await record_admin_action_audit(
+                session,
+                admin_identity=identity,
+                action="user_enable" if new_active else "user_disable",
+                target_user_id=user.id,
+                result="success",
+                request_id=request_id,
+                source_ip=source_ip,
+            )
+            await session.commit()
+
+        return RedirectResponse(f"/admin/user/details/{target_uuid}", status_code=303)
+
+    @login_required
+    async def post_delete_user(self, request: Request) -> Response:
+        form = await request.form()
+        csrf_token = str(form.get("csrf_token", ""))
+        raw_user_id = str(form.get("user_id", "")).strip()
+        confirm_user_id = str(form.get("confirm_user_id", "")).strip()
+        confirm_step = str(form.get("confirm_permanent_step", "")).strip().lower()
+
+        admin_id = str(request.session.get("admin_id", ""))
+        admin_username = str(request.session.get("admin_username", "admin"))
+        identity = _admin_identity(request)
+        source_ip = request.client.host if request.client else None
+        request_id = getattr(request.state, "request_id", None)
+        session_factory = get_async_session_factory()
+
+        target_uuid: uuid.UUID | None = None
+        try:
+            target_uuid = uuid.UUID(raw_user_id)
+        except ValueError:
+            target_uuid = None
+
+        if not _validate_admin_csrf(request, csrf_token):
+            async with session_factory() as session:
+                await record_admin_action_audit(
+                    session,
+                    admin_identity=identity,
+                    action="user_delete",
+                    target_user_id=target_uuid,
+                    result="refused",
+                    reason_code="csrf_invalid",
+                    request_id=request_id,
+                    source_ip=source_ip,
+                )
+                await session.commit()
+            return JSONResponse({"error": {"code": "CSRF_INVALID", "message": "Invalid CSRF token."}}, status_code=403)
+
+        if _is_admin_action_rate_limited(admin_id or identity):
+            async with session_factory() as session:
+                await record_admin_action_audit(
+                    session,
+                    admin_identity=identity,
+                    action="user_delete",
+                    target_user_id=target_uuid,
+                    result="refused",
+                    reason_code="rate_limited",
+                    request_id=request_id,
+                    source_ip=source_ip,
+                )
+                await session.commit()
+            return JSONResponse(
+                {"error": {"code": "RATE_LIMITED", "message": "Too many admin actions. Try again shortly."}},
+                status_code=429,
+            )
+
+        if target_uuid is None:
+            return JSONResponse({"error": {"code": "INVALID_USER_ID", "message": "Invalid user ID."}}, status_code=400)
+
+        if confirm_user_id != str(target_uuid) or confirm_step != "yes":
+            async with session_factory() as session:
+                await record_admin_action_audit(
+                    session,
+                    admin_identity=identity,
+                    action="user_delete",
+                    target_user_id=target_uuid,
+                    result="refused",
+                    reason_code="confirmation_mismatch",
+                    request_id=request_id,
+                    source_ip=source_ip,
+                )
+                await session.commit()
+            return JSONResponse(
+                {
+                    "error": {
+                        "code": "CONFIRMATION_REQUIRED",
+                        "message": "Typed user ID and second confirmation step are required.",
+                    }
+                },
+                status_code=400,
+            )
+
+        settings = get_settings()
+        async with session_factory() as session:
+            user = await session.get(User, target_uuid)
+            if not user:
+                await record_admin_action_audit(
+                    session,
+                    admin_identity=identity,
+                    action="user_delete",
+                    target_user_id=target_uuid,
+                    result="failed",
+                    reason_code="user_not_found",
+                    request_id=request_id,
+                    source_ip=source_ip,
+                )
+                await session.commit()
+                return JSONResponse({"error": {"code": "NOT_FOUND", "message": "User not found."}}, status_code=404)
+
+            refusal = await _check_protected_target(session, user, admin_id, admin_username)
+            if refusal is not None:
+                await record_admin_action_audit(
+                    session,
+                    admin_identity=identity,
+                    action="user_delete",
+                    target_user_id=user.id,
+                    result="refused",
+                    reason_code=refusal,
+                    request_id=request_id,
+                    source_ip=source_ip,
+                )
+                await session.commit()
+                return JSONResponse(
+                    {"error": {"code": refusal.upper(), "message": "Action refused by admin safety policy."}},
+                    status_code=400,
+                )
+
+            await schedule_user_account_deletion(
+                db=session,
+                user=user,
+                grace_days=settings.account_deletion_grace_days,
+                client_ip=source_ip,
+                reason="admin_dpdp_account_deletion",
+            )
+            await record_admin_action_audit(
+                session,
+                admin_identity=identity,
+                action="user_delete",
+                target_user_id=user.id,
+                result="success",
+                request_id=request_id,
+                source_ip=source_ip,
+            )
+            await session.commit()
+
+        return RedirectResponse(f"/admin/user/details/{target_uuid}", status_code=303)
 
 
 def setup_admin_panel(app: Any, settings: Settings, engine: Any = None) -> FloatAdmin | None:

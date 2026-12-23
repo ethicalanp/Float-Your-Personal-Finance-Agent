@@ -10,13 +10,30 @@ Float provides an internal operational administration panel mounted at `/admin` 
 - **Audit trail & actor identity**: Every admin write (create, edit, delete, lifecycle action) and email reveal permanently records the acting admin's ID, action, resource ID, and timestamp; never raw content or unmasked email addresses.
 
 ## Architecture & Configuration
-- **Package**: `sqladmin==0.32.0` (with `wtforms>=3.1.0`, `itsdangerous>=2.2.0`, `python-multipart>=0.0.18`).
+- **Package**: `sqladmin==0.32.0` (pinned in `apps/api/pyproject.toml`, with `wtforms>=3.1.0`, `itsdangerous>=2.2.0`, `python-multipart>=0.0.18`).
+- **Column filters**: In `sqladmin >= 0.20` (pinned `0.32.0`), `column_filters` MUST use `sqladmin.filters` objects (`BooleanFilter`, `AllUniqueStringValuesFilter`, `OperationColumnFilter`, etc.), never bare SQLAlchemy columns (which crash list pages with `AttributeError: ... has no attribute 'parameter_name'`).
 - **Feature flag**: `PFA_ADMIN_ENABLED=false` (default off).
 - **Security controls**:
   - `AdminIPAllowlistMiddleware`: Restricts `/admin` paths to configured IPs (default `["127.0.0.1", "::1"]`).
   - `AdminAuth`: SQLAdmin `AuthenticationBackend` validating credentials against `admin_users` table with bcrypt password hashing.
   - Rate limiting on `/admin/login` to prevent credential brute-forcing (5 attempts / 60 seconds).
   - Short session expiry (default 1800s / 30m).
+
+## Controlled User Actions & Audit Log
+`UserAdmin` remains read-only (`can_create=can_edit=can_delete=can_export=False`) with masked emails, `Email Verified` / `Email Verified At` columns, and zero password hashes/tokens/phone numbers. Only two controlled POST actions are permitted:
+1. **Disable / Re-enable User** (`POST /admin/user/actions/toggle-active`): toggles `is_active` and immediately revokes all `UserSession` rows / refresh tokens on disable.
+2. **Delete User (DPDP)** (`POST /admin/user/actions/delete-user`): calls the shared `schedule_user_account_deletion` service (identical cascade, retention, session revocation, conversation purge, and audit anonymization as self-service `DELETE /api/v1/profile`). Requires typed confirmation of the full user ID and a second confirmation checkbox.
+- **Safety guardrails**: Both actions require a session-bound CSRF token, are rate-limited per admin (10 actions / 60s), and refuse to disable or delete self, another admin, or the last active admin.
+- **Append-only `admin_audit_log`**: Records `created_at`, `admin_identity`, `action`, `target_user_id`, `result` (`success`/`refused`/`failed`), `reason_code`, `request_id`, and `source_ip` (after proxy middleware). Zero PII (no emails, phones, tokens, or message content). Exposed read-only via `AdminAuditLogAdmin`.
+
+## Reaching `/admin` in Production
+`/admin` is gated by `PFA_ADMIN_ENABLED=true` and `AdminIPAllowlistMiddleware` (default `127.0.0.1,::1`). Never open `/admin` to the public internet.
+- **Preferred (AWS SSM port-forwarding, no SSH port needed)**:
+  ```bash
+  aws ssm start-session --target <EC2_INSTANCE_ID> --document-name AWS-StartPortForwardingSession --parameters '{"portNumber":["8000"],"localPortNumber":["8000"]}'
+  ```
+  Then open `http://127.0.0.1:8000/admin` locally (request arrives from loopback `127.0.0.1`, which is allowlisted).
+- **Alternative (SSH tunnel)**: `ssh -L 8000:127.0.0.1:8000 ubuntu@<server-ip>` and open `http://127.0.0.1:8000/admin`.
 
 ## CLI & Local Usage
 - Create an admin user:
