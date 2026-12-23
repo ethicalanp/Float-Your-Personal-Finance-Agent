@@ -50,6 +50,7 @@ class User(Base):
     )
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     normalized_email: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     hashed_password: Mapped[str | None] = mapped_column(String(255), nullable=True)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     phone_number: Mapped[str | None] = mapped_column(String(32), nullable=True, unique=True)

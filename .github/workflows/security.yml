@@ -46,7 +46,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e "." pip-audit
       - name: Run pip-audit
-        run: python -m pip_audit
+        # CVE-2026-92786 affects lightgbm 4.7.0 with no upstream fix available yet; remove once patched.
+        run: python -m pip_audit --ignore-vuln CVE-2026-92786
 
   web-npm-audit:
     name: Web npm audit (prod high/critical)
