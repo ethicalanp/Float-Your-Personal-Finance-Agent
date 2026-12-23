@@ -14,6 +14,7 @@ import { mapApiError } from "@/lib/errors";
 import { formatINR } from "@/lib/format";
 import { hapticSelect } from "@/lib/haptics";
 import { parseFilteredSmsBatch, parseSingleFinancialSms } from "@/lib/sms-parser";
+import { mergeAllowlists } from "@/lib/sms-allowlist";
 import {
   clearOfflineSmsQueue,
   enqueueOfflineSmsBatch,
@@ -71,39 +72,94 @@ export default function SmsScanScreen() {
 
     try {
       const api = getMobileApiClient();
-      const cfg = await api.plan.getSmsConfig();
       const meta = await getSmsSyncMeta();
-      const parserChanged = meta.parserVersion && meta.parserVersion !== cfg.parser_version;
-      const sinceMs =
-        meta.lastScannedMs && !parserChanged
-          ? meta.lastScannedMs - 300_000 // 5-min clock-skew overlap
-          : Date.now() - windowDays * 86_400_000;
+      let serverAllowlist: string[] = [];
+      let parserVersion = meta.parserVersion || "sms-parser-v1.0.0";
+      try {
+        const cfg = await api.plan.getSmsConfig();
+        serverAllowlist = cfg.sender_allowlist || [];
+        parserVersion = cfg.parser_version || parserVersion;
+      } catch {
+        // Offline or server config unavailable: continue with bundled default + local custom bank senders
+      }
+
+      const mergedAllowlist = mergeAllowlists(serverAllowlist, meta.customBankSenders);
+      const sinceMs = Date.now() - windowDays * 86_400_000;
 
       const scanRes = await scanSmsInbox({
         sinceMs,
         maxMessages: 5000,
         pageSize: 500,
-        senderAllowlist: cfg.sender_allowlist,
+        senderAllowlist: mergedAllowlist,
         excludedSenders: meta.excludedSenders,
       });
 
       if (cancelledRef.current) return;
       const { parsed, unparsedCount: unparsed } = parseFilteredSmsBatch(scanRes.messages);
+      const seenKeys = new Set<string>();
+      const deduped = [];
+      let duplicateCount = 0;
+      for (const item of parsed) {
+        const key = item.dedupe_key || `${item.transaction_at}|${item.amount_paise}|${item.counterparty}`;
+        if (seenKeys.has(key)) {
+          duplicateCount += 1;
+        } else {
+          seenKeys.add(key);
+          deduped.push(item);
+        }
+      }
+
       hapticSelect();
-      setPreviewItems(parsed);
+      setPreviewItems(deduped);
       setUnparsedCount(unparsed);
       setIgnoredKeys(new Set());
+      const diag = scanRes.diagnostics;
       await saveSmsSyncMeta({
         windowDays,
-        parserVersion: cfg.parser_version,
+        parserVersion,
         counts: {
           financialRead: scanRes.messages.length,
-          parsed: parsed.length,
+          parsed: deduped.length,
           unparsed,
+        },
+        lastDiagnostics: {
+          updatedAtIso: new Date().toISOString(),
+          permissionGranted: true,
+          totalInboxRows: diag?.totalInboxRows ?? scanRes.totalScanned,
+          droppedOutsideWindow: diag?.droppedOutsideWindow ?? 0,
+          droppedExcluded: diag?.droppedExcluded ?? 0,
+          droppedNotAllowlisted: diag?.droppedNotAllowlisted ?? 0,
+          droppedOtpOrSecret: diag?.droppedOtpOrSecret ?? 0,
+          droppedNotFinancial: diag?.droppedNotFinancial ?? 0,
+          keptForParser: diag?.keptForParser ?? scanRes.messages.length,
+          parsedCount: deduped.length,
+          parseFailedCount: unparsed,
+          duplicateCount,
+          ignoredSenders: diag?.ignoredSenders ?? {},
+          lastErrorCode: null,
         },
       });
       setProgressText(null);
-    } catch (err) {
+    } catch (err: any) {
+      const code = err?.code || err?.name || "ERR_SMS_SCAN";
+      await saveSmsSyncMeta({
+        lastDiagnostics: {
+          updatedAtIso: new Date().toISOString(),
+          permissionGranted: hasPerm,
+          totalInboxRows: 0,
+          droppedOutsideWindow: 0,
+          droppedExcluded: 0,
+          droppedNotAllowlisted: 0,
+          droppedOtpOrSecret: 0,
+          droppedNotFinancial: 0,
+          keptForParser: 0,
+          parsedCount: 0,
+          parseFailedCount: 0,
+          duplicateCount: 0,
+          ignoredSenders: {},
+          lastErrorCode: String(code),
+        },
+      });
       if (!cancelledRef.current) setErrorMsg(mapApiError(err).message);
     } finally {
       setScanning(false);
