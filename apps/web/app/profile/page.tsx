@@ -203,7 +203,7 @@ export default function ProfilePage() {
         const reauthRes = await fetch("/api/auth/reauth", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ password: reauthPassword }),
+          body: JSON.stringify({ method: "password", password: reauthPassword }),
         });
         if (!reauthRes.ok) {
           const rErr = await reauthRes.json().catch(() => null);
