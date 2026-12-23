@@ -34,6 +34,7 @@ from app.models.enums import (
 from app.models.user import AuthToken, Consent, User, UserIdentity, UserSession
 from app.services.auth_audit import log_auth_event
 from app.services.auth_lockout import lockout_tracker
+from app.services.email_service import send_password_reset_email, send_verification_email
 from app.services.google_auth import verify_google_id_token
 from app.services.phone_service import (
     ensure_utc,
@@ -358,8 +359,30 @@ async def register(
         metadata={"method": "password"},
     )
 
+    import secrets as _secrets
+
+    settings = get_settings()
+    verify_raw_token = _secrets.token_urlsafe(32)
+    db.add(
+        AuthToken(
+            identifier_hash=hash_identifier(normalized_email),
+            token_hash=hash_token(verify_raw_token),
+            token_type=AuthTokenType.EMAIL_VERIFICATION,
+            expires_at=now + timedelta(hours=settings.email_verification_token_expire_hours),
+            attempts_count=0,
+            max_attempts=5,
+            is_used=False,
+        )
+    )
+
     await db.commit()
     await db.refresh(user)
+
+    await send_verification_email(
+        to_email=normalized_email,
+        raw_token=verify_raw_token,
+        settings=settings,
+    )
 
     consent_given = req.terms_accepted and req.ai_data_processing_consent
     return AuthTokenResponse(
@@ -915,6 +938,11 @@ async def request_password_reset(
             user_agent=user_agent,
         )
         await db.commit()
+        await send_password_reset_email(
+            to_email=normalized_email,
+            raw_token=raw_token,
+            settings=settings,
+        )
 
     return MessageResponse(
         message="If this email is registered, a password reset link has been sent.",
@@ -1027,6 +1055,11 @@ async def request_email_verification(
         user_agent=user_agent,
     )
     await db.commit()
+    await send_verification_email(
+        to_email=str(email_to_verify),
+        raw_token=raw_token,
+        settings=settings,
+    )
 
     return MessageResponse(
         message="If this email is registered, a verification link has been sent.",
