@@ -12,7 +12,7 @@ async function proxyMe(method: string, request?: Request) {
   }
 
   let body: string | undefined;
-  if (request && method === "PATCH") {
+  if (request && (method === "PATCH" || method === "DELETE")) {
     body = await request.text();
   }
 

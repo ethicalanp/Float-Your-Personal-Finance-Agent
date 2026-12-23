@@ -12,6 +12,7 @@ from app.core.config import Settings, get_settings
 from app.core.dependencies import get_current_active_user, get_db, require_recent_auth
 from app.core.errors import (
     ConflictException,
+    ForbiddenException,
     NotFoundException,
     ServiceUnavailableException,
     UnauthorizedException,
@@ -342,12 +343,17 @@ async def register(
             )
         )
 
-    access_token, refresh_token, _ = await create_user_session(
-        db=db,
-        user_id=user.id,
-        user_agent=user_agent,
-        ip_address=client_ip,
-    )
+    settings = get_settings()
+    access_token, refresh_token, _ = ("", "", None)
+    require_verification = settings.email_provider != "disabled"
+    if not require_verification:
+        user.email_verified_at = now
+        access_token, refresh_token, _ = await create_user_session(
+            db=db,
+            user_id=user.id,
+            user_agent=user_agent,
+            ip_address=client_ip,
+        )
 
     await log_auth_event(
         db=db,
@@ -356,12 +362,11 @@ async def register(
         identifier=normalized_email,
         ip_address=client_ip,
         user_agent=user_agent,
-        metadata={"method": "password"},
+        metadata={"method": "password", "email_verification_required": require_verification},
     )
 
     import secrets as _secrets
 
-    settings = get_settings()
     verify_raw_token = _secrets.token_urlsafe(32)
     db.add(
         AuthToken(
@@ -443,6 +448,12 @@ async def login(
 
     if not user.is_active:
         raise UnauthorizedException("User account is inactive.")
+
+    settings = get_settings()
+    if settings.email_provider != "disabled" and user.email_verified_at is None:
+        raise ForbiddenException(
+            "Please verify your email address before signing in. Check your inbox for the verification link."
+        )
 
     lockout_tracker.clear_login_account(normalized_email)
 
@@ -1090,9 +1101,20 @@ async def confirm_email_verification(
         raise ValidationException("Invalid or expired email verification token.")
 
     token.is_used = True
+    unverified_users_res = await db.execute(
+        select(User).where(User.normalized_email.is_not(None), User.email_verified_at.is_(None))
+    )
+    matched_user: User | None = None
+    for candidate in unverified_users_res.scalars().all():
+        if candidate.normalized_email and hash_identifier(candidate.normalized_email) == token.identifier_hash:
+            candidate.email_verified_at = now
+            matched_user = candidate
+            break
+
     await log_auth_event(
         db=db,
         event_type=AuthAuditEventType.EMAIL_VERIFY_SUCCESS,
+        user_id=matched_user.id if matched_user else None,
         ip_address=client_ip,
         user_agent=user_agent,
     )
