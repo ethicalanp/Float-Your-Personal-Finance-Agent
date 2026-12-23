@@ -52,6 +52,17 @@ class Settings(BaseSettings):
 
     # SMS & OTP configuration
     sms_provider: Literal["fake", "msg91", "aws_sns"] = "fake"
+
+    # Outbound transactional email (verification & password reset; disabled by default)
+    email_provider: Literal["disabled", "fake", "resend", "smtp"] = "disabled"
+    email_from: str = "Float <noreply@floatfinance.website>"
+    web_base_url: str = "https://app.floatfinance.website"
+    resend_api_key: SecretStr | None = None
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_use_tls: bool = True
     sms_country_allowlist: str = "+91"
     msg91_auth_key: SecretStr | None = None
     msg91_template_id: str | None = None
