@@ -176,11 +176,15 @@ class FloatSmsModule : Module() {
                     FloatSmsPreferences.saveAllowlistConfig(ctx, allowlist, excluded.toList())
 
                     val allowSet = SmsFilter.buildNormalizedSet(allowlist)
+                    val excludedNorm = SmsFilter.buildNormalizedSet(excluded)
                     val collected = ArrayList<RawSmsPart>(minOf(hardCap, 1024))
-                    var totalRead = 0
-                    var page = 0
-                    var cursorDate = sinceMs
-                    var cursorId = lastId
+                    var totalInboxRows = 0
+                    var droppedOutsideWindow = 0
+                    var droppedExcluded = 0
+                    var droppedNotAllowlisted = 0
+                    var droppedOtpOrSecret = 0
+                    var droppedNotFinancial = 0
+                    val ignoredSenders = HashMap<String, Int>()
                     var maxSeenDate = sinceMs
                     var maxSeenId = lastId
 
@@ -191,69 +195,100 @@ class FloatSmsModule : Module() {
                         Telephony.Sms.DATE,
                         Telephony.Sms.THREAD_ID
                     )
-                    val selection = "(${Telephony.Sms.DATE} > ?) OR (${Telephony.Sms.DATE} = ? AND ${Telephony.Sms._ID} > ?)"
+                    // Avoid SQL LIMIT in sortOrder: Android 10 (API 29) and some OEM SMS providers
+                    // reject or mis-handle LIMIT inside sortOrder. Read newest-first and cap in Kotlin.
+                    val sortOrder = "${Telephony.Sms.DATE} DESC, ${Telephony.Sms._ID} DESC"
+                    val cursor = ctx.contentResolver.query(
+                        Telephony.Sms.Inbox.CONTENT_URI,
+                        projection,
+                        null,
+                        null,
+                        sortOrder
+                    )
 
-                    while (totalRead < hardCap) {
-                        val limit = minOf(pageSize, hardCap - totalRead)
-                        val selectionArgs = arrayOf(cursorDate.toString(), cursorDate.toString(), cursorId.toString())
-                        val sortOrder = "${Telephony.Sms.DATE} ASC, ${Telephony.Sms._ID} ASC LIMIT $limit"
-                        val cursor = ctx.contentResolver.query(
-                            Telephony.Sms.Inbox.CONTENT_URI,
-                            projection,
-                            selection,
-                            selectionArgs,
-                            sortOrder
-                        ) ?: break
+                    cursor?.use { c ->
+                        val idIdx = c.getColumnIndexOrThrow(Telephony.Sms._ID)
+                        val addrIdx = c.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
+                        val bodyIdx = c.getColumnIndexOrThrow(Telephony.Sms.BODY)
+                        val dateIdx = c.getColumnIndexOrThrow(Telephony.Sms.DATE)
+                        val threadIdx = c.getColumnIndexOrThrow(Telephony.Sms.THREAD_ID)
 
-                        var rowsInPage = 0
-                        cursor.use { c ->
-                            val idIdx = c.getColumnIndexOrThrow(Telephony.Sms._ID)
-                            val addrIdx = c.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
-                            val bodyIdx = c.getColumnIndexOrThrow(Telephony.Sms.BODY)
-                            val dateIdx = c.getColumnIndexOrThrow(Telephony.Sms.DATE)
-                            val threadIdx = c.getColumnIndexOrThrow(Telephony.Sms.THREAD_ID)
-
-                            while (c.moveToNext()) {
-                                rowsInPage++
-                                val rowId = c.getLong(idIdx)
-                                val rowDate = c.getLong(dateIdx)
-                                cursorDate = rowDate
-                                cursorId = rowId
-                                if (rowDate > maxSeenDate || (rowDate == maxSeenDate && rowId > maxSeenId)) {
-                                    maxSeenDate = rowDate
-                                    maxSeenId = rowId
-                                }
-                                val sender = c.getString(addrIdx) ?: ""
-                                if (!SmsFilter.isSenderAllowed(sender, allowSet)) continue
-                                val body = c.getString(bodyIdx) ?: ""
-                                if (SmsFilter.containsSecretOrOtp(body)) continue
-                                collected.add(
-                                    RawSmsPart(
-                                        id = rowId,
-                                        sender = sender,
-                                        body = body,
-                                        timestampMs = rowDate,
-                                        threadId = c.getLong(threadIdx)
-                                    )
+                        while (c.moveToNext() && totalInboxRows < hardCap) {
+                            totalInboxRows++
+                            val rowId = c.getLong(idIdx)
+                            val rowDate = c.getLong(dateIdx)
+                            if (rowDate > maxSeenDate || (rowDate == maxSeenDate && rowId > maxSeenId)) {
+                                maxSeenDate = rowDate
+                                maxSeenId = rowId
+                            }
+                            if (rowDate < sinceMs || (rowDate == sinceMs && rowId <= lastId)) {
+                                droppedOutsideWindow++
+                                continue
+                            }
+                            val sender = c.getString(addrIdx) ?: ""
+                            val normSender = SmsFilter.normalizeSenderHeader(sender)
+                            if (normSender.isNotEmpty() && normSender in excludedNorm) {
+                                droppedExcluded++
+                                continue
+                            }
+                            if (!SmsFilter.isSenderAllowed(sender, allowSet)) {
+                                droppedNotAllowlisted++
+                                val label = SmsFilter.maskIgnoredSender(sender)
+                                ignoredSenders[label] = (ignoredSenders[label] ?: 0) + 1
+                                continue
+                            }
+                            val body = c.getString(bodyIdx) ?: ""
+                            if (SmsFilter.containsSecretOrOtp(body)) {
+                                droppedOtpOrSecret++
+                                continue
+                            }
+                            if (!SmsFilter.looksFinancial(body)) {
+                                droppedNotFinancial++
+                                continue
+                            }
+                            collected.add(
+                                RawSmsPart(
+                                    id = rowId,
+                                    sender = sender,
+                                    body = body,
+                                    timestampMs = rowDate,
+                                    threadId = c.getLong(threadIdx)
                                 )
+                            )
+                            if (totalInboxRows % pageSize == 0) {
+                                try {
+                                    sendEvent(
+                                        "onSmsScanProgress",
+                                        mapOf("page" to (totalInboxRows / pageSize), "scanned" to totalInboxRows, "matched" to collected.size)
+                                    )
+                                } catch (_: Exception) {
+                                    // ignore listener absence
+                                }
                             }
                         }
-                        totalRead += rowsInPage
-                        page++
-                        try {
-                            sendEvent("onSmsScanProgress", mapOf("page" to page, "scanned" to totalRead, "matched" to collected.size))
-                        } catch (_: Exception) {
-                            // ignore listener absence
-                        }
-                        if (rowsInPage < limit) break
                     }
 
                     val filtered = SmsFilter.filterAndJoin(collected, allowlist, excluded)
+                    val topIgnored = ignoredSenders.entries
+                        .sortedByDescending { it.value }
+                        .take(50)
+                        .associate { it.key to it.value }
+
                     promise.resolve(
                         mapOf(
-                            "totalScanned" to totalRead,
+                            "totalScanned" to totalInboxRows,
                             "lastDateMs" to maxSeenDate,
                             "lastId" to maxSeenId,
+                            "diagnostics" to mapOf(
+                                "totalInboxRows" to totalInboxRows,
+                                "droppedOutsideWindow" to droppedOutsideWindow,
+                                "droppedExcluded" to droppedExcluded,
+                                "droppedNotAllowlisted" to droppedNotAllowlisted,
+                                "droppedOtpOrSecret" to droppedOtpOrSecret,
+                                "droppedNotFinancial" to droppedNotFinancial,
+                                "keptForParser" to filtered.size,
+                                "ignoredSenders" to topIgnored
+                            ),
                             "messages" to filtered.map {
                                 mapOf(
                                     "id" to it.id,
