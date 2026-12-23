@@ -12,8 +12,13 @@ export async function POST(request: Request) {
     const client = new FloatApiClient();
     const result = await client.auth.register(body);
 
+    const emailVerificationRequired = !result.access_token;
     const res = NextResponse.json({
       ok: true,
+      email_verification_required: emailVerificationRequired,
+      message: emailVerificationRequired
+        ? "Account created! Please check your email and click the verification link before signing in."
+        : undefined,
       user: {
         id: result.user_id,
         email: result.email,
@@ -21,7 +26,9 @@ export async function POST(request: Request) {
       },
     }, { status: 201 });
 
-    setAuthCookie(res, result.access_token, request);
+    if (result.access_token) {
+      setAuthCookie(res, result.access_token, request);
+    }
     return res;
   } catch (err: any) {
     const status = err.status || 500;
