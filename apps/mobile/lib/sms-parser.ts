@@ -16,8 +16,8 @@ export interface ParsedSmsResult {
 }
 
 const SECRET_RE = /\b(otp|one[- ]time password|cvv|pin)\b|do not share|don't share|never share/i;
-const FINANCIAL_RE = /\b(debited|credited|spent|upi|a\/c|acct|account|rs\.?|inr|txn|withdrawn|emi|ecs|paid|neft|imps|atm|refund|reversed)\b|₹/i;
-const AMOUNT_RE = /(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)/i;
+const FINANCIAL_RE = /\b(debited|credited|spent|upi|a\/c|acct|account|rs\.?|inr|txn|withdrawn|emi|ecs|paid|sent|received|neft|imps|atm|refund|reversed|roopa|ayachu|kitti|debit\s*aayi|credit\s*aayi)\b|₹|രൂപ|ഡെബിറ്റ്|ക്രെഡിറ്റ്|അയച്ചു|ലഭിച്ചു/i;
+const AMOUNT_RE = /(?:rs\.?|inr|₹|roopa|രൂപ)\s*([\d,]+(?:\.\d{1,2})?)|([\d,]+(?:\.\d{1,2})?)\s*(?:rs\.?|inr|₹|roopa|രൂപ)/i;
 const BAL_RE = /(?:avl\.?\s*bal|avail\.?\s*bal|bal(?:ance)?)\s*(?:is|:)?\s*(?:rs\.?|inr|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i;
 const LAST4_RE = /(?:a\/c|acct|account|card)\s*(?:no\.?|ending|xx+|\*+)?\s*(\d{4})\b/i;
 const REF_RE = /(?:ref(?:\s*no)?|utr|rrn|txn\s*id)[:\s#-]*([A-Z0-9]{6,24})/i;
@@ -102,13 +102,13 @@ export function parseSingleFinancialSms(msg: RawFilteredSms): SmsTransactionIn |
   }
 
   const amtMatch = AMOUNT_RE.exec(body);
-  const amountPaise = parseAmountToPaise(amtMatch?.[1]);
+  const amountPaise = parseAmountToPaise(amtMatch?.[1] || amtMatch?.[2]);
   if (!amountPaise) return null;
 
   const lower = body.toLowerCase();
   const isCredit =
-    /\b(credited|received|refund|reversed|salary|deposited)\b/i.test(lower) &&
-    !/\b(debited|spent|withdrawn|paid)\b/i.test(lower);
+    (/(?:\b(credited|received|refund|reversed|salary|deposited|kitti|credit\s*aayi)\b|ക്രെഡിറ്റ്|ലഭിച്ചു)/i.test(lower)) &&
+    !(/(?:\b(debited|spent|withdrawn|paid|ayachu|debit\s*aayi)\b|ഡെബിറ്റ്|അയച്ചു)/i.test(lower));
   const direction: "debit" | "credit" = isCredit ? "credit" : "debit";
 
   const last4Match = LAST4_RE.exec(body);
