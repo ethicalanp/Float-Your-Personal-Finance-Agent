@@ -50,7 +50,12 @@ A privacy-first personal finance assistant for Indian users in **English, Malaya
 </p>
 
 ---
+<img width="1897" height="894" alt="Screenshot 2026-12-28 150635" src="https://github.com/user-attachments/assets/de570661-06a1-4870-bdab-4d50c7742137" />
 
+<img width="386" height="846" alt="Screenshot 2026-12-28 150519" src="https://github.com/user-attachments/assets/5fd8ba02-fc25-4d6a-9a8f-cd01d5c8f4f3" />
+
+<img width="972" height="429" alt="Screenshot 2026-12-28 150746" src="https://github.com/user-attachments/assets/8312bf26-1d41-4f96-b162-be08af6ccfc8" />
+---
 ## Core Capabilities
 
 - **Plan**: Accounts, cash-flow tracking, bank statement ingestion (CSV, PDF, XLSX), 50/30/20 and custom budgets, recurring bills, goals, emergency fund, SIP/EMI calculators, and financial health score.
