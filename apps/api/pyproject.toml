@@ -32,13 +32,13 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "langsmith>=0.4.0,<0.4.53", # 0.4.53+ requires uuid-utils (.pyd blocked by Windows Application Control)
-    "mypy==2.4.1",
+    "mypy==2.5.0",
     "pytest==9.2.0",
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=6.0.0",
     "pytest-timeout>=2.3.1",
     "pyyaml>=6.0",
-    "ruff==0.17.5",
+    "ruff==0.17.8",
 ]
 training = [
     "mlflow>=2.18.0",
