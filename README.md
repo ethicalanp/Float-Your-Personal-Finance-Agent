@@ -161,6 +161,7 @@ npx expo start
 
 ## Documentation
 
+- [Float — Product Plan & Overview](docs/float.md)
 - [AWS Hosting & Architecture](docs/skills/hosting-aws.md)
 - [CI/CD via AWS SSM](docs/skills/cicd.md) & [CD Runbook](docs/deploy/cd-runbook.md)
 - [Security Invariants](docs/skills/security.md)
