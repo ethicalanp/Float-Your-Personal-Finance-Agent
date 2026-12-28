@@ -2,7 +2,7 @@
 
 **Plan. Protect. Borrow.**
 
-> **Production goal:** Build a secure, scalable personal-finance product for many users across React Web and React Native Mobile, backed by controlled FastAPI services.
+> **Production goal:** Build a secure, scalable personal-finance product for many users across Next.js Web and React Native Mobile, backed by controlled FastAPI services.
 
 ---
 
