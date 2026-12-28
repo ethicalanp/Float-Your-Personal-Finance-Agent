@@ -8,10 +8,22 @@ export interface FilteredSmsItem {
   simSlot: number;
 }
 
+export interface NativeSmsDiagnostics {
+  totalInboxRows: number;
+  droppedOutsideWindow: number;
+  droppedExcluded: number;
+  droppedNotAllowlisted: number;
+  droppedOtpOrSecret: number;
+  droppedNotFinancial: number;
+  keptForParser: number;
+  ignoredSenders: Record<string, number>;
+}
+
 export interface SmsScanResult {
   totalScanned: number;
   lastDateMs?: number;
   lastId?: number;
+  diagnostics?: NativeSmsDiagnostics;
   messages: FilteredSmsItem[];
 }
 

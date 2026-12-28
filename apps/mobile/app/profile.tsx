@@ -404,6 +404,7 @@ export default function ProfileSettingsScreen() {
           </View>
           <View style={{ gap: 8, marginTop: 10 }}>
             <Button label="Scan / Review SMS" variant="secondary" onPress={() => router.push("/sms-scan")} testID="profile-sms-scan-btn" />
+            <Button label="SMS Diagnostics (Beta)" variant="secondary" onPress={() => router.push("/sms-diagnostics")} testID="profile-sms-diag-btn" />
             <Button label="SMS Consent & Permissions" variant="secondary" onPress={() => router.push("/sms-consent")} />
             <Button
               label="Delete my SMS data"

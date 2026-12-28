@@ -11,6 +11,7 @@ android {
   defaultConfig {
     minSdkVersion 24
     targetSdkVersion 37
+    consumerProguardFiles 'consumer-rules.pro'
   }
 }
 

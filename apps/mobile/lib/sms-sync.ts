@@ -15,6 +15,23 @@ import { getMobileApiClient } from "@/lib/api";
 const SMS_META_KEY = "float_sms_meta_v1";
 const SMS_QUEUE_KEY = "float_sms_offline_queue_v1";
 
+export interface SmsDiagnosticsSnapshot {
+  updatedAtIso: string;
+  permissionGranted: boolean;
+  totalInboxRows: number;
+  droppedOutsideWindow: number;
+  droppedExcluded: number;
+  droppedNotAllowlisted: number;
+  droppedOtpOrSecret: number;
+  droppedNotFinancial: number;
+  keptForParser: number;
+  parsedCount: number;
+  parseFailedCount: number;
+  duplicateCount: number;
+  ignoredSenders: Record<string, number>;
+  lastErrorCode: string | null;
+}
+
 export interface SmsSyncMeta {
   paused: boolean;
   notificationsEnabled: boolean;
@@ -23,8 +40,10 @@ export interface SmsSyncMeta {
   lastScannedId?: number;
   parserVersion: string | null;
   excludedSenders: string[];
+  customBankSenders: string[];
   consecutiveFailures?: number;
   nextRetryAfterMs?: number | null;
+  lastDiagnostics?: SmsDiagnosticsSnapshot | null;
   counts: {
     financialRead: number;
     parsed: number;
@@ -41,8 +60,10 @@ const DEFAULT_META: SmsSyncMeta = {
   lastScannedId: 0,
   parserVersion: null,
   excludedSenders: [],
+  customBankSenders: [],
   consecutiveFailures: 0,
   nextRetryAfterMs: null,
+  lastDiagnostics: null,
   counts: { financialRead: 0, parsed: 0, unparsed: 0, unparsedBySender: {} },
 };
 

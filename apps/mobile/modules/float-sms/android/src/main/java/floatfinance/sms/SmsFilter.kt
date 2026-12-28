@@ -44,22 +44,43 @@ object SmsFilter {
 
     private val PIN_BOUNDARY_RE = Regex("\\bpin\\b", RegexOption.IGNORE_CASE)
     private val NON_ALNUM_RE = Regex("[^A-Z0-9]")
+    private val DLT_PREFIX_RE = Regex("^[A-Z]{2}[-:\\s]")
+    private val DLT_SUFFIX_RE = Regex("[-:\\s][STPG]$")
+    private val PHONE_CHARS_RE = Regex("^[\\d+\\-\\s()]+$")
 
     fun normalizeSenderHeader(rawSender: String): String {
-        val upper = rawSender.trim().uppercase(Locale.ROOT)
-        val dashIdx = upper.indexOf('-')
-        if (dashIdx in 1..3) {
-            val rest = upper.substring(dashIdx + 1)
-            val nextDash = rest.indexOf('-')
-            return if (nextDash > 0) rest.substring(0, nextDash) else rest
+        var s = rawSender.trim().uppercase(Locale.ROOT)
+        if (s.isEmpty()) return ""
+        if (DLT_PREFIX_RE.containsMatchIn(s)) {
+            s = s.substring(3)
         }
-        return NON_ALNUM_RE.replace(upper, "")
+        if (DLT_SUFFIX_RE.containsMatchIn(s)) {
+            s = s.substring(0, s.length - 2)
+        }
+        return NON_ALNUM_RE.replace(s, "")
+    }
+
+    /**
+     * Privacy-safe display label for ignored senders:
+     * - Phone numbers (7+ digits): masks last 4 digits (e.g. +9198765****)
+     * - Alphanumeric DLT headers: kept trimmed (max 24 chars), never bodies.
+     */
+    fun maskIgnoredSender(rawSender: String): String {
+        val trimmed = rawSender.trim()
+        if (trimmed.isEmpty()) return "UNKNOWN"
+        val digits = trimmed.filter { it.isDigit() }
+        if (digits.length >= 7 && PHONE_CHARS_RE.matches(trimmed)) {
+            val prefix = if (trimmed.startsWith("+")) "+" else ""
+            val keep = maxOf(0, digits.length - 4)
+            return "$prefix${digits.substring(0, keep)}****"
+        }
+        return trimmed.take(24)
     }
 
     fun buildNormalizedSet(items: Collection<String>): HashSet<String> {
         val set = HashSet<String>(items.size * 2)
         for (item in items) {
-            val clean = item.trim().uppercase(Locale.ROOT)
+            val clean = normalizeSenderHeader(item)
             if (clean.isNotEmpty()) {
                 set.add(clean)
             }
@@ -69,12 +90,11 @@ object SmsFilter {
 
     fun isSenderAllowed(rawSender: String, allowlistSet: Set<String>): Boolean {
         if (rawSender.isBlank() || allowlistSet.isEmpty()) return false
-        val upper = rawSender.trim().uppercase(Locale.ROOT)
-        if (upper.endsWith("-P")) return false
-        val normalized = normalizeSenderHeader(upper)
+        val normalized = normalizeSenderHeader(rawSender)
+        if (normalized.isEmpty()) return false
         if (normalized in allowlistSet) return true
         for (h in allowlistSet) {
-            if (normalized.contains(h)) return true
+            if (h.length >= 5 && normalized.contains(h)) return true
         }
         return false
     }
