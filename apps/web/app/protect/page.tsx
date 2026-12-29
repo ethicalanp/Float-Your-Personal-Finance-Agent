@@ -17,6 +17,8 @@ import {
   FileText,
   Eye,
   EyeOff,
+  Check,
+  Link2,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { getApiClient } from "@/lib/api";
@@ -26,6 +28,7 @@ import type {
   RecoveryDraftResponse,
   RecoveryReminderItem,
   ScamCheckResponse,
+  UpiLinkCheckResponse,
   VerifiedContact,
 } from "@float/api-client";
 
@@ -37,6 +40,21 @@ export default function ProtectPage() {
   const [checking, setChecking] = useState(false);
   const [scamResult, setScamResult] = useState<ScamCheckResponse | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
+
+  // UPI / Link / QR Checker state
+  const [upiInput, setUpiInput] = useState("");
+  const [checkingUpi, setCheckingUpi] = useState(false);
+  const [upiResult, setUpiResult] = useState<UpiLinkCheckResponse | null>(null);
+  const [upiError, setUpiError] = useState<string | null>(null);
+
+  // Guided 1930 Summary Draft state
+  const [isOffline, setIsOffline] = useState(false);
+  const [unsureAmount, setUnsureAmount] = useState(false);
+  const [txRows, setTxRows] = useState<{ amount: string; utr: string; time: string }[]>([
+    { amount: "", utr: "", time: "" },
+  ]);
+  const [bankName1930, setBankName1930] = useState("");
+  const [draftCopied, setDraftCopied] = useState(false);
 
   // Recovery Cases & Report Pack state
   const [cases, setCases] = useState<RecoveryCaseResponse[]>([]);
@@ -90,6 +108,59 @@ export default function ProtectPage() {
       setChecking(false);
     }
   }
+
+  async function handleCheckUpiLink(e: React.FormEvent) {
+    e.preventDefault();
+    if (!upiInput.trim()) return;
+    setCheckingUpi(true);
+    setUpiError(null);
+    try {
+      const res = await api.protect.checkUpiLink(upiInput);
+      setUpiResult(res);
+    } catch (err: any) {
+      setUpiError(err?.message || "Failed to inspect UPI ID or link");
+    } finally {
+      setCheckingUpi(false);
+    }
+  }
+
+  function build1930SummaryDraft(): string {
+    const txLines = txRows.map((row, idx) => {
+      const amt = unsureAmount ? "Amount unsure (check statement)" : `INR ${row.amount || "N/A"}`;
+      return `Tx ${idx + 1}: ${amt} | UTR/RRN: ${row.utr || "Pending"} | Time: ${row.time || "Approx"}`;
+    });
+    return [
+      "1930 / CYBERCRIME.GOV.IN INCIDENT SUMMARY (FOR MANUAL REPORTING ONLY)",
+      `Bank / App: ${bankName1930 || "Not specified"}`,
+      ...txLines,
+      "Action requested: Immediate inter-bank lien / freeze under Golden Hour 1930 protocol.",
+    ].join("\n");
+  }
+
+  async function copy1930Draft() {
+    const draft = build1930SummaryDraft();
+    try {
+      await navigator.clipboard.writeText(draft);
+      setDraftCopied(true);
+      setTimeout(() => setDraftCopied(false), 2500);
+    } catch {
+      setDraftCopied(false);
+    }
+  }
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setIsOffline(!navigator.onLine);
+      const onOff = () => setIsOffline(true);
+      const onOn = () => setIsOffline(false);
+      window.addEventListener("offline", onOff);
+      window.addEventListener("online", onOn);
+      return () => {
+        window.removeEventListener("offline", onOff);
+        window.removeEventListener("online", onOn);
+      };
+    }
+  }, []);
 
   async function loadRecoveryCases() {
     setLoadingCases(true);
@@ -474,6 +545,65 @@ export default function ProtectPage() {
                 )}
               </div>
             )}
+
+            {/* UPI ID / Link / QR Checker */}
+            <div className="rounded-3xl border border-line bg-card p-6 sm:p-8 shadow-sm space-y-4">
+              <div className="flex items-center gap-2">
+                <Link2 className="h-5 w-5 text-accent" />
+                <div>
+                  <h2 className="text-base font-serif font-medium text-ink">Check UPI ID, Link or QR Text</h2>
+                  <p className="text-xs text-mute">
+                    Deterministic offline inspection for lookalike domains, shorteners, suspicious TLDs, and UPI collect traps. Never fetches links.
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleCheckUpiLink} className="space-y-3">
+                <input
+                  type="text"
+                  value={upiInput}
+                  onChange={(e) => setUpiInput(e.target.value)}
+                  placeholder="Paste https://... link, upi://pay?pa=... QR text, or handle@bank"
+                  data-testid="upi-link-input"
+                  className="w-full rounded-2xl border border-line bg-soft/40 px-4 py-3 text-xs text-ink placeholder-faint focus:border-accent focus:bg-card focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={checkingUpi || !upiInput.trim()}
+                  data-testid="upi-link-submit"
+                  className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-bg hover:opacity-90 disabled:opacity-50"
+                >
+                  {checkingUpi ? "Inspecting..." : "Inspect UPI / Link"}
+                </button>
+              </form>
+
+              {upiError && (
+                <div className="rounded-xl bg-red-50 p-3 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
+                  {upiError}
+                </div>
+              )}
+
+              {upiResult && (
+                <div className="rounded-2xl border border-line bg-soft/40 p-4 space-y-3" data-testid="upi-link-result">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase text-ink">
+                      Risk: {upiResult.risk_level} ({upiResult.risk_score}/100)
+                    </span>
+                    <span className="text-[11px] text-mute">{upiResult.disclaimer}</span>
+                  </div>
+                  <ul className="space-y-1 text-xs text-mute list-disc pl-4">
+                    {upiResult.reasons.map((r, idx) => (
+                      <li key={idx}>{r}</li>
+                    ))}
+                  </ul>
+                  <ul className="space-y-1 text-xs text-ink list-disc pl-4">
+                    {upiResult.next_steps.map((s, idx) => (
+                      <li key={idx}>{s}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -535,6 +665,98 @@ export default function ProtectPage() {
                   <p className="text-xs text-mute leading-relaxed">{item.desc}</p>
                 </div>
               ))}
+            </div>
+
+            {isOffline && (
+              <div data-testid="protect-offline-banner" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+                Offline mode: You can still prepare your 1930 summary draft below and call 1930 directly.
+              </div>
+            )}
+
+            <div className="rounded-2xl border border-line bg-soft/40 p-4 space-y-3" data-testid="guided-1930-builder">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-ink">
+                  Copyable 1930 Summary Draft (No Auto-Submission)
+                </h3>
+                <label className="inline-flex items-center gap-1.5 text-xs text-ink">
+                  <input
+                    type="checkbox"
+                    checked={unsureAmount}
+                    onChange={(e) => setUnsureAmount(e.target.checked)}
+                    data-testid="unsure-amount-checkbox"
+                  />
+                  <span>Unsure of exact amount</span>
+                </label>
+              </div>
+
+              <input
+                type="text"
+                value={bankName1930}
+                onChange={(e) => setBankName1930(e.target.value)}
+                placeholder="Your Bank / UPI App (e.g. SBI, HDFC, GPay)"
+                className="w-full rounded-lg border border-line bg-card px-3 py-2 text-xs text-ink"
+              />
+
+              <div className="space-y-2">
+                {txRows.map((row, idx) => (
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="number"
+                      disabled={unsureAmount}
+                      value={row.amount}
+                      onChange={(e) => {
+                        const copy = [...txRows];
+                        copy[idx].amount = e.target.value;
+                        setTxRows(copy);
+                      }}
+                      placeholder={unsureAmount ? "Amount unsure" : "Amount (INR)"}
+                      className="rounded-lg border border-line bg-card px-3 py-1.5 text-xs text-ink disabled:opacity-50"
+                    />
+                    <input
+                      type="text"
+                      value={row.utr}
+                      onChange={(e) => {
+                        const copy = [...txRows];
+                        copy[idx].utr = e.target.value;
+                        setTxRows(copy);
+                      }}
+                      placeholder="UTR / Reference ID"
+                      className="rounded-lg border border-line bg-card px-3 py-1.5 text-xs text-ink"
+                    />
+                    <input
+                      type="text"
+                      value={row.time}
+                      onChange={(e) => {
+                        const copy = [...txRows];
+                        copy[idx].time = e.target.value;
+                        setTxRows(copy);
+                      }}
+                      placeholder="Time (e.g. 14:35 IST)"
+                      className="rounded-lg border border-line bg-card px-3 py-1.5 text-xs text-ink"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTxRows([...txRows, { amount: "", utr: "", time: "" }])}
+                  data-testid="add-1930-tx-btn"
+                  className="rounded-lg border border-line px-3 py-1.5 text-xs text-ink hover:bg-card"
+                >
+                  + Add transaction
+                </button>
+                <button
+                  type="button"
+                  onClick={copy1930Draft}
+                  data-testid="copy-1930-draft-btn"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                >
+                  {draftCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{draftCopied ? "Copied!" : "Copy 1930 Summary Draft"}</span>
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -1034,6 +1256,65 @@ export default function ProtectPage() {
                 })()}
               </div>
             )}
+
+            {/* UPI ID / Link / QR Checker */}
+            <div className="rounded-3xl border border-line bg-card p-6 sm:p-8 shadow-sm space-y-4">
+              <div className="flex items-center gap-2">
+                <Link2 className="h-5 w-5 text-accent" />
+                <div>
+                  <h2 className="text-base font-serif font-medium text-ink">Check UPI ID, Link or QR Text</h2>
+                  <p className="text-xs text-mute">
+                    Deterministic offline inspection for lookalike domains, shorteners, suspicious TLDs, and UPI collect traps. Never fetches links.
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleCheckUpiLink} className="space-y-3">
+                <input
+                  type="text"
+                  value={upiInput}
+                  onChange={(e) => setUpiInput(e.target.value)}
+                  placeholder="Paste https://... link, upi://pay?pa=... QR text, or handle@bank"
+                  data-testid="upi-link-input"
+                  className="w-full rounded-2xl border border-line bg-soft/40 px-4 py-3 text-xs text-ink placeholder-faint focus:border-accent focus:bg-card focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={checkingUpi || !upiInput.trim()}
+                  data-testid="upi-link-submit"
+                  className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-bg hover:opacity-90 disabled:opacity-50"
+                >
+                  {checkingUpi ? "Inspecting..." : "Inspect UPI / Link"}
+                </button>
+              </form>
+
+              {upiError && (
+                <div className="rounded-xl bg-red-50 p-3 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
+                  {upiError}
+                </div>
+              )}
+
+              {upiResult && (
+                <div className="rounded-2xl border border-line bg-soft/40 p-4 space-y-3" data-testid="upi-link-result">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase text-ink">
+                      Risk: {upiResult.risk_level} ({upiResult.risk_score}/100)
+                    </span>
+                    <span className="text-[11px] text-mute">{upiResult.disclaimer}</span>
+                  </div>
+                  <ul className="space-y-1 text-xs text-mute list-disc pl-4">
+                    {upiResult.reasons.map((r, idx) => (
+                      <li key={idx}>{r}</li>
+                    ))}
+                  </ul>
+                  <ul className="space-y-1 text-xs text-ink list-disc pl-4">
+                    {upiResult.next_steps.map((s, idx) => (
+                      <li key={idx}>{s}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -1095,6 +1376,65 @@ export default function ProtectPage() {
                 ))}
               </div>
             )}
+
+            {/* UPI ID / Link / QR Checker */}
+            <div className="rounded-3xl border border-line bg-card p-6 sm:p-8 shadow-sm space-y-4">
+              <div className="flex items-center gap-2">
+                <Link2 className="h-5 w-5 text-accent" />
+                <div>
+                  <h2 className="text-base font-serif font-medium text-ink">Check UPI ID, Link or QR Text</h2>
+                  <p className="text-xs text-mute">
+                    Deterministic offline inspection for lookalike domains, shorteners, suspicious TLDs, and UPI collect traps. Never fetches links.
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleCheckUpiLink} className="space-y-3">
+                <input
+                  type="text"
+                  value={upiInput}
+                  onChange={(e) => setUpiInput(e.target.value)}
+                  placeholder="Paste https://... link, upi://pay?pa=... QR text, or handle@bank"
+                  data-testid="upi-link-input"
+                  className="w-full rounded-2xl border border-line bg-soft/40 px-4 py-3 text-xs text-ink placeholder-faint focus:border-accent focus:bg-card focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={checkingUpi || !upiInput.trim()}
+                  data-testid="upi-link-submit"
+                  className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-bg hover:opacity-90 disabled:opacity-50"
+                >
+                  {checkingUpi ? "Inspecting..." : "Inspect UPI / Link"}
+                </button>
+              </form>
+
+              {upiError && (
+                <div className="rounded-xl bg-red-50 p-3 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
+                  {upiError}
+                </div>
+              )}
+
+              {upiResult && (
+                <div className="rounded-2xl border border-line bg-soft/40 p-4 space-y-3" data-testid="upi-link-result">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase text-ink">
+                      Risk: {upiResult.risk_level} ({upiResult.risk_score}/100)
+                    </span>
+                    <span className="text-[11px] text-mute">{upiResult.disclaimer}</span>
+                  </div>
+                  <ul className="space-y-1 text-xs text-mute list-disc pl-4">
+                    {upiResult.reasons.map((r, idx) => (
+                      <li key={idx}>{r}</li>
+                    ))}
+                  </ul>
+                  <ul className="space-y-1 text-xs text-ink list-disc pl-4">
+                    {upiResult.next_steps.map((s, idx) => (
+                      <li key={idx}>{s}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

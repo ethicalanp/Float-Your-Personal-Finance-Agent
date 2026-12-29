@@ -1131,3 +1131,75 @@ export interface ProfileUpdateRequest {
   preferred_language?: "en" | "ml" | "manglish";
   theme_preference?: "light" | "dark" | "system";
 }
+
+export interface EmiAffordabilityRequest {
+  principal_paise: number;
+  annual_rate_pct: number;
+  tenure_months: number;
+  monthly_income_paise: number;
+  existing_emi_paise?: number;
+  include_recurring_emis?: boolean;
+}
+
+export interface EmiAffordabilityResponse {
+  principal_paise: number;
+  annual_rate_pct: string;
+  tenure_months: number;
+  monthly_income_paise: number;
+  existing_emi_paise: number;
+  recurring_emi_paise: number;
+  new_emi_paise: number;
+  total_monthly_emi_paise: number;
+  total_payment_paise: number;
+  total_interest_paise: number;
+  emi_to_income_pct: string;
+  affordability_band: "comfortable" | "stretched" | "high_burden";
+  band_explanation: string;
+  thresholds: { band: string; max_pct: number; note: string }[];
+  disclaimer: string;
+}
+
+export interface ImprovementPlanRequest {
+  what_if_emi_reduction_paise?: number;
+  what_if_extra_monthly_savings_paise?: number;
+}
+
+export interface ImprovementPlanResponse {
+  has_assessment: boolean;
+  readiness_band: string | null;
+  steps: {
+    reason_key: string;
+    category: string;
+    title: string;
+    action: string;
+  }[];
+  what_if: {
+    baseline_dti_pct: string | null;
+    adjusted_dti_pct: string | null;
+    baseline_runway_months: string | null;
+    adjusted_runway_months: string | null;
+    emi_reduction_paise: number;
+    extra_monthly_savings_paise: number;
+    summary: string;
+  };
+  disclaimer: string;
+}
+
+export interface UpiLinkCheckRequest {
+  input_text: string;
+}
+
+export interface UpiLinkCheckResponse {
+  input_type: "upi_qr" | "upi_id" | "url" | "text";
+  risk_level: "low" | "medium" | "high" | "critical";
+  risk_score: number;
+  indicators: string[];
+  reasons: string[];
+  next_steps: string[];
+  verified_channels: {
+    institution: string;
+    toll_free_number: string;
+    website: string;
+  }[];
+  disclaimer: string;
+}

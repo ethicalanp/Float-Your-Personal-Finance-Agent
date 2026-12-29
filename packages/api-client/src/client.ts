@@ -24,11 +24,15 @@ import type {
   CreateNetWorthItemRequest,
   DeclareCommitmentRequest,
   EmergencyFundResponse,
+  EmiAffordabilityRequest,
+  EmiAffordabilityResponse,
   EntitlementsResponse,
   GenerateCaseDraftRequest,
   GoalsOverviewResponse,
   HealthInsuranceFlagRequest,
   HealthScoreResponse,
+  ImprovementPlanRequest,
+  ImprovementPlanResponse,
   InsuranceGapRequest,
   InsuranceGapResponse,
   InvoiceItemResponse,
@@ -43,6 +47,7 @@ import type {
   RecoveryDraftResponse,
   RecoveryReminderItem,
   RecurringCommitmentItem,
+  UpiLinkCheckResponse,
   RecurringSuggestionItem,
   RegisterRequest,
   SavedSipScenarioItem,
@@ -715,6 +720,12 @@ export class FloatApiClient {
         method: "POST",
         body: JSON.stringify(data),
       }),
+
+    checkUpiLink: (inputText: string): Promise<UpiLinkCheckResponse> =>
+      this.request<UpiLinkCheckResponse>("/api/v1/protect/check-upi-link", {
+        method: "POST",
+        body: JSON.stringify({ input_text: inputText }),
+      }),
   };
 
   // --- Borrow ---
@@ -727,6 +738,18 @@ export class FloatApiClient {
     getLatest: (): Promise<BorrowAssessResponse> =>
       this.request<BorrowAssessResponse>("/api/v1/borrow/latest", {
         method: "GET",
+      }),
+
+    checkEmiAffordability: (data: EmiAffordabilityRequest): Promise<EmiAffordabilityResponse> =>
+      this.request<EmiAffordabilityResponse>("/api/v1/borrow/emi-affordability", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+
+    getImprovementPlan: (data: ImprovementPlanRequest): Promise<ImprovementPlanResponse> =>
+      this.request<ImprovementPlanResponse>("/api/v1/borrow/improvement-plan", {
+        method: "POST",
+        body: JSON.stringify(data),
       }),
   };
 
