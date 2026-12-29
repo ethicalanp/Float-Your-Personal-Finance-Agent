@@ -1836,7 +1836,7 @@ async def handle_calculate_emi_affordability(_ctx: ToolContext, args: EmiAfforda
     return ToolResult(
         ok=True,
         tool="calculate_emi_affordability",
-        data=BorrowEmiAffordabilityToolData(
+        data=EmiAffordabilityToolData(
             monthly_income_paise=int(args.monthly_income_inr * 100),
             total_emi_paise=int(total_emi * 100),
             dti_percent=dti_pct,
