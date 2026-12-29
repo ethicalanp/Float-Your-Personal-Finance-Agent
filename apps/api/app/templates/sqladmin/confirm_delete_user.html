@@ -1,0 +1,63 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+<div class="col-12 col-md-8 offset-md-2">
+  <div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <h3 class="card-title m-0">Delete User Account (DPDP Flow)</h3>
+      <span class="badge bg-danger text-white">Irreversible / Audited</span>
+    </div>
+    <div class="card-body">
+      {% if error_message %}
+      <div class="alert alert-danger mb-3" role="alert">{{ error_message }}</div>
+      {% endif %}
+
+      <div class="alert alert-danger mb-3">
+        This invokes the shared DPDP account-deletion service: all sessions are revoked, conversations and sensitive
+        records are purged, audit identifiers are anonymized, and final deletion is scheduled after the grace period.
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label text-muted">Target User ID (type this exact ID below to confirm)</label>
+        <div class="form-control-plaintext font-monospace">{{ user_id }}</div>
+      </div>
+
+      <form method="post" action="{{ post_url }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="user_id" value="{{ user_id }}" />
+
+        <div class="mb-3">
+          <label for="confirm_user_id" class="form-label">Step 1: Type the full User ID</label>
+          <input
+            id="confirm_user_id"
+            name="confirm_user_id"
+            type="text"
+            class="form-control font-monospace"
+            required
+            autocomplete="off"
+            placeholder="{{ user_id }}"
+          />
+        </div>
+
+        <div class="form-check mb-4">
+          <input
+            id="confirm_permanent_step"
+            name="confirm_permanent_step"
+            type="checkbox"
+            value="yes"
+            class="form-check-input"
+            required
+          />
+          <label for="confirm_permanent_step" class="form-check-label">
+            Step 2: I confirm I want to run DPDP account deletion for this user and record this action in the admin audit log.
+          </label>
+        </div>
+
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-danger">Confirm DPDP Delete User</button>
+          <a href="{{ back_url }}" class="btn btn-secondary">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,8 +1,14 @@
 import re
+import secrets
 import uuid
 from typing import Any
 
 from sqladmin import ModelView, action
+from sqladmin.filters import (
+    AllUniqueStringValuesFilter,
+    BooleanFilter,
+    OperationColumnFilter,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 from starlette.requests import Request
@@ -12,10 +18,20 @@ from app.admin.audit import record_admin_audit
 from app.ai.rag.dependencies import get_embedder
 from app.ai.rag.repository import DocumentApprovalRefusedError, KnowledgeRepository
 from app.db.session import get_async_session_factory
+from app.models.admin import AdminAuditLog
 from app.models.billing import Subscription
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
 from app.models.protect import AuditTrail, VerifiedContact
-from app.models.user import Consent, User
+from app.models.user import User
+
+
+def get_or_create_admin_csrf_token(request: Request) -> str:
+    """Return a session-bound CSRF token for admin POST actions."""
+    token = request.session.get("admin_csrf_token")
+    if not token or not isinstance(token, str):
+        token = secrets.token_urlsafe(32)
+        request.session["admin_csrf_token"] = token
+    return token
 
 
 def mask_user_email(email: str | None) -> str:
@@ -44,10 +60,12 @@ class UserAdmin(ModelView, model=User):
 
     column_default_sort = [(User.created_at, True)]
 
-    # Explicit column allowlist: short id, email, created_at, last_login_at, status, ai_data_processing consent
+    # Explicit column allowlist: short id, email, email verified, created_at, last_login_at, status, ai consent
     column_list = [
         User.id,
         User.email,
+        "email_verified",
+        User.email_verified_at,
         User.created_at,
         "last_login_at",
         User.is_active,
@@ -57,6 +75,8 @@ class UserAdmin(ModelView, model=User):
     column_details_list = [
         User.id,
         User.email,
+        "email_verified",
+        User.email_verified_at,
         User.created_at,
         "last_login_at",
         User.is_active,
@@ -66,6 +86,8 @@ class UserAdmin(ModelView, model=User):
     column_labels = {
         User.id: "Short ID",
         User.email: "Email",
+        "email_verified": "Email Verified",
+        User.email_verified_at: "Email Verified At",
         User.created_at: "Created At",
         "last_login_at": "Last Login At",
         User.is_active: "Status",
@@ -75,6 +97,9 @@ class UserAdmin(ModelView, model=User):
     column_formatters = {
         User.id: lambda m, a: str(m.id)[:8],
         User.email: lambda m, a: mask_user_email(m.email),
+        User.email_verified_at: lambda m, a: (
+            m.email_verified_at.strftime("%Y-%m-%d %H:%M UTC") if m.email_verified_at else "Not verified"
+        ),
         User.is_active: lambda m, a: "active" if m.is_active else "disabled",
         "last_login_at": lambda m, a: "Not tracked yet",
     }
@@ -82,14 +107,17 @@ class UserAdmin(ModelView, model=User):
     column_formatters_detail = {
         User.id: lambda m, a: str(m.id)[:8],
         User.email: lambda m, a: mask_user_email(m.email),
+        User.email_verified_at: lambda m, a: (
+            m.email_verified_at.strftime("%Y-%m-%d %H:%M UTC") if m.email_verified_at else "Not verified"
+        ),
         User.is_active: lambda m, a: "active" if m.is_active else "disabled",
         "last_login_at": lambda m, a: "Not tracked yet",
     }
 
     column_filters = [
-        User.is_active,
-        User.created_at,
-        Consent.consent_type,
+        BooleanFilter(User.is_active, title="Active"),
+        OperationColumnFilter(User.created_at, title="Created At"),
+        OperationColumnFilter(User.email_verified_at, title="Email Verified At"),
     ]
 
     def search_query(self, stmt: Any, term: str) -> Any:
@@ -154,6 +182,75 @@ class UserAdmin(ModelView, model=User):
         }
         return await self.templates.TemplateResponse(request, "sqladmin/reveal_email.html", context)
 
+    @action(
+        name="toggle_user_active",
+        label="Disable / Re-enable User",
+        add_in_detail=True,
+        add_in_list=False,
+    )
+    async def toggle_user_active(self, request: Request) -> Response:
+        pks = request.query_params.get("pks", "").split(",")
+        if not pks or not pks[0].strip():
+            return RedirectResponse(request.url_for("admin:list", identity=self.identity), status_code=303)
+        try:
+            user_id = uuid.UUID(pks[0].strip())
+        except ValueError:
+            return RedirectResponse(request.url_for("admin:list", identity=self.identity), status_code=303)
+
+        session_factory = get_async_session_factory()
+        async with session_factory() as session:
+            user = await session.get(User, user_id)
+            if not user:
+                return RedirectResponse(request.url_for("admin:list", identity=self.identity), status_code=303)
+            target_is_active = bool(user.is_active)
+
+        csrf_token = get_or_create_admin_csrf_token(request)
+        context = {
+            "request": request,
+            "title": "Disable / Re-enable User",
+            "action_label": "Disable User" if target_is_active else "Re-enable User",
+            "user_id": str(user_id),
+            "target_is_active": target_is_active,
+            "csrf_token": csrf_token,
+            "post_url": "/admin/user/actions/toggle-active",
+            "back_url": str(request.url_for("admin:details", identity=self.identity, pk=str(user_id))),
+            "error_message": None,
+        }
+        return await self.templates.TemplateResponse(request, "sqladmin/confirm_toggle_active.html", context)
+
+    @action(
+        name="delete_user_account",
+        label="Delete User (DPDP)",
+        add_in_detail=True,
+        add_in_list=False,
+    )
+    async def delete_user_account(self, request: Request) -> Response:
+        pks = request.query_params.get("pks", "").split(",")
+        if not pks or not pks[0].strip():
+            return RedirectResponse(request.url_for("admin:list", identity=self.identity), status_code=303)
+        try:
+            user_id = uuid.UUID(pks[0].strip())
+        except ValueError:
+            return RedirectResponse(request.url_for("admin:list", identity=self.identity), status_code=303)
+
+        session_factory = get_async_session_factory()
+        async with session_factory() as session:
+            user = await session.get(User, user_id)
+            if not user:
+                return RedirectResponse(request.url_for("admin:list", identity=self.identity), status_code=303)
+
+        csrf_token = get_or_create_admin_csrf_token(request)
+        context = {
+            "request": request,
+            "title": "Delete User Account",
+            "user_id": str(user_id),
+            "csrf_token": csrf_token,
+            "post_url": "/admin/user/actions/delete-user",
+            "back_url": str(request.url_for("admin:details", identity=self.identity, pk=str(user_id))),
+            "error_message": None,
+        }
+        return await self.templates.TemplateResponse(request, "sqladmin/confirm_delete_user.html", context)
+
 
 class KnowledgeDocumentAdmin(ModelView, model=KnowledgeDocument):
     name = "Knowledge Document"
@@ -180,9 +277,9 @@ class KnowledgeDocumentAdmin(ModelView, model=KnowledgeDocument):
     ]
 
     column_filters = [
-        KnowledgeDocument.status,
-        KnowledgeDocument.language,
-        KnowledgeDocument.publisher,
+        AllUniqueStringValuesFilter(KnowledgeDocument.status, title="Status"),
+        AllUniqueStringValuesFilter(KnowledgeDocument.language, title="Language"),
+        AllUniqueStringValuesFilter(KnowledgeDocument.publisher, title="Publisher"),
     ]
 
     column_details_list = [
@@ -433,8 +530,8 @@ class VerifiedContactAdmin(ModelView, model=VerifiedContact):
     ]
 
     column_filters = [
-        VerifiedContact.contact_type,
-        VerifiedContact.country_code,
+        AllUniqueStringValuesFilter(VerifiedContact.contact_type, title="Contact Type"),
+        AllUniqueStringValuesFilter(VerifiedContact.country_code, title="Country Code"),
     ]
 
     async def on_model_change(
@@ -531,9 +628,9 @@ class AuditTrailAdmin(ModelView, model=AuditTrail):
     ]
 
     column_filters = [
-        AuditTrail.action,
-        AuditTrail.resource_type,
-        AuditTrail.created_at,
+        AllUniqueStringValuesFilter(AuditTrail.action, title="Action"),
+        AllUniqueStringValuesFilter(AuditTrail.resource_type, title="Resource Type"),
+        OperationColumnFilter(AuditTrail.created_at, title="Created At"),
     ]
 
     column_searchable_list = [
@@ -588,6 +685,48 @@ class SubscriptionAdmin(ModelView, model=Subscription):
     column_details_list = column_list
 
 
+class AdminAuditLogAdmin(ModelView, model=AdminAuditLog):
+    name = "Admin Audit Log"
+    name_plural = "Admin Audit Logs"
+    icon = "fa-solid fa-clipboard-list"
+
+    can_create = False
+    can_edit = False
+    can_delete = False
+    can_export = False
+
+    page_size = 50
+    column_default_sort = [(AdminAuditLog.created_at, True)]
+
+    column_list = [
+        AdminAuditLog.created_at,
+        AdminAuditLog.admin_identity,
+        AdminAuditLog.action,
+        AdminAuditLog.target_user_id,
+        AdminAuditLog.result,
+        AdminAuditLog.reason_code,
+        AdminAuditLog.request_id,
+        AdminAuditLog.source_ip,
+    ]
+
+    column_details_list = [
+        AdminAuditLog.id,
+        AdminAuditLog.created_at,
+        AdminAuditLog.admin_identity,
+        AdminAuditLog.action,
+        AdminAuditLog.target_user_id,
+        AdminAuditLog.result,
+        AdminAuditLog.reason_code,
+        AdminAuditLog.request_id,
+        AdminAuditLog.source_ip,
+    ]
+
+    column_filters = [
+        AllUniqueStringValuesFilter(AdminAuditLog.action, title="Action"),
+        AllUniqueStringValuesFilter(AdminAuditLog.result, title="Result"),
+    ]
+
+
 ADMIN_ALLOWED_VIEWS = [
     UserAdmin,
     SubscriptionAdmin,
@@ -595,6 +734,7 @@ ADMIN_ALLOWED_VIEWS = [
     KnowledgeChunkAdmin,
     VerifiedContactAdmin,
     AuditTrailAdmin,
+    AdminAuditLogAdmin,
 ]
 
 # Sensitive model classes prohibited from ever appearing in the admin panel
@@ -615,6 +755,8 @@ PROHIBITED_MODELS = {
 USER_ALLOWED_COLUMNS = {
     "id",
     "email",
+    "email_verified",
+    "email_verified_at",
     "created_at",
     "last_login_at",
     "is_active",

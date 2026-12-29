@@ -1,5 +1,5 @@
 from app.db.session import Base
-from app.models.admin import AdminUser
+from app.models.admin import AdminAuditLog, AdminUser
 from app.models.billing import (
     BillingNotification,
     PaymentEvent,
@@ -43,6 +43,7 @@ from app.models.user import (
 
 __all__ = [
     "Account",
+    "AdminAuditLog",
     "AdminUser",
     "BillingNotification",
     "PaymentEvent",
