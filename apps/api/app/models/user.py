@@ -84,6 +84,11 @@ class User(Base):
         return None
 
     @property
+    def email_verified(self) -> str:
+        """Returns 'yes' if the user's email has been verified, else 'no'."""
+        return "yes" if self.email_verified_at is not None else "no"
+
+    @property
     def ai_data_processing_consent(self) -> str:
         """Returns 'yes' if user has active AI data processing consent, else 'no'."""
         if hasattr(self, "consents") and self.consents:

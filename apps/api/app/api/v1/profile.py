@@ -1,10 +1,10 @@
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
@@ -12,17 +12,15 @@ from app.core.dependencies import get_current_active_user, get_db, require_recen
 from app.core.errors import ConflictException, ValidationException
 from app.models.borrow import BorrowAssessment
 from app.models.conversations import Conversation, Message
-from app.models.enums import AuthAuditEventType, AuthProvider, ConsentType
-from app.models.plan import Account, MerchantCategoryRule, Transaction, TransactionImport, UserCategory
+from app.models.enums import AuthProvider, ConsentType
+from app.models.plan import Account, MerchantCategoryRule, Transaction, UserCategory
 from app.models.protect import AuditTrail, RecoveryCase, RecoveryReminder, ScamCheckLog
 from app.models.recurring import RecurringCommitment
 from app.models.subscriptions_networth import (
     NetWorthItem,
     NetWorthSnapshot,
-    SubscriptionLeakDecision,
 )
-from app.models.user import AuthAuditLog, Consent, User, UserIdentity, UserSession
-from app.services.auth_audit import log_auth_event
+from app.models.user import Consent, User, UserIdentity, UserSession
 
 router = APIRouter(prefix="/me", tags=["Profile & Data Rights"])
 
@@ -391,74 +389,25 @@ async def request_account_deletion(
 
     anonymizes audit identifiers, and schedules final deletion after the configured grace period.
     """
-    now = datetime.now(UTC)
-    grace_days = max(1, settings.account_deletion_grace_days)
-    scheduled_for = now + timedelta(days=grace_days)
-
-    user.deletion_requested_at = now
-    user.deletion_scheduled_for = scheduled_for
-
-    # 1. Revoke all active sessions
-    await db.execute(update(UserSession).where(UserSession.user_id == user.id).values(is_revoked=True))
-
-    # 2. Purge conversations & messages
-    conv_ids = (await db.execute(select(Conversation.id).where(Conversation.user_id == user.id))).scalars().all()
-    if conv_ids:
-        await db.execute(delete(Message).where(Message.conversation_id.in_(conv_ids)))
-        await db.execute(delete(Conversation).where(Conversation.id.in_(conv_ids)))
-
-    # 2b. Purge sensitive net worth, subscription leak decisions & SMS-sourced transactions
-    await db.execute(delete(Transaction).where(Transaction.user_id == user.id, Transaction.source == "sms"))
-    await db.execute(
-        delete(TransactionImport).where(TransactionImport.user_id == user.id, TransactionImport.source == "sms")
-    )
-    await db.execute(delete(NetWorthSnapshot).where(NetWorthSnapshot.user_id == user.id))
-    await db.execute(delete(NetWorthItem).where(NetWorthItem.user_id == user.id))
-    await db.execute(delete(SubscriptionLeakDecision).where(SubscriptionLeakDecision.user_id == user.id))
-    await db.execute(delete(RecoveryReminder).where(RecoveryReminder.user_id == user.id))
-    await db.execute(delete(RecoveryCase).where(RecoveryCase.user_id == user.id))
-    await db.execute(delete(MerchantCategoryRule).where(MerchantCategoryRule.user_id == user.id))
-    await db.execute(delete(UserCategory).where(UserCategory.user_id == user.id))
-
-    # 3. Anonymize audit identifiers
-    await db.execute(
-        update(AuditTrail).where(AuditTrail.user_id == user.id).values(user_id=None, metadata_json={"anonymized": True})
-    )
-    await db.execute(
-        update(AuthAuditLog)
-        .where(AuthAuditLog.user_id == user.id)
-        .values(user_id=None, identifier_hash=None, ip_address_mask=None, user_agent=None, metadata_json=None)
-    )
+    from app.services.account_deletion_service import schedule_user_account_deletion
 
     client_ip = request.client.host if request.client else None
-    await log_auth_event(
+    result = await schedule_user_account_deletion(
         db=db,
-        event_type=AuthAuditEventType.LOGOUT_ALL,
-        user_id=None,
-        ip_address=client_ip,
-        user_agent=None,
-        metadata={"reason": "dpdp_account_deletion_requested"},
+        user=user,
+        grace_days=settings.account_deletion_grace_days,
+        client_ip=client_ip,
+        reason="dpdp_account_deletion_requested",
     )
-    await db.commit()
-
-    from app.services.entitlements_service import get_effective_subscription
-
-    _plan_id, active_sub = await get_effective_subscription(db, user.id)
-    sub_warning: str | None = None
-    if active_sub is not None:
-        sub_warning = (
-            "You have an active Float Premium subscription. Deleting your account will end remaining access "
-            "without automatic refund."
-        )
 
     return DeleteAccountResponse(
         status="deletion_scheduled",
-        deletion_requested_at=now.isoformat(),
-        deletion_scheduled_for=scheduled_for.isoformat(),
-        grace_period_days=grace_days,
-        active_subscription_warning=sub_warning,
+        deletion_requested_at=result.deletion_requested_at.isoformat(),
+        deletion_scheduled_for=result.deletion_scheduled_for.isoformat(),
+        grace_period_days=result.grace_period_days,
+        active_subscription_warning=result.active_subscription_warning,
         message=(
-            f"Account deletion scheduled for {scheduled_for.strftime('%Y-%m-%d %H:%M UTC')}. "
+            f"Account deletion scheduled for {result.deletion_scheduled_for.strftime('%Y-%m-%d %H:%M UTC')}. "
             "You can cancel this request before the grace period ends."
         ),
     )
