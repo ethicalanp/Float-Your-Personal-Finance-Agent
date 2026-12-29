@@ -55,7 +55,9 @@ export interface OpenApiPaths {
   "/api/v1/billing/subscription": "GET";
   "/api/v1/billing/webhooks/{provider}": "POST";
   "/api/v1/borrow/assess": "POST";
+  "/api/v1/borrow/emi-affordability": "POST";
   "/api/v1/borrow/history": "GET";
+  "/api/v1/borrow/improvement-plan": "POST";
   "/api/v1/borrow/latest": "GET";
   "/api/v1/health": "GET";
   "/api/v1/me": "DELETE" | "GET" | "PATCH";
@@ -100,6 +102,7 @@ export interface OpenApiPaths {
   "/api/v1/plan/upload-statement/file": "POST";
   "/api/v1/protect/audit-trail": "GET";
   "/api/v1/protect/check": "POST";
+  "/api/v1/protect/check-upi-link": "POST";
   "/api/v1/protect/check/feedback": "POST";
   "/api/v1/protect/draft-complaint": "POST";
   "/api/v1/protect/recovery-cases": "GET" | "POST";
@@ -169,6 +172,8 @@ export type OpenApiSchemaName =
   | "EmailVerifyConfirmRequest"
   | "EmailVerifyRequest"
   | "EmergencyFundResponse"
+  | "EmiAffordabilityRequest"
+  | "EmiAffordabilityResponse"
   | "EntitlementsResponse"
   | "FactorItem"
   | "FakeCompleteRequest"
@@ -183,6 +188,9 @@ export type OpenApiSchemaName =
   | "HealthScoreComponent"
   | "HealthScoreHistoryPoint"
   | "HealthScoreResponse"
+  | "ImprovementPlanRequest"
+  | "ImprovementPlanResponse"
+  | "ImprovementStepOut"
   | "InsuranceGapRequest"
   | "InsuranceGapResponse"
   | "InvoiceItemResponse"
@@ -246,8 +254,11 @@ export type OpenApiSchemaName =
   | "UpdateNetWorthItemRequest"
   | "UpdateRecoveryCaseRequest"
   | "UpdateTransactionRequest"
+  | "UpiLinkCheckRequest"
+  | "UpiLinkCheckResponse"
   | "UploadStatementRequest"
   | "UserProfileResponse"
   | "UserSessionItem"
   | "ValidationError"
+  | "WhatIfComparisonOut"
   | "YearlySipRowOut";

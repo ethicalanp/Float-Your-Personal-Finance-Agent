@@ -2131,6 +2131,153 @@
         "title": "EmergencyFundResponse",
         "type": "object"
       },
+      "EmiAffordabilityRequest": {
+        "properties": {
+          "annual_rate_pct": {
+            "anyOf": [
+              {
+                "maximum": 60,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Annual Rate Pct"
+          },
+          "existing_emi_paise": {
+            "default": 0,
+            "maximum": 1000000000,
+            "minimum": 0,
+            "title": "Existing Emi Paise",
+            "type": "integer"
+          },
+          "include_recurring_emis": {
+            "default": true,
+            "title": "Include Recurring Emis",
+            "type": "boolean"
+          },
+          "monthly_income_paise": {
+            "exclusiveMinimum": 0,
+            "maximum": 1000000000,
+            "title": "Monthly Income Paise",
+            "type": "integer"
+          },
+          "principal_paise": {
+            "exclusiveMinimum": 0,
+            "maximum": 10000000000,
+            "title": "Principal Paise",
+            "type": "integer"
+          },
+          "tenure_months": {
+            "maximum": 360,
+            "minimum": 1,
+            "title": "Tenure Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "principal_paise",
+          "annual_rate_pct",
+          "tenure_months",
+          "monthly_income_paise"
+        ],
+        "title": "EmiAffordabilityRequest",
+        "type": "object"
+      },
+      "EmiAffordabilityResponse": {
+        "properties": {
+          "affordability_band": {
+            "enum": [
+              "comfortable",
+              "stretched",
+              "high_burden"
+            ],
+            "title": "Affordability Band",
+            "type": "string"
+          },
+          "annual_rate_pct": {
+            "title": "Annual Rate Pct",
+            "type": "string"
+          },
+          "band_explanation": {
+            "title": "Band Explanation",
+            "type": "string"
+          },
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "emi_to_income_pct": {
+            "title": "Emi To Income Pct",
+            "type": "string"
+          },
+          "existing_emi_paise": {
+            "title": "Existing Emi Paise",
+            "type": "integer"
+          },
+          "monthly_income_paise": {
+            "title": "Monthly Income Paise",
+            "type": "integer"
+          },
+          "new_emi_paise": {
+            "title": "New Emi Paise",
+            "type": "integer"
+          },
+          "principal_paise": {
+            "title": "Principal Paise",
+            "type": "integer"
+          },
+          "recurring_emi_paise": {
+            "title": "Recurring Emi Paise",
+            "type": "integer"
+          },
+          "tenure_months": {
+            "title": "Tenure Months",
+            "type": "integer"
+          },
+          "thresholds": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Thresholds",
+            "type": "array"
+          },
+          "total_interest_paise": {
+            "title": "Total Interest Paise",
+            "type": "integer"
+          },
+          "total_monthly_emi_paise": {
+            "title": "Total Monthly Emi Paise",
+            "type": "integer"
+          },
+          "total_payment_paise": {
+            "title": "Total Payment Paise",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "principal_paise",
+          "annual_rate_pct",
+          "tenure_months",
+          "monthly_income_paise",
+          "existing_emi_paise",
+          "recurring_emi_paise",
+          "new_emi_paise",
+          "total_monthly_emi_paise",
+          "total_payment_paise",
+          "total_interest_paise",
+          "emi_to_income_pct",
+          "affordability_band",
+          "band_explanation",
+          "thresholds",
+          "disclaimer"
+        ],
+        "title": "EmiAffordabilityResponse",
+        "type": "object"
+      },
       "EntitlementsResponse": {
         "properties": {
           "cancel_at_period_end": {
@@ -2742,6 +2889,95 @@
           "available_components"
         ],
         "title": "HealthScoreResponse",
+        "type": "object"
+      },
+      "ImprovementPlanRequest": {
+        "properties": {
+          "what_if_emi_reduction_paise": {
+            "default": 0,
+            "maximum": 1000000000,
+            "minimum": 0,
+            "title": "What If Emi Reduction Paise",
+            "type": "integer"
+          },
+          "what_if_extra_monthly_savings_paise": {
+            "default": 0,
+            "maximum": 1000000000,
+            "minimum": 0,
+            "title": "What If Extra Monthly Savings Paise",
+            "type": "integer"
+          }
+        },
+        "title": "ImprovementPlanRequest",
+        "type": "object"
+      },
+      "ImprovementPlanResponse": {
+        "properties": {
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "has_assessment": {
+            "title": "Has Assessment",
+            "type": "boolean"
+          },
+          "readiness_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readiness Band"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ImprovementStepOut"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "what_if": {
+            "$ref": "#/components/schemas/WhatIfComparisonOut"
+          }
+        },
+        "required": [
+          "has_assessment",
+          "readiness_band",
+          "what_if",
+          "disclaimer"
+        ],
+        "title": "ImprovementPlanResponse",
+        "type": "object"
+      },
+      "ImprovementStepOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "reason_key": {
+            "title": "Reason Key",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason_key",
+          "category",
+          "title",
+          "action"
+        ],
+        "title": "ImprovementStepOut",
         "type": "object"
       },
       "InsuranceGapRequest": {
@@ -5913,6 +6149,94 @@
         "title": "UpdateTransactionRequest",
         "type": "object"
       },
+      "UpiLinkCheckRequest": {
+        "properties": {
+          "input_text": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Input Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "input_text"
+        ],
+        "title": "UpiLinkCheckRequest",
+        "type": "object"
+      },
+      "UpiLinkCheckResponse": {
+        "properties": {
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "indicators": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Indicators",
+            "type": "array"
+          },
+          "input_type": {
+            "enum": [
+              "upi_qr",
+              "upi_id",
+              "url",
+              "text"
+            ],
+            "title": "Input Type",
+            "type": "string"
+          },
+          "next_steps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Next Steps",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "risk_level": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "title": "Risk Level",
+            "type": "string"
+          },
+          "risk_score": {
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Risk Score",
+            "type": "integer"
+          },
+          "verified_channels": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Verified Channels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "input_type",
+          "risk_level",
+          "risk_score",
+          "disclaimer"
+        ],
+        "title": "UpiLinkCheckResponse",
+        "type": "object"
+      },
       "UploadStatementRequest": {
         "properties": {
           "account_id": {
@@ -6072,6 +6396,77 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WhatIfComparisonOut": {
+        "properties": {
+          "adjusted_dti_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusted Dti Pct"
+          },
+          "adjusted_runway_months": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusted Runway Months"
+          },
+          "baseline_dti_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Dti Pct"
+          },
+          "baseline_runway_months": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Runway Months"
+          },
+          "emi_reduction_paise": {
+            "title": "Emi Reduction Paise",
+            "type": "integer"
+          },
+          "extra_monthly_savings_paise": {
+            "title": "Extra Monthly Savings Paise",
+            "type": "integer"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "baseline_dti_pct",
+          "adjusted_dti_pct",
+          "baseline_runway_months",
+          "adjusted_runway_months",
+          "emi_reduction_paise",
+          "extra_monthly_savings_paise",
+          "summary"
+        ],
+        "title": "WhatIfComparisonOut",
         "type": "object"
       },
       "YearlySipRowOut": {
@@ -8367,6 +8762,53 @@
         ]
       }
     },
+    "/api/v1/borrow/emi-affordability": {
+      "post": {
+        "description": "Compute indicative EMI affordability against documented educational thresholds.",
+        "operationId": "check_emi_affordability_api_v1_borrow_emi_affordability_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmiAffordabilityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmiAffordabilityResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check Emi Affordability",
+        "tags": [
+          "Borrow — Alternative Credit Readiness"
+        ]
+      }
+    },
     "/api/v1/borrow/history": {
       "get": {
         "description": "Retrieve the historical sequence of credit readiness assessments to track improvement over time.",
@@ -8393,6 +8835,53 @@
           }
         ],
         "summary": "Get Assessment History",
+        "tags": [
+          "Borrow — Alternative Credit Readiness"
+        ]
+      }
+    },
+    "/api/v1/borrow/improvement-plan": {
+      "post": {
+        "description": "Map indicative readiness reasons to deterministic steps with what-if recalculation.",
+        "operationId": "get_improvement_plan_endpoint_api_v1_borrow_improvement_plan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImprovementPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovementPlanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Improvement Plan Endpoint",
         "tags": [
           "Borrow — Alternative Credit Readiness"
         ]
@@ -10916,6 +11405,53 @@
           }
         ],
         "summary": "Check Scam Message",
+        "tags": [
+          "Protect — Financial Scam Detection & Recovery"
+        ]
+      }
+    },
+    "/api/v1/protect/check-upi-link": {
+      "post": {
+        "description": "Inspect a UPI ID, QR text, or URL deterministically without any server-side URL fetch (no SSRF).",
+        "operationId": "check_upi_link_api_v1_protect_check_upi_link_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpiLinkCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpiLinkCheckResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check Upi Link",
         "tags": [
           "Protect — Financial Scam Detection & Recovery"
         ]
